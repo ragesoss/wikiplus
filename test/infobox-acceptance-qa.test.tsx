@@ -15,7 +15,7 @@ const zero: TopicStats = { videos: 0, creators: 0, curators: 0 };
 
 const EMPTY_UNCURATED = "uncurated videos";
 const ERROR_LINE =
-  "Couldn't load this topic's video stats. The article is unaffected.";
+  "Couldn't load curated videos. The article is unaffected.";
 
 // Strings that must be GONE everywhere — including the retired card header wordmark + the dropped
 // Browse/Jump labels.
@@ -62,10 +62,12 @@ describe("Infobox QA — verbatim microcopy that stays", () => {
     expect(screen.queryByText(/suggested/i)).toBeNull();
   });
 
-  it("renders the error line verbatim, no numerals, no buttons (§6.5)", () => {
+  it("renders the error line verbatim, no numerals, and only the button that reads again (§6.5)", () => {
     renderState("error");
     expect(screen.getByText(ERROR_LINE)).toBeInTheDocument();
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getAllByRole("button")).toEqual([
+      screen.getByRole("button", { name: "Try again" }),
+    ]);
     expect(screen.queryByText("5")).toBeNull();
     expect(screen.queryByText("Videos")).toBeNull();
   });

@@ -15,6 +15,7 @@ import {
   CurationContextBy,
 } from "./CurationBlock";
 import { HELD_ACCESSIBLE_NAME, HELD_EYEBROW } from "./HeldMarking";
+import { UpvoteControl } from "./UpvoteControl";
 
 // The unified, SLIM MOBILE video player (issue #120 / #135 lineage; slim default #123 coherence).
 // Design: docs/design/mobile-player-slim.md (THE contract — the locked one-row slim model) +
@@ -95,6 +96,8 @@ export function MobilePlayerDock({
   onCurate,
   onDismiss,
   onJoin,
+  voted = false,
+  onUpvote,
   onEdgeChange,
   onDockMetrics,
 }: {
@@ -114,6 +117,10 @@ export function MobilePlayerDock({
   onDismiss?: () => void;
   /** Curated, logged out: the topic-level join nudge through the `curate` gate. Absent → no CTA. */
   onJoin?: () => void;
+  /** Curated, signed in: has this viewer upvoted the playing clip. */
+  voted?: boolean;
+  /** Curated, signed in: toggle the viewer's upvote on the playing clip. Absent → no vote. */
+  onUpvote?: () => void;
   /** Reports the current parked edge up so TopicView can move the edge-aware page spacer (spec §2.2). */
   onEdgeChange?: (edge: "top" | "bottom") => void;
   /** Reports the dock's measured rendered height (+ edge) up so TopicView reserves EXACTLY that
@@ -368,9 +375,8 @@ export function MobilePlayerDock({
   //    aria-labels verbatim so mobile + desktop read as one family. Candidate signed-in → ✦ Curate
   //    (brand-primary, leads) + ✕ Not relevant (quiet secondary); candidate logged-out → a single
   //    ✦ Curate this video CTA, NO dismiss (a logged-out dismiss can't honestly optimistic-hide —
-  //    spec §3.3, desktop #123 State J); curated → the #65 vote/manage slot (placement only — this
-  //    pass renders the existing curated affordance or, absent one, an empty-state line; it does NOT
-  //    build voting). ──
+  //    spec §3.3, desktop #123 State J); curated → the vote when signed in, the join nudge when
+  //    logged out. ──
   const curateBody = (
     <div className="border-t border-white/15 px-3 pb-3 pt-2">
       {kind === "candidate" ? (
@@ -409,9 +415,8 @@ export function MobilePlayerDock({
           )
         )
       ) : (
-        // Curated: the #65 vote/manage "act" slot (placement only — spec §3.4). Voting mechanics are
-        // owned by #65 and out of scope here; render the logged-out join nudge in this slot when
-        // logged out, else an empty-state line so the slot is never blank.
+        // Curated: signed in, the vote — the reader has just watched it, so this is where they know the
+        // answer. Logged out, the join nudge.
         <>
           {!signedIn && onJoin ? (
             <button
@@ -423,9 +428,22 @@ export function MobilePlayerDock({
               Log in to curate videos for this topic
             </button>
           ) : (
-            <p className="text-[12px] leading-snug text-white/70">
-              Voting and manage controls appear here.
-            </p>
+            curatedClip &&
+            onUpvote && (
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <p className="text-[13px] font-bold text-white">
+                  Found this useful?
+                </p>
+                <UpvoteControl
+                  count={curatedClip.upvotes ?? 0}
+                  voted={voted}
+                  signedIn
+                  surface="light"
+                  appearance="button"
+                  onActivate={onUpvote}
+                />
+              </div>
+            )
           )}
         </>
       )}

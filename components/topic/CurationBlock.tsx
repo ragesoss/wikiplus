@@ -3,6 +3,7 @@
 import type { Clip } from "@/lib/data/types";
 import { AccuracyChip, StanceChip } from "./Chips";
 import { ContextByLink } from "./ContextByLink";
+import { CreatorCredit } from "./CreatorCredit";
 import { HeldMarking } from "./HeldMarking";
 
 // The shared curated curation block — the single source of truth for the curated viewing
@@ -19,50 +20,6 @@ import { HeldMarking } from "./HeldMarking";
 // The pieces are exported individually so the dock can compose its compact collapsed form
 // (chips + held inline, note one tap away) without re-typing the markup; `CurationBlock`
 // renders the full desktop block in one call.
-
-/**
- * The creator credit (CURATION §5.2 / C10) — links OUT to the creator's platform when
- * `creator.url` is present; otherwise (an unresolved add-by-link clip) a NON-LINKED span so the
- * player never renders a dead/empty outbound link. The handle is dropped when absent (name-only
- * credit, C10).
- */
-export function PlayerCreatorCredit({ clip }: { clip: Clip }) {
-  const avatar = (
-    <span
-      aria-hidden
-      className={`h-7 w-7 shrink-0 rounded-full border-2 border-hardbox bg-gradient-to-br ${
-        clip.creator.avatarGrad ?? "from-brand to-violet"
-      }`}
-    />
-  );
-  const text = (
-    <span className="min-w-0">
-      <span className="block truncate text-[12px] font-bold text-ink-plus">
-        {clip.creator.name}
-      </span>
-      <span className="block truncate text-[11px] text-muted">
-        {clip.creator.handle
-          ? `${clip.creator.handle} · ${clip.platformLabel}`
-          : clip.platformLabel}
-      </span>
-    </span>
-  );
-
-  if (clip.creator.url) {
-    return (
-      <a
-        href={clip.creator.url}
-        target="_blank"
-        rel="noopener"
-        className="flex items-center gap-2"
-      >
-        {avatar}
-        {text}
-      </a>
-    );
-  }
-  return <span className="flex items-center gap-2">{avatar}{text}</span>;
-}
 
 /**
  * The stance + accuracy chips row (CURATION §2–§4) — the standard AA-safe chips, identical to the
@@ -153,7 +110,7 @@ export function CurationBlock({
 }) {
   return (
     <div className="mt-3 border-2 border-hardbox bg-surface-raised p-4 text-left">
-      <PlayerCreatorCredit clip={clip} />
+      <CreatorCredit video={clip} />
       {clip.held && <HeldMarking />}
       <CurationChips clip={clip} />
       <CuratorNote clip={clip} />

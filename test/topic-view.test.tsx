@@ -413,7 +413,7 @@ describe("TopicView — live candidate flow (F5: AC2/AC9/AC11 through the view)"
     );
     // The honest zero line shows (design §5.2), not an empty tile row.
     expect(
-      await screen.findByText(/No videos found for this topic yet/)
+      await screen.findByRole("heading", { name: "＋ No videos yet" })
     ).toBeInTheDocument();
   });
 

@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ContributorClip } from "@/lib/data/types";
 
@@ -50,7 +57,10 @@ import { MAIN_CONTENT_ID, SkipLink } from "@/components/chrome/SkipLink";
 import { nameInitial } from "@/lib/ui/nameInitial";
 import { useDocumentTitle } from "@/lib/ui/useDocumentTitle";
 
-function clip(id: string, over: Partial<ContributorClip> = {}): ContributorClip {
+function clip(
+  id: string,
+  over: Partial<ContributorClip> = {},
+): ContributorClip {
   return {
     id,
     topicQid: "Q11982",
@@ -143,7 +153,7 @@ describe("AC2 — skip link and landmarks", () => {
   it("the skip link points at the page's <main>", () => {
     render(<SkipLink />);
     expect(
-      screen.getByRole("link", { name: "Skip to content" })
+      screen.getByRole("link", { name: "Skip to content" }),
     ).toHaveAttribute("href", `#${MAIN_CONTENT_ID}`);
   });
 
@@ -160,11 +170,13 @@ describe("AC2 — skip link and landmarks", () => {
       expect(screen.getAllByRole("main")).toHaveLength(1);
       expect(main).toHaveAttribute("id", MAIN_CONTENT_ID);
       expect(main).toHaveAttribute("tabindex", "-1");
-      expect(main.querySelector("header.header-shared, .projector-band")).toBeNull();
+      expect(
+        main.querySelector("header.header-shared, .projector-band"),
+      ).toBeNull();
       expect(main.querySelector("footer")).toBeNull();
       expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
       await act(async () => {}); // let the page's own reads settle inside act()
-    }
+    },
   );
 });
 
@@ -187,11 +199,13 @@ describe("AC3 — the footer leads somewhere", () => {
 describe("AC4 — the feeds say what they are and how to move", () => {
   it("names the current feed as the visible <h1> and links to the other one", async () => {
     render(<RecentFeedView />);
-    const nav = await screen.findByRole("navigation", { name: "Curation feeds" });
+    const nav = await screen.findByRole("navigation", {
+      name: "Curation feeds",
+    });
     const current = within(nav).getByRole("link", { name: "Recent curations" });
     expect(current).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "Recent curations"
+      "Recent curations",
     );
     const other = within(nav).getByRole("link", { name: "Your watchlist" });
     expect(other).toHaveAttribute("href", "/watchlist");
@@ -210,20 +224,28 @@ describe("AC4 — the feeds say what they are and how to move", () => {
 
     // The first item has nothing before it.
     expect(
-      within(first).queryByRole("button", { name: "Previous curation" })
+      within(first).queryByRole("button", { name: "Previous curation" }),
     ).toBeNull();
-    await user.click(within(first).getByRole("button", { name: "Next curation" }));
-    expect(within(second).getByRole("button", { name: "Play: Clip b" })).toHaveFocus();
+    await user.click(
+      within(first).getByRole("button", { name: "Next curation" }),
+    );
+    expect(
+      within(second).getByRole("button", { name: "Play: Clip b" }),
+    ).toHaveFocus();
 
     // From the last item, Next reaches the end panel, whose first control takes focus.
-    await user.click(within(second).getByRole("button", { name: "Next curation" }));
+    await user.click(
+      within(second).getByRole("button", { name: "Next curation" }),
+    );
     expect(screen.getByText("You're all caught up.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Back to top" })).toHaveFocus();
 
     await user.click(
-      within(second).getByRole("button", { name: "Previous curation" })
+      within(second).getByRole("button", { name: "Previous curation" }),
     );
-    expect(within(first).getByRole("button", { name: "Play: Clip a" })).toHaveFocus();
+    expect(
+      within(first).getByRole("button", { name: "Play: Clip a" }),
+    ).toHaveFocus();
   });
 });
 
@@ -244,28 +266,41 @@ describe("AC18 — a real curation on the home page", () => {
     expect(within(card).getByText("Accurate")).toBeInTheDocument();
     expect(within(card).getByText("Note for z")).toBeInTheDocument();
     expect(
-      within(card).getByRole("link", { name: /context by Ragesoss/ })
+      within(card).getByRole("link", { name: /context by Ragesoss/ }),
     ).toBeInTheDocument();
     expect(
-      within(card).getByRole("link", { name: /See it on Photosynthesis/ }).getAttribute("href")
+      within(card)
+        .getByRole("link", { name: /See it on Photosynthesis/ })
+        .getAttribute("href"),
     ).toMatch(/^\/topic\/Photosynthesis\/?$/);
 
-    await user.click(within(card).getByRole("button", { name: "Play: Clip z" }));
-    expect(card.querySelector("iframe")?.getAttribute("src")).toContain("/embed/z");
+    await user.click(
+      within(card).getByRole("button", { name: "Play: Clip z" }),
+    );
+    expect(card.querySelector("iframe")?.getAttribute("src")).toContain(
+      "/embed/z",
+    );
   });
 
   it.each([
-    ["nothing is curated yet", () => Promise.resolve({ items: [], nextCursor: null })],
+    [
+      "nothing is curated yet",
+      () => Promise.resolve({ items: [], nextCursor: null }),
+    ],
     ["the read fails", () => Promise.reject(new Error("DB down"))],
   ])("leaves no gap and no error when %s", async (_name, read) => {
     store.listRecentCurations.mockImplementation(read);
     render(<HomePage />);
     await screen.findByText(/No topics curated yet/);
-    expect(screen.queryByRole("region", { name: "Latest curation" })).toBeNull();
+    expect(
+      screen.queryByRole("region", { name: "Latest curation" }),
+    ).toBeNull();
     expect(screen.queryByText(/couldn't/i)).toBeNull();
     // The intro itself still stands, with its way onward.
     expect(
-      within(screen.getByRole("main")).getByRole("link", { name: "How it works" })
+      within(screen.getByRole("main")).getByRole("link", {
+        name: "How it works",
+      }),
     ).toBeInTheDocument();
   });
 });
@@ -284,12 +319,16 @@ describe("AC14 — the home page's topic list can be retried", () => {
     const user = userEvent.setup();
     render(<HomePage />);
     expect(
-      await screen.findByText("Couldn't load topics — please refresh.")
+      await screen.findByText("Couldn't load topics — please refresh."),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByRole("link", { name: /^Photosynthesis/ })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("link", { name: /^Photosynthesis/ }),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/Couldn't load topics/)).toBeNull();
-    expect(screen.getByRole("heading", { name: "Recently curated" })).toHaveFocus();
+    expect(
+      screen.getByRole("heading", { name: "Recently curated" }),
+    ).toHaveFocus();
   });
 });
 
@@ -297,16 +336,23 @@ describe("Contributor profile — a failed read is not a missing person", () => 
   it("says the profile couldn't be loaded, and Try again loads it", async () => {
     pathname = "/contributor/Ragesoss/";
     store.getContributorByUsername.mockRejectedValueOnce(new Error("DB down"));
-    store.getContributorByUsername.mockResolvedValueOnce({ id: 9, username: "Ragesoss" });
+    store.getContributorByUsername.mockResolvedValueOnce({
+      id: 9,
+      username: "Ragesoss",
+    });
     store.listClipsByContributor.mockResolvedValue([]);
     const user = userEvent.setup();
     render(<ProfileView />);
     expect(
-      await screen.findByRole("heading", { name: "Couldn't load this profile" })
+      await screen.findByRole("heading", {
+        name: "Couldn't load this profile",
+      }),
     ).toBeInTheDocument();
     expect(screen.queryByText("No such contributor")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByRole("heading", { name: "Ragesoss" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Ragesoss" }),
+    ).toBeInTheDocument();
     expect(document.title).toBe("Ragesoss - Wiki+plus");
   });
 
@@ -319,12 +365,15 @@ describe("Contributor profile — a failed read is not a missing person", () => 
 });
 
 describe("AC23 — /contribute", () => {
-  async function fillAndSubmit(user: ReturnType<typeof userEvent.setup>, qid = "q146") {
+  async function fillAndSubmit(
+    user: ReturnType<typeof userEvent.setup>,
+    qid = "q146",
+  ) {
     render(<ContributePage />);
     await user.type(screen.getByLabelText("Topic Wikidata QID"), qid);
     await user.type(
       screen.getByLabelText("Video URL"),
-      "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+      "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
     );
     await user.type(screen.getByLabelText(/Context note/), "Mostly fact.");
     await user.click(screen.getByRole("button", { name: "Add clip" }));
@@ -333,7 +382,10 @@ describe("AC23 — /contribute", () => {
   it("points to the topic page as the easier way", () => {
     render(<ContributePage />);
     expect(screen.getByText(/easiest way to add a video/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Find a topic" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Find a topic" })).toHaveAttribute(
+      "href",
+      "/",
+    );
   });
 
   it("saves the topic under its article title, never the raw ID, then offers what to do next", async () => {
@@ -342,17 +394,22 @@ describe("AC23 — /contribute", () => {
     await fillAndSubmit(user);
     const done = await screen.findByRole("heading", { name: "Clip added." });
     expect(done).toHaveFocus();
-    expect(store.upsertTopic).toHaveBeenCalledWith({ qid: "Q146", title: "Cat" });
+    expect(store.upsertTopic).toHaveBeenCalledWith({
+      qid: "Q146",
+      title: "Cat",
+    });
     expect(store.addClip).toHaveBeenCalledWith(
-      expect.objectContaining({ topicQid: "Q146", contextNote: "Mostly fact." })
+      expect.objectContaining({
+        topicQid: "Q146",
+        contextNote: "Mostly fact.",
+      }),
     );
     expect(
-      screen.getByRole("link", { name: /View the topic/ }).getAttribute("href")
+      screen.getByRole("link", { name: /View the topic/ }).getAttribute("href"),
     ).toMatch(/^\/topic\/Cat\/?$/);
-    expect(screen.getByRole("link", { name: "See recent curations" })).toHaveAttribute(
-      "href",
-      "/recent"
-    );
+    expect(
+      screen.getByRole("link", { name: "See recent curations" }),
+    ).toHaveAttribute("href", "/recent");
     // Add another returns to the form for the same topic, ready for a new video.
     await user.click(screen.getByRole("button", { name: "Add another" }));
     expect(screen.getByLabelText("Topic Wikidata QID")).toHaveValue("q146");
@@ -361,23 +418,36 @@ describe("AC23 — /contribute", () => {
   });
 
   it.each([
-    ["no article matches the ID", () => Promise.resolve(null), /No Wikipedia article matches/],
-    ["Wikipedia can't be reached", () => Promise.reject(new Error("offline")), /Couldn't reach Wikipedia/],
-  ])("writes nothing and keeps the form when %s", async (_name, lookup, message) => {
-    qidToTitle.mockImplementation(lookup);
-    const user = userEvent.setup();
-    await fillAndSubmit(user, "Q999999999");
-    expect((await screen.findAllByText(message)).length).toBeGreaterThan(0);
-    expect(store.upsertTopic).not.toHaveBeenCalled();
-    expect(store.addClip).not.toHaveBeenCalled();
-    expect(screen.getByLabelText(/Context note/)).toHaveValue("Mostly fact.");
-    expect(screen.getByRole("button", { name: "Add clip" })).toHaveFocus();
-  });
+    [
+      "no article matches the ID",
+      () => Promise.resolve(null),
+      /No Wikipedia article matches/,
+    ],
+    [
+      "Wikipedia can't be reached",
+      () => Promise.reject(new Error("offline")),
+      /Couldn't reach Wikipedia/,
+    ],
+  ])(
+    "writes nothing and keeps the form when %s",
+    async (_name, lookup, message) => {
+      qidToTitle.mockImplementation(lookup);
+      const user = userEvent.setup();
+      await fillAndSubmit(user, "Q999999999");
+      expect((await screen.findAllByText(message)).length).toBeGreaterThan(0);
+      expect(store.upsertTopic).not.toHaveBeenCalled();
+      expect(store.addClip).not.toHaveBeenCalled();
+      expect(screen.getByLabelText(/Context note/)).toHaveValue("Mostly fact.");
+      expect(screen.getByRole("button", { name: "Add clip" })).toHaveFocus();
+    },
+  );
 
   it("refuses text that isn't a Wikidata ID before any lookup", async () => {
     const user = userEvent.setup();
     await fillAndSubmit(user, "cats");
-    expect(screen.getByText(/A topic Wikidata QID is required/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/A topic Wikidata QID is required/),
+    ).toBeInTheDocument();
     expect(qidToTitle).not.toHaveBeenCalled();
     fireEvent.click(document.body);
   });

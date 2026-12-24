@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ClipStage } from "@/components/recent/ClipStage";
+import { CreatorCredit } from "@/components/topic/CreatorCredit";
 import {
   CurationChips,
   CurationContextBy,
   CuratorNote,
-  PlayerCreatorCredit,
 } from "@/components/topic/CurationBlock";
 import type { ContributorClip } from "@/lib/data/types";
 import { topicHref } from "@/lib/wiki/topicRoute";
@@ -53,7 +53,7 @@ export function FeaturedCuration({ clip }: { clip: ContributorClip }) {
         <p className="mb-2 mt-1.5 line-clamp-2 text-base font-bold leading-snug text-ink-plus">
           {clip.caption}
         </p>
-        <PlayerCreatorCredit clip={clip} />
+        <CreatorCredit video={clip} />
         <CurationChips clip={clip} />
         <CuratorNote clip={clip} preview />
         <CurationContextBy clip={clip} />

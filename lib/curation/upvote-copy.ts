@@ -14,6 +14,9 @@ import { pluralize } from "@/lib/format";
 /** The visible "Voted" cue word (shown only in the voted state — design §4.2 / §5.2). */
 export const VOTED_LABEL = "Voted";
 
+/** The visible word on the full-size button before a vote, where no other text says what it does. */
+export const UPVOTE_LABEL = "Upvote";
+
 /** The non-blocking, polite write-failed notice (design §6.4 — verbatim). */
 export const UPVOTE_ERROR_NOTICE =
   "Couldn't record your upvote — please try again.";

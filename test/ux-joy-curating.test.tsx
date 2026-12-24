@@ -232,7 +232,7 @@ describe("Adding by link (AC15)", () => {
 describe.each(everyWindow)(
   "An unsaved note in the %s window (AC16)",
   (name, open) => {
-    const waysToClose: [string, () => Promise<void>][] = [
+    const waysToClose: [string, () => Promise<unknown>][] = [
       ["Esc", () => userEvent.keyboard("{Escape}")],
       [
         "a click outside",

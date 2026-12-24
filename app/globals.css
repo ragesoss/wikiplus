@@ -614,11 +614,21 @@ html:has(header.header-shared) body {
    horizontal scrollbar sits flush at the band's bottom (no bottom padding, no indigo strip beneath it),
    styled on-brand (white thumb + 2px ink border, a darker-indigo track). */
 .general-scroller {
+  --strip-edge: max(1.25rem, calc((100% - 1200px) / 2 + 1.25rem));
   padding-top: 1rem;
   padding-right: 1.25rem;
   padding-bottom: 0;
-  padding-left: max(1.25rem, calc((100% - 1200px) / 2 + 1.25rem));
+  padding-left: var(--strip-edge);
   scrollbar-color: #fff var(--color-brand);
+  /* A swipe, a wheel, or a button press comes to rest with a card at the content edge. "proximity"
+     leaves a deliberate stop between two cards alone. Every item is a resting place, not only the cards:
+     the first one can be the search buttons, and the row has to open at its beginning. */
+  scroll-snap-type: x proximity;
+  scroll-padding-left: var(--strip-edge);
+}
+.general-scroller > li,
+.general-scroller [data-card] {
+  scroll-snap-align: start;
 }
 .general-scroller::-webkit-scrollbar {
   height: 12px;
@@ -629,6 +639,38 @@ html:has(header.header-shared) body {
 }
 .general-scroller::-webkit-scrollbar-track {
   background: color-mix(in srgb, var(--color-brand), #000 12%);
+}
+
+/* The buttons at the ends of the strip (components/topic/StripRow.tsx). They are for a mouse, which has
+   no sideways scroll: a finger swipes the row, and the keyboard brings each card into view by itself. The
+   top centers them on the thumbnails: the row's 1rem of padding, the card's 2px border, and half of a 3:2
+   frame in a 288px card, less half the button. */
+.strip-step {
+  display: none;
+}
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .strip-step {
+    position: absolute;
+    top: calc(1rem + 2px + 95px - 22px);
+    z-index: 11; /* over a card's curator badge */
+    display: flex;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+    padding-bottom: 4px; /* the glyphs sit low in their box */
+    border: 2px solid var(--color-hardbox);
+    background: var(--color-surface-raised);
+    color: var(--color-ink-plus);
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1;
+    box-shadow: 3px 3px 0 var(--color-hardbox-offset);
+  }
+  .strip-step:hover {
+    background: var(--color-brand);
+    color: #fff;
+  }
 }
 
 /* One-time "unvetted set" header that introduces the rail candidate list (#14, design

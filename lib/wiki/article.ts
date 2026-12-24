@@ -105,8 +105,9 @@ export function stripDisplayTitle(html: string | null | undefined): string | nul
  * ppprop=wikibase_item&redirects=1&titles=…`. One request yields `pages[].title`
  * (canonical), `pages[].displaytitle` (rendered), and the QID — no extra round-trip.
  * `redirects=1` follows Wikipedia redirects/aliases (`jfk` → `John F. Kennedy`). A
- * `missing` page (or any failure) yields all-null so the caller reaches not-found
- * without canonicalizing (AC6). CORS-enabled for anonymous GETs.
+ * `missing` page yields all-null so the caller reaches not-found without canonicalizing
+ * (AC6). THROWS when Wikipedia can't be reached or doesn't answer properly: that says
+ * nothing about whether the article exists. CORS-enabled for anonymous GETs.
  */
 export async function resolvePage(title: string): Promise<ResolvedPage> {
   const empty: ResolvedPage = { canonicalTitle: null, displayTitle: null, qid: null };
@@ -116,7 +117,7 @@ export async function resolvePage(title: string): Promise<ResolvedPage> {
     "&ppprop=wikibase_item&redirects=1" +
     `&titles=${encodeURIComponent(title)}&format=json&origin=*`;
   const res = await fetch(url, { headers: { "Api-User-Agent": UA } });
-  if (!res.ok) return empty;
+  if (!res.ok) throw new Error(`Wikipedia lookup failed: ${res.status}`);
   const data = await res.json();
   const pages = data?.query?.pages;
   if (!pages) return empty;
@@ -143,14 +144,17 @@ export async function resolvePage(title: string): Promise<ResolvedPage> {
   };
 }
 
-/** Resolve a Wikidata QID to its English Wikipedia article title. */
+/**
+ * Resolve a Wikidata QID to its English Wikipedia article title, or null if it has none. Throws when
+ * Wikidata can't be reached or doesn't answer properly, like {@link resolvePage}.
+ */
 export async function qidToTitle(qid: string): Promise<string | null> {
   const url =
     "https://www.wikidata.org/w/api.php" +
     `?action=wbgetentities&ids=${encodeURIComponent(qid)}` +
     "&props=sitelinks&format=json&origin=*";
   const res = await fetch(url, { headers: { "Api-User-Agent": UA } });
-  if (!res.ok) return null;
+  if (!res.ok) throw new Error(`Wikidata lookup failed: ${res.status}`);
   const data = await res.json();
   return data?.entities?.[qid]?.sitelinks?.enwiki?.title ?? null;
 }

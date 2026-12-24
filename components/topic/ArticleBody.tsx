@@ -26,6 +26,10 @@ export const ArticleHtml = memo(function ArticleHtml({
   return <div className={className} dangerouslySetInnerHTML={{ __html: html }} />;
 });
 
+/** The article's title, as Wikipedia draws it. */
+const TITLE =
+  "wiki-title border-b border-wikirule pb-1 text-[1.9rem] font-bold leading-tight";
+
 /** Masthead-left: serif title, CC BY-SA + QID attribution, and the lead HTML. */
 export function ArticleLeadBlock({
   title,
@@ -50,9 +54,7 @@ export function ArticleLeadBlock({
 }) {
   return (
     <header className="min-w-0">
-      <h1 className="wiki-title border-b border-wikirule pb-1 text-[1.9rem] font-bold leading-tight">
-        {title}
-      </h1>
+      <h1 className={TITLE}>{title}</h1>
       {/* Wikidata short description — page metadata lifted out of the article body
           (article.ts), shown as a subtitle here rather than leaking into the lead. */}
       {lead.description && (
@@ -269,37 +271,50 @@ export function ArticleSkeleton() {
   );
 }
 
-/** Inline error card (design §7.2). The plus side stays useful. */
+/**
+ * The article, or the lookup that finds it, didn't get through (docs/TOPIC_PAGE_DESIGN.md, "When Wikipedia
+ * can't be reached"). The plus side stays useful if the topic has videos. A `?qid=` address names no
+ * article, so until it is looked up there is no `title` to show and no `url` to open.
+ */
 export function ArticleError({
+  title,
   url,
+  hasVideos,
   onRetry,
 }: {
-  url: string;
+  title?: string;
+  url?: string;
+  hasVideos: boolean;
   onRetry: () => void;
 }) {
   return (
-    <div role="alert" className="plus-card min-w-0 p-4">
-      <h2 className="text-lg font-bold text-ink-plus">Couldn&apos;t load the article</h2>
-      <p className="mt-1 text-sm text-ink2">
-        We couldn&apos;t reach Wikipedia just now. The curated videos are still here
-        on the right.
-      </p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={onRetry}
-          className="border-2 border-hardbox bg-brand px-3 py-2 text-sm font-bold text-white hover:shadow-[2px_2px_0_var(--color-hardbox-offset)]"
-        >
-          Try again
-        </button>
-        <a
-          href={url}
-          target="_blank"
-          rel="noopener"
-          className="border-2 border-hardbox bg-surface-raised px-3 py-2 text-sm font-bold text-ink-plus"
-        >
-          Open on Wikipedia ↗
-        </a>
+    <div className="min-w-0">
+      {title && <h1 className={TITLE}>{title}</h1>}
+      <div role="alert" className={`plus-card min-w-0 p-4${title ? " mt-4" : ""}`}>
+        <h2 className="text-lg font-bold text-ink-plus">Couldn&apos;t load the article</h2>
+        <p className="mt-1 text-sm text-ink2">
+          We couldn&apos;t reach Wikipedia just now.
+          {hasVideos && " The curated videos are still here."}
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={onRetry}
+            className="min-h-[44px] border-2 border-hardbox bg-brand px-4 py-2 text-sm font-bold text-white hover:shadow-[2px_2px_0_var(--color-hardbox-offset)]"
+          >
+            Try again
+          </button>
+          {url && (
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener"
+              className="inline-flex min-h-[44px] items-center border-2 border-hardbox bg-surface-raised px-4 py-2 text-sm font-bold text-ink-plus hover:shadow-[2px_2px_0_var(--color-hardbox-offset)]"
+            >
+              Open on Wikipedia ↗
+            </a>
+          )}
+        </div>
       </div>
     </div>
   );

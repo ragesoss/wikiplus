@@ -7,7 +7,8 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as nextAuth from "next-auth/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ArticleHtml, ArticleSections } from "@/components/topic/ArticleBody";
 import {
   StatusMessage,
@@ -18,8 +19,9 @@ import type { Candidate, Clip } from "@/lib/data/types";
 import type { FullArticle } from "@/lib/wiki/article";
 
 // The Topic page after the joy pass (docs/specs/ux-joy-pass.md): one status message (AC11, AC12), Undo
-// for "Not relevant" (AC13), a failed read that can be tried again (AC14), focus that keeps the reader's
-// place (AC25), one request for the topic's data (AC26), and an article that stays put (AC27).
+// for "Not relevant" (AC13), a failed read that can be tried again (AC14), the phone player's vote (AC17),
+// focus that keeps the reader's place (AC25), one request for the topic's data (AC26), an article that
+// stays put (AC27), and what the page says when there are no videos or no Wikipedia (AC8, AC30).
 
 const QID = "Q189603";
 const VIEWER = 1;
@@ -115,22 +117,21 @@ const store = vi.hoisted(() => ({
   deleteClip: vi.fn(),
 }));
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
+// The address, and what Wikipedia answers. Reset before each test.
+const address = vi.hoisted(() => ({ pathname: "", search: "" }));
+const wikipedia = vi.hoisted(() => ({
+  qidToTitle: vi.fn(),
+  titleToQid: vi.fn(),
+  resolvePage: vi.fn(),
+  fetchFullArticle: vi.fn(),
+}));
 
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams(`qid=${QID}`),
-  usePathname: () => "/topic/",
+  useSearchParams: () => new URLSearchParams(address.search),
+  usePathname: () => address.pathname,
   useRouter: () => router,
 }));
-vi.mock("@/lib/wiki/article", () => ({
-  qidToTitle: vi.fn(async () => "Cellular respiration"),
-  titleToQid: vi.fn(async () => QID),
-  resolvePage: vi.fn(async () => ({
-    canonicalTitle: "Cellular respiration",
-    displayTitle: "Cellular respiration",
-    qid: QID,
-  })),
-  fetchFullArticle: vi.fn(async () => article),
-}));
+vi.mock("@/lib/wiki/article", () => wikipedia);
 vi.mock("@/lib/data", async () => {
   const { buildDataMock } = await import("./helpers/data-mock");
   return { ...buildDataMock(), store };
@@ -164,7 +165,40 @@ beforeEach(() => {
   store.isWatching.mockResolvedValue(false);
   store.recordDismissal.mockResolvedValue(undefined);
   onPage([], [FIRST, SECOND, THIRD]);
+
+  address.pathname = "/topic/";
+  address.search = `qid=${QID}`;
+  for (const call of Object.values(wikipedia)) call.mockReset();
+  wikipedia.qidToTitle.mockResolvedValue("Cellular respiration");
+  wikipedia.titleToQid.mockResolvedValue(QID);
+  wikipedia.resolvePage.mockResolvedValue({
+    canonicalTitle: "Cellular respiration",
+    displayTitle: "Cellular respiration",
+    qid: QID,
+  });
+  wikipedia.fetchFullArticle.mockResolvedValue(article);
 });
+afterEach(() => vi.unstubAllEnvs());
+
+/** Nobody is signed in. */
+const signedOut = () =>
+  vi.spyOn(nextAuth, "useSession").mockReturnValue({
+    data: null,
+    status: "unauthenticated",
+    update: vi.fn(),
+  } as unknown as ReturnType<typeof nextAuth.useSession>);
+
+/** A window at least 1024px wide, where players dock beside the article. */
+const wideWindow = () =>
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (query) =>
+      ({
+        matches: query.includes("min-width"),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList,
+  );
 
 // jsdom has no PointerEvent, so events would arrive without their `pointerType`.
 window.PointerEvent ??= class extends MouseEvent {
@@ -466,16 +500,7 @@ describe("Keeping the reader's place (AC25)", () => {
 
   it("gives focus back to the video that opened the player, without scrolling", async () => {
     render(<TopicView />);
-    // Wide enough for the docked player.
-    vi.spyOn(window, "matchMedia").mockImplementation(
-      (query) =>
-        ({
-          matches: query.includes("min-width"),
-          media: query,
-          addEventListener: () => {},
-          removeEventListener: () => {},
-        }) as unknown as MediaQueryList,
-    );
+    wideWindow();
     const opener = await play("Second suggestion");
     await userEvent.click(opener);
     const close = await screen.findByRole("button", {
@@ -514,15 +539,41 @@ describe("The topic's data (AC14, AC26)", () => {
     });
     store.listCandidates.mockResolvedValue([]);
     render(<TopicView />);
-    expect(
-      await screen.findByText("Couldn't load curated videos."),
-    ).toBeInTheDocument();
-    const lead = screen.getByText("The lead paragraph.");
+    const FAILED = "Couldn't load curated videos. The article is unaffected.";
+    // Said once, in the overview card. Nothing claims the topic has no videos.
+    expect(await screen.findByText(FAILED)).toBeInTheDocument();
+    expect(document.querySelector("#general-band")).toBeNull();
+    expect(screen.queryByText(/No videos/)).toBeNull();
+    const lead = await screen.findByText("The lead paragraph.");
 
-    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    const again = screen.getByRole("button", { name: "Try again" });
+    await userEvent.click(again);
     expect(await play("A clip")).toBeInTheDocument();
-    expect(screen.queryByText("Couldn't load curated videos.")).toBeNull();
+    expect(screen.queryByText(FAILED)).toBeNull();
     expect(screen.getByText("The lead paragraph.")).toBe(lead);
+    // The button is gone, so focus is on what it brought back.
+    expect(again).not.toBeInTheDocument();
+    expect(document.querySelector("#general-band h2")).toHaveFocus();
+  });
+
+  it("keeps the button in place, focused, while it tries and when it fails again", async () => {
+    store.listCandidates.mockResolvedValue([]);
+    let fail!: (reason: unknown) => void;
+    store.getTopicPage
+      .mockReset()
+      .mockRejectedValueOnce(new Error("DB down"))
+      .mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    render(<TopicView />);
+    const again = await screen.findByRole("button", { name: "Try again" });
+    await userEvent.click(again);
+    expect(screen.getByText("Loading curated videos…")).toBeInTheDocument();
+    await userEvent.click(again);
+    expect(store.getTopicPage).toHaveBeenCalledTimes(2);
+    await act(async () => fail(new Error("DB down")));
+    expect(
+      screen.getByText(/Couldn't load curated videos/),
+    ).toBeInTheDocument();
+    expect(again).toHaveFocus();
   });
 });
 
@@ -705,5 +756,260 @@ describe("The status message itself", () => {
     press("Dismiss message");
     expect(origin).toHaveFocus();
     expect(onFocusLost).not.toHaveBeenCalled();
+  });
+});
+
+describe("A player goes with its video (AC25)", () => {
+  const player = (name: string) => screen.queryByRole("region", { name });
+
+  it("closes when the suggestion it plays is hidden from its card, and Undo doesn't reopen it", async () => {
+    store.undoDismissal.mockResolvedValue(true);
+    render(<TopicView />);
+    wideWindow();
+    await userEvent.click(await play("Second suggestion"));
+    expect(player("Video preview")).toBeInTheDocument();
+    const card = document.querySelector<HTMLElement>(
+      `[data-card="${SECOND.id}"]`,
+    )!;
+    await userEvent.click(
+      within(card).getByRole("button", { name: /Dismiss as not relevant/ }),
+    );
+    expect(player("Video preview")).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await play("Second suggestion");
+    expect(player("Video preview")).toBeNull();
+  });
+
+  it("goes on playing when another suggestion is hidden", async () => {
+    render(<TopicView />);
+    wideWindow();
+    await userEvent.click(await play("Second suggestion"));
+    const frame = screen.getByTitle("Second suggestion");
+    await notRelevant("First suggestion");
+    expect(screen.getByTitle("Second suggestion")).toBe(frame);
+  });
+
+  it("closes when the curated video it plays is deleted", async () => {
+    onPage([clip("1", "A clip")]);
+    store.deleteClip.mockResolvedValue(undefined);
+    render(<TopicView />);
+    await userEvent.click(await play("A clip"));
+    expect(player("Video player")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^Delete/ }));
+    await userEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: /^Delete/,
+      }),
+    );
+    await waitFor(() => expect(player("Video player")).toBeNull());
+  });
+});
+
+describe("The phone player's vote (AC17)", () => {
+  const inPlayer = () =>
+    within(screen.getByRole("region", { name: "Video player" }));
+  const openPanel = async () => {
+    await userEvent.click(await play("A clip"));
+    await userEvent.click(inPlayer().getByRole("button", { name: "Curate" }));
+  };
+
+  it("votes, shows it, and keeps the card's count in step", async () => {
+    onPage([clip("1", "A clip")]);
+    store.toggleUpvote.mockResolvedValue({ count: 4, voted: true });
+    render(<TopicView />);
+    await openPanel();
+    const vote = inPlayer().getByRole("button", {
+      name: "Upvote this clip — 3 upvotes",
+    });
+    expect(vote).toHaveTextContent("Upvote");
+    await userEvent.click(vote);
+    // The card and the player are two views of one vote.
+    const voted = await screen.findAllByRole("button", {
+      name: /You upvoted this clip — 4 upvotes/,
+    });
+    expect(voted).toHaveLength(2);
+    expect(voted).toContain(vote);
+    expect(vote).toHaveAttribute("aria-pressed", "true");
+    expect(store.toggleUpvote).toHaveBeenCalledTimes(1);
+  });
+
+  it("is not offered signed out", async () => {
+    signedOut();
+    onPage([clip("1", "A clip")]);
+    render(<TopicView />);
+    await openPanel();
+    expect(inPlayer().queryByRole("button", { name: /upvote/i })).toBeNull();
+    expect(
+      inPlayer().getByRole("button", {
+        name: /Log in to curate videos for this topic/,
+      }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('"No videos yet" is said only when it is true (AC8)', () => {
+  const none = () =>
+    screen.queryByRole("heading", { name: "＋ No videos yet" });
+
+  /** Turns the suggestion search on. */
+  const withSearch = () => vi.stubEnv("NEXT_PUBLIC_YOUTUBE_API_KEY", "key");
+
+  it("waits for the article, then for the search", async () => {
+    withSearch();
+    onPage([]);
+    let articleArrives!: (a: FullArticle) => void;
+    wikipedia.fetchFullArticle.mockReturnValue(
+      new Promise((resolve) => (articleArrives = resolve)),
+    );
+    let searchEnds!: (found: Candidate[]) => void;
+    store.suggestCandidates.mockReturnValue(
+      new Promise((resolve) => (searchEnds = resolve)),
+    );
+    render(<TopicView />);
+
+    // The videos are in and there are none, but the search can't start before the article is here.
+    expect(await screen.findByText("Finding videos…")).toBeInTheDocument();
+    expect(store.suggestCandidates).not.toHaveBeenCalled();
+    expect(none()).toBeNull();
+
+    await act(async () => articleArrives(article));
+    expect(store.suggestCandidates).toHaveBeenCalledTimes(1);
+    expect(none()).toBeNull();
+
+    await act(async () => searchEnds([]));
+    expect(none()).toBeInTheDocument();
+    expect(screen.queryByText("Finding videos…")).toBeNull();
+  });
+
+  it("doesn't look forever when the search fails", async () => {
+    withSearch();
+    onPage([]);
+    store.suggestCandidates.mockRejectedValue(new Error("quota"));
+    render(<TopicView />);
+    await waitFor(() => expect(none()).toBeInTheDocument());
+    expect(screen.queryByText(/Finding videos|Looking for/)).toBeNull();
+  });
+
+  it("isn't said of a topic whose videos all belong to a section", async () => {
+    onPage([clip("1", "A clip")]);
+    render(<TopicView />);
+    await play("A clip");
+    expect(none()).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "＋ No general videos yet" }),
+    ).toBeInTheDocument();
+  });
+
+  it("leaves the band, and its contents row, out for a reader with only section videos", async () => {
+    signedOut();
+    onPage([clip("1", "A clip")]);
+    render(<TopicView />);
+    await play("A clip");
+    expect(document.querySelector("#general-band")).toBeNull();
+    const contents = await screen.findByRole("navigation", {
+      name: "Table of contents",
+    });
+    expect(
+      within(contents)
+        .getAllByRole("link")
+        .map((a) => a.getAttribute("href")),
+    ).toEqual(["#sec-glycolysis"]);
+  });
+
+  it("has no empty side column", async () => {
+    onPage([]);
+    render(<TopicView />);
+    await waitFor(() => expect(none()).toBeInTheDocument());
+    expect(screen.queryByRole("complementary", { name: /videos/ })).toBeNull();
+  });
+});
+
+describe("When Wikipedia can't be reached (AC30)", () => {
+  const FAILED = "Couldn't load the article";
+  const loading = () => document.querySelectorAll('main [aria-busy="true"]');
+  const at = (title: string) => {
+    address.pathname = `/topic/${title}/`;
+    address.search = "";
+    store.getTopicByTitle.mockResolvedValue(null);
+  };
+
+  it("says so, names the article, and tries again", async () => {
+    at("Red_panda");
+    wikipedia.resolvePage.mockRejectedValueOnce(new Error("offline"));
+    render(<TopicView />);
+    expect(await screen.findByText(FAILED)).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Red panda" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Open on Wikipedia/ }),
+    ).toHaveAttribute("href", "https://en.wikipedia.org/wiki/Red%20panda");
+    // Nothing else is on its way, and nothing false is said.
+    expect(loading()).toHaveLength(0);
+    expect(screen.queryByText(/no Wikipedia article/)).toBeNull();
+    expect(screen.queryByText(/No videos/)).toBeNull();
+    expect(screen.queryByText(/still here/)).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.getByRole("main")).toHaveFocus();
+    expect(await screen.findByText("The lead paragraph.")).toBeInTheDocument();
+    expect(await play("First suggestion")).toBeInTheDocument();
+    expect(screen.queryByText(FAILED)).toBeNull();
+  });
+
+  it("does the same for an address that carries only an ID", async () => {
+    store.getTopic.mockResolvedValue(null);
+    wikipedia.qidToTitle.mockRejectedValueOnce(new Error("offline"));
+    render(<TopicView />);
+    expect(await screen.findByText(FAILED)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Open on/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("The lead paragraph.")).toBeInTheDocument();
+  });
+
+  it("goes on with what wiki+ knows about the topic", async () => {
+    at("Cellular_respiration");
+    store.getTopicByTitle.mockResolvedValue(topic);
+    wikipedia.resolvePage.mockRejectedValue(new Error("offline"));
+    render(<TopicView />);
+    expect(await play("First suggestion")).toBeInTheDocument();
+    expect(store.getTopicPage).toHaveBeenCalledWith(QID);
+    expect(screen.queryByText(FAILED)).toBeNull();
+  });
+
+  it("says an article doesn't exist only when Wikipedia says so", async () => {
+    at("Asdfqwer");
+    wikipedia.resolvePage.mockResolvedValue({
+      canonicalTitle: null,
+      displayTitle: null,
+      qid: null,
+    });
+    render(<TopicView />);
+    expect(
+      await screen.findByText("There's no Wikipedia article by that title"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(FAILED)).toBeNull();
+  });
+
+  it("finishes loading an article that isn't in Wikidata, and says why it has no videos", async () => {
+    // The database being down as well must not blame the videos: there are none to lose.
+    at("Red_panda");
+    store.getTopicByTitle.mockRejectedValue(new Error("DB down"));
+    wikipedia.resolvePage.mockResolvedValue({
+      canonicalTitle: "Red panda",
+      displayTitle: "Red panda",
+      qid: null,
+    });
+    vi.stubEnv("NEXT_PUBLIC_YOUTUBE_API_KEY", "key");
+    render(<TopicView />);
+    expect(
+      await screen.findByText(/This article isn't in Wikidata yet/),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("The lead paragraph.")).toBeInTheDocument();
+    expect(loading()).toHaveLength(0);
+    expect(screen.queryByText(/Couldn't load/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Watch|complete/ })).toBeNull();
+    expect(store.getTopicPage).not.toHaveBeenCalled();
+    expect(store.suggestCandidates).not.toHaveBeenCalled();
   });
 });

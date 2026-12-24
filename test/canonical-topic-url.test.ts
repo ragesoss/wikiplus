@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  qidToTitle,
   resolvePage,
   stripDisplayTitle,
   titleToQid,
@@ -111,12 +112,12 @@ describe("resolvePage — canonical + display + QID in one call (#23 scope item 
     expect(r).toEqual({ canonicalTitle: null, displayTitle: null, qid: null });
   });
 
-  it("AC6: a non-OK response resolves to all-null", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response("nope", { status: 500 })
+  it("a failed request is not an answer: it throws instead of saying the page is missing", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () => new Response("busy", { status: 503 })
     );
-    const r = await resolvePage("X");
-    expect(r).toEqual({ canonicalTitle: null, displayTitle: null, qid: null });
+    await expect(resolvePage("X")).rejects.toThrow("503");
+    await expect(qidToTitle("Q146")).rejects.toThrow("503");
   });
 
   it("strips HTML in displaytitle to plain text (formula heading — out of scope)", async () => {
