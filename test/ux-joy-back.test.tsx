@@ -111,7 +111,7 @@ describe("what a history entry keeps", () => {
     expect(window.history.state).toBeNull();
   });
 
-  it("a place that the router drops on the way back is still there, once, and only for its page", () => {
+  it("a place that the router drops on the way back is still there, for its page and its entry only", () => {
     const back = (page: string) => {
       open(page, { wikiplusPlace: { y: 40 } });
       window.dispatchEvent(
@@ -121,6 +121,9 @@ describe("what a history entry keeps", () => {
     };
     back("/page/");
     expect(takePlace()).toEqual({ y: 40 });
+    // It is back in the entry, because the reader can leave again before the page has loaded.
+    expect(kept()).toEqual({ y: 40 });
+    open("/page/"); // A link to the same page.
     expect(takePlace()).toBeNull();
 
     back("/page/");

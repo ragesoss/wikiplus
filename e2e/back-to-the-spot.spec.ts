@@ -163,6 +163,24 @@ for (const screen of ["wide", "phone"] as const) {
       await expectSameSpot(page, top);
     });
 
+    test("and also when the reader didn't wait for the article on the way", async ({
+      page,
+    }) => {
+      await stubWikipedia(page);
+      const top = await openAndRead(page);
+      await followLink(page, PART);
+      await page.reload();
+      await expect(heading(page, "Cat part 1")).toBeVisible();
+      const noAnswer = () => {};
+      await page.route("**/api/rest_v1/page/html/**", noAnswer);
+      await page.goBack();
+      await expect(page).toHaveURL(/Photosynthesis/);
+      await expect(page.getByText("Loading article…")).toBeAttached();
+      await page.unroute("**/api/rest_v1/page/html/**", noAnswer);
+      await page.reload();
+      await expectSameSpot(page, top);
+    });
+
     test("logging in returns to the spot", async ({ page }) => {
       await stubWikipedia(page);
       // Stands in for Auth.js and Wikipedia's login page: straight back to where the reader was.

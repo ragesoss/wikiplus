@@ -71,7 +71,11 @@ export function keepPlace(place: object): void {
 export function takePlace(): unknown {
   const arrived = arrival?.page === pageAddress() ? arrival.place : null;
   arrival = null;
-  return history.state?.[FIELD] ?? arrived ?? null;
+  const place = history.state?.[FIELD] ?? arrived ?? null;
+  // The router may have dropped it from the entry, and the page keeps a new one only when it has loaded. The
+  // reader can leave before that.
+  if (place) keepPlace(place);
+  return place;
 }
 
 /** For a reader who is leaving to log in: the page they return to gets the place this one has kept. */

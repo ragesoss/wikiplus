@@ -84,19 +84,20 @@ const ACCURACY = new Set<string>(ACCURACY_ORDER);
 const PLATFORMS = new Set<Platform>(["youtube", "tiktok", "instagram", "other"]);
 const ORIENTATIONS = new Set<Orientation>(["vertical", "horizontal"]);
 
-function capText(value: string, field: string): string {
-  if (value.length > MAX_TEXT) {
-    throw new Error(`${field} exceeds the ${MAX_TEXT}-character limit.`);
+/**
+ * Text of at most `max` characters. The types here say what the app sends; a caller can send anything, and a
+ * list has a length too, so the check is for text first.
+ */
+function cap(value: unknown, field: string, max: number): string {
+  if (typeof value !== "string") throw new Error(`${field} is not text.`);
+  if (value.length > max) {
+    throw new Error(`${field} exceeds the ${max}-character limit.`);
   }
   return value;
 }
-
-function capModifier(value: string, field: string): string {
-  if (value.length > MAX_MODIFIER) {
-    throw new Error(`${field} exceeds the ${MAX_MODIFIER}-character limit.`);
-  }
-  return value;
-}
+const capText = (value: string, field: string) => cap(value, field, MAX_TEXT);
+const capModifier = (value: string, field: string) =>
+  cap(value, field, MAX_MODIFIER);
 
 /**
  * The clip to save, from what the browser sent (the public `addClip` boundary): closed sets, length caps,
@@ -166,8 +167,9 @@ const MAX_TITLE = 255;
 
 /**
  * The topic record to make or to bring up to date, if it can be one (the public `upsertTopic` boundary). The
- * title is what the browser says it is. A wrong one lasts until the next signed-in reader opens the topic,
- * whose page saves the article's own.
+ * title is what the browser says it is. A wrong one lasts until a signed-in reader opens the topic at its own
+ * address, because that page saves the article's title. A link on the home page doesn't lead there while the
+ * title is wrong, since topic addresses are made from titles.
  */
 function validateTopicInput({ qid, title, description }: Topic): Topic {
   if (typeof qid !== "string" || !/^Q[1-9]\d{0,14}$/.test(qid)) {
@@ -176,13 +178,11 @@ function validateTopicInput({ qid, title, description }: Topic): Topic {
   if (typeof title !== "string" || !title.trim()) {
     throw new Error("A topic is saved with its title.");
   }
-  if (title.length > MAX_TITLE) {
-    throw new Error(`title exceeds the ${MAX_TITLE}-character limit.`);
-  }
   return {
     qid,
-    title: title.trim(),
-    description: description && capText(description, "description"),
+    title: cap(title, "title", MAX_TITLE).trim(),
+    // An empty one says nothing, and must not take the place of one that does.
+    description: capText(description ?? "", "description").trim() || undefined,
   };
 }
 

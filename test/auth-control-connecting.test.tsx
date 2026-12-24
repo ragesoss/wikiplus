@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 // Issue #50 — the signed-out "Log in with Wikipedia" button sets a local `connecting`
 // state on click (label → "Connecting…", disabled, aria-busy) then full-page-redirects to
@@ -79,6 +79,16 @@ describe("AuthControl — connecting-state reset on bfcache restore (issue #50)"
     expect(after).not.toHaveTextContent("Connecting…");
     expect(after).toBeEnabled();
     expect(after).toHaveAttribute("aria-busy", "false");
+  });
+
+  it("is ready again when the request for the login page got lost", async () => {
+    signIn.mockRejectedValue(new TypeError("Failed to fetch"));
+    render(<AuthControl variant="home" />);
+    const button = screen.getByRole("button", { name: "Log in with Wikipedia" });
+    fireEvent.click(button);
+    expect(button).toBeDisabled();
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(button).toHaveTextContent("Log in with Wikipedia");
   });
 
   // AC1 (cleanup) — the listener must be removed on unmount so a later pageshow does not fire a

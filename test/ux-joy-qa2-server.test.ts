@@ -24,6 +24,7 @@ import {
   addClipAction,
   getTopicAction,
   listClipsAction,
+  updateClipAction,
   upsertTopicAction,
 } from "@/lib/server/actions";
 
@@ -100,7 +101,97 @@ describe("a new clip", () => {
   });
 });
 
+describe("text of any length", () => {
+  const clip = {
+    topicQid: QID,
+    platform: "youtube",
+    platformLabel: "YouTube",
+    orientation: "horizontal",
+    watchUrl: "https://www.youtube.com/watch?v=sQK3Yr4Sc_k",
+    caption: "A video",
+    creator: { handle: "@a", name: "A", platform: "youtube" },
+    contextNote: "A note.",
+    stance: "explainer",
+    accuracyFlag: "accurate",
+    general: true,
+  };
+  const send = (over: object) =>
+    addClipAction({ ...clip, ...over } as unknown as Parameters<
+      typeof addClipAction
+    >[0]);
+  // A list of one text has a length of one, and the database would store it as that text.
+  const inAList = ["x".repeat(20_000)];
+
+  it.each([
+    "contextNote",
+    "caption",
+    "stanceModifier",
+    "accuracyModifier",
+    "sectionSlug",
+    "sectionLabel",
+    "watchUrl",
+    "thumbnailUrl",
+  ])("can't get in with a new clip as a list: %s", async (field) => {
+    await expect(send({ [field]: inAList })).rejects.toThrow(
+      `${field} is not text`,
+    );
+    expect(await listClipsAction(QID)).toEqual([]);
+  });
+
+  it.each(["handle", "name", "url"])(
+    "can't get in with its creator either: %s",
+    async (field) => {
+      const creator = { ...clip.creator, [field]: inAList };
+      await expect(send({ creator })).rejects.toThrow(
+        `creator.${field} is not text`,
+      );
+      expect(await listClipsAction(QID)).toEqual([]);
+    },
+  );
+
+  it.each([
+    "contextNote",
+    "stanceModifier",
+    "accuracyModifier",
+    "sectionSlug",
+    "sectionLabel",
+  ])("can't get in with an edit: %s", async (field) => {
+    const saved = await send({});
+    await expect(
+      updateClipAction(saved.id, { [field]: inAList } as object),
+    ).rejects.toThrow(`${field} is not text`);
+    expect((await listClipsAction(QID))[0].contextNote).toBe("A note.");
+  });
+
+  it.each([
+    ["a list", inAList, "description is not text"],
+    ["more than 5,000 letters", "x".repeat(5001), "description exceeds"],
+  ])(
+    "can't get in as a topic's description: %s",
+    async (_, description, why) => {
+      await expect(
+        upsertTopicAction({
+          qid: QID,
+          title: "Cat",
+          description: description as string,
+        }),
+      ).rejects.toThrow(why);
+      expect((await getTopicAction(QID))?.description).toBe("A pet");
+    },
+  );
+});
+
 describe("a topic that others have curated", () => {
+  it.each([
+    ["an empty one", ""],
+    ["only spaces", "  "],
+    ["none", undefined],
+  ])("keeps its description when somebody sends %s", async (_, description) => {
+    await signInAs("Bo");
+    await upsertTopicAction({ qid: QID, title: "Cat", description });
+    expect((await getTopicAction(QID))?.description).toBe("A pet");
+  });
+
   it.each([
     ["a blank one", ""],
     ["spaces", "  "],
