@@ -160,13 +160,20 @@ When a topic has no videos and no suggestions, and the search for them has finis
 - The overview card drops its "0 uncurated videos" box and keeps "Watch topic".
 - The side column no longer repeats the message. With nothing in it, it isn't there at all.
 
-"No videos yet" is said only when it is true: every read has finished, none failed, and neither the band
-nor the side column has a video. When every video belongs to a section, the band has nothing of its own:
+"No videos yet" is said only when it is true: the topic's videos were read, the search for suggestions has
+ended, and neither the band nor the side column has a video. When every video belongs to a section, the band has nothing of its own:
 
 | Reader | What shows |
 |---|---|
 | Signed out | No band, and no "General" row in the contents list. |
 | Signed in | ＋ No general videos yet. "Every video so far is tied to a section of the article. Search a platform, or add one by link." Then the same three buttons. |
+
+**The search for suggestions didn't get through** (offline, or YouTube's daily limit is used up). The topic's
+own videos were read, so "＋ No videos yet" is still true, but there might be suggestions. Under the heading:
+"We couldn't look for suggestions just now." and **Try again**, then the line and the next step as above.
+Trying again shows "Finding videos…", as the first search did. A topic that has something to show doesn't
+mention it: suggestions are an extra. A search that didn't get through is never remembered as "nothing
+found", so the next visit searches again.
 
 ### 4.5 Side-column cards (AC9)
 
@@ -235,6 +242,31 @@ a suggestion, watching, "Mark topic complete", and "Make hero" all hang on that 
   is held for review doesn't count. So the order agrees with "Latest curation" beside the intro: that
   video's topic comes first.
 
+### 4.11 Back to where you were (AC37)
+
+An article is something to wander through: a link in the middle of a section, a look around, and back. On the
+baseline, Back starts the article over from the top, with every section on a phone closed again, after
+loading it from Wikipedia a second time.
+
+| Page | What Back, Forward, and a reload bring back |
+|---|---|
+| Topic | The section at the top of the window and how far into it, and the open sections on a phone. |
+| `/recent`, `/watchlist` | The video that was in the window. |
+| Home, a profile | The height. |
+
+- **Following a link starts at the top,** with the sections closed, also to a page that was open before.
+- The place is kept in the browser's own history entry, so every visit has its own, and none of it leaves
+  the browser.
+- **The page holds the place while it settles.** Videos, pictures, and the cards above can arrive later and
+  push the text down. The page corrects for that until the reader does anything (scrolls, taps, presses a
+  key), and for five seconds at most. A reader who has moved on is never moved back.
+- **The last six topics stay in memory** in this tab, so going back to one shows it at once and asks
+  Wikipedia for nothing. Its videos are read again, because they may have changed.
+- **Logging in** comes back to the same place too. "You'll come right back to this page" should mean the
+  spot, not the top of it.
+- A place that can't be found (the section is gone, or the feed no longer has the video) falls back to the
+  height, or to the start of the feed.
+
 ## 5. Knowing what happened
 
 ### 5.1 One message, always in view (AC11, AC12)
@@ -297,6 +329,9 @@ because the button itself shows the result.
   down the page doesn't have to walk back to the button. It does nothing while typing in a field or
   while a window is open.
 
+- Hiding the next suggestion takes this message away at once, before the new one shows. Undo, and Ctrl+Z,
+  always mean the suggestion that was hidden last.
+
 ### 5.4 Keeping your place (AC25)
 
 - **Closing a player** changes nothing on the page, so focus goes back to the control that opened it.
@@ -307,7 +342,17 @@ because the button itself shows the result.
 - **Removing a card from inside a player** moves focus to the band heading. The card may be far from
   where the reader is now, and the page shouldn't jump to it.
 - **A player goes with its video.** Whatever removes the card, from the player or from the page, also
-  closes the player that is showing it. Undo brings back the card, not the player.
+  closes the player that is showing it. That includes adding the same video by link, and marking the topic
+  complete. Undo brings back the card, not the player.
+- **A card that an edit moves to another section** counts as one that left the list: the curator stays
+  where they are working. **A button that gives way to the first video** (＋ Add video on an empty topic)
+  hands the focus to the band heading.
+- **A save moves the focus only to rescue it:** when it takes the control that has the focus off the page.
+  Otherwise the focus stays where the reader has it by then, in another window, in a field, or on another
+  page.
+- **Try again** gives way to a loading state. The focus moves to the page's main content, as it does for the
+  article. In a feed, the button at the end keeps the focus while the next videos load, and then hands it to
+  the first of them.
 - **A button that saves keeps the focus** while it works and after, also when the save fails. It is marked
   `aria-disabled`, never `disabled`, which drops the focus to the top of the page. Pressing it again does
   nothing.
@@ -340,6 +385,29 @@ because the button itself shows the result.
 
 This replaces the earlier design for the three forms (`curate-add-persistence.md` §7.2,
 `clip-edit-delete.md` §8), which closed them.
+
+### 5.6 When a save ends after its window has closed (AC36)
+
+A window can be closed while its save is still under way. The save goes on, and the status message says how
+it ended, also when another window is open by then. A success uses the words in §5.2. A failure names what
+was lost:
+
+| What failed | Message |
+|---|---|
+| Publishing, adding | Couldn't publish. Your note wasn't saved. |
+| Saving an edit | Couldn't save your changes. |
+| Deleting | Couldn't delete that — please try again. |
+| Moderator remove | Couldn't remove that — please try again. |
+| Publishing, adding, or an edit, over the write limit | You're doing that a bit too fast — give it a moment, then try again. Your note wasn't saved. (or: Your changes weren't saved.) |
+| The same, after the login ran out | Your session ended, so your note wasn't saved. (or: your changes weren't saved.) |
+
+After the login ran out, the login prompt opens with these words and the button to log in. While a window
+that holds a note is open, the prompt would cover it, and logging in there would load a new page over the
+note. The status message says it then, for a single action too: "Your session ended, so that didn't go
+through."
+
+**One key press, one window.** When a login prompt sits on top of a player, Esc closes the prompt and leaves
+the player open. Only the window on top answers the keyboard.
 
 ## 6. Home (AC18)
 
@@ -395,7 +463,14 @@ the newest curation:
   the note is already on its way. If that save then fails, the status message says so: "Couldn't publish.
   Your note wasn't saved."
 - **The link that was looked up is the link that is saved.** Editing the link field after a lookup
-  doesn't change the video being added until that link is looked up too.
+  doesn't change the video being added until that link is looked up too, and doesn't get in the way of
+  publishing it.
+- **A link without `https://`** (`www.youtube.com/watch?v=…`, as some apps copy it) is looked up and saved
+  as the full address.
+- **A lookup that can't be sent** (offline, or the server is restarting) ends like one that found nothing
+  out: "Couldn't fetch video details", with **Try again** and **Add anyway**.
+- **A lookup moves the cursor only for someone who waits for it.** The note gets the cursor if it is still
+  at the link that was looked up. If the curator has gone on, to the note or another field, it stays there.
 - **The cursor (AC29).** A window sets its focus once, when it opens, and gives it back once, when it
   closes. Neither one scrolls the page.
 - **Window title bar.** Every window has the same one, with a 44 px ✕.
@@ -411,6 +486,12 @@ the newest curation:
 - The page looks up the article's title from the ID before it saves. An ID with no article is refused
   with "No Wikipedia article matches that QID — check it and try again." (Saving under the bare ID
   would overwrite the title of a topic that already exists.)
+- **What was typed stays (AC38).** The page sends readers to a topic page, so it has to survive the trip.
+  A form with a note in it is kept for the tab, and is there again after a link, Back, or a reload. It goes
+  when the clip is added or the tab is closed, and only the person who wrote it sees it. Leaving asks
+  nothing, except when the tab closes or loads another site, where the browser's own question still comes
+  up.
+- "Add another" puts the cursor in the video field, because the topic stays filled in.
 
 ## 9. `/about`
 
@@ -422,6 +503,9 @@ scene itself keeps its geometry. The footer lines up with the header's width.
 A profile that couldn't be loaded says "Couldn't load this profile" with **Try again**. "No such
 contributor" is only for a name that was looked up and not found. Your own empty profile links to
 "Find a topic to curate". Name badges show the first letter or number of a name, skipping "@".
+
+Editing and deleting from your own profile use the same windows as a topic page, so they answer in the same
+status message, with the same words (§5.2, §5.6).
 
 ## 10. Look and accessibility
 
@@ -460,7 +544,7 @@ sign is a drawn triangle that takes the text color, the same everywhere it appea
 
 | Surface | Loading | Empty | Error | Populated |
 |---|---|---|---|---|
-| Topic | §4.1 | §4.4 | §4.7, §4.9 | §4.2–§4.6 |
+| Topic | §4.1 | §4.4 | §4.4 (suggestions), §4.7, §4.9 | §4.2–§4.6 |
 | Status message | Undo button disabled | nothing shown | problem type | §5.1 |
 | Feeds | existing skeleton under the name row | existing panel under the name row | existing panel with Try again | §3.4 |
 | Home curation | outline and bars | column absent | column absent | §6 |

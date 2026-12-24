@@ -72,7 +72,8 @@ came for, which is the videos.
   height.
 - **AC8. Empty topics.** A topic with no videos and no suggestions says so once and offers one next
   step: signed out, "Log in to curate videos for this topic"; signed in, the search links and
-  "＋ Add video". No other topic says it has no videos.
+  "＋ Add video". No other topic says it has no videos. If the search for suggestions didn't get through,
+  the page says so and offers "Try again", and the next visit searches again.
 - **AC30. When Wikipedia can't be reached.** If the lookup behind the address doesn't get through, the
   page says it couldn't load the article, and "Try again" works. It says an article doesn't exist only
   when Wikipedia says so. An article that isn't in Wikidata finishes loading and says why it can't have
@@ -114,7 +115,8 @@ came for, which is the videos.
 ### Curating
 - **AC15. Adding by link.** Pressing Enter in the link field looks the video up. Pasting a link we
   recognize looks it up without another click. A short share link, such as the one TikTok's "Copy link"
-  gives on a phone, gets an answer that says how to turn it into one we can use.
+  gives on a phone, gets an answer that says how to turn it into one we can use. A link without
+  `https://` works too, here and on `/contribute`.
 - **AC16. Notes are safe.** Closing the curate, add, or edit window with an unsaved note asks before
   discarding it, and so does leaving the page. Looking up another link keeps the note.
 - **AC29. The cursor stays put.** While a window is open, nothing but the reader moves the focus in it:
@@ -153,6 +155,15 @@ came for, which is the videos.
 - **AC35. The server decides what a clip plays and shows.** A saved clip plays the video its link leads to,
   and shows that video's picture. What a browser sends can't point the picture, the player, or the credit
   link at another site, and can't give a new clip upvotes.
+- **AC36. Every save says how it ended.** Also when its window was closed first, when another window is
+  open by then, and on a profile page. The words name what wasn't saved. A save never takes the focus away
+  from what the reader is doing by then.
+- **AC37. Back takes you back.** After Back, Forward, or a reload, a reader is where they were: at the same
+  place in the article, with the same sections open on a phone; at the same video in a feed; at the same
+  height on the home page and a profile. Following a link starts at the top. A topic just left comes back
+  at once, without asking Wikipedia again.
+- **AC38. A half-written clip stays.** What was typed on `/contribute` is still there after following a
+  link or going back, for as long as the tab is open.
 
 ### Safety
 - **AC24. Nothing else breaks.** Type check, unit tests, end-to-end tests, and the build pass. No new
