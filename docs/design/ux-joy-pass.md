@@ -151,7 +151,15 @@ When a topic has no videos and no suggestions, and the search for them has finis
 
 - The "uncurated" label and the "auto-found candidates" line don't appear, because there are none.
 - The overview card drops its "0 uncurated videos" box and keeps "Watch topic".
-- The side column no longer repeats the message.
+- The side column no longer repeats the message. With nothing in it, it isn't there at all.
+
+"No videos yet" is said only when it is true: every read has finished, none failed, and neither the band
+nor the side column has a video. When every video belongs to a section, the band has nothing of its own:
+
+| Reader | What shows |
+|---|---|
+| Signed out | No band, and no "General" row in the contents list. |
+| Signed in | ＋ No general videos yet. "Every video so far is tied to a section of the article. Search a platform, or add one by link." Then the same three buttons. |
 
 ### 4.5 Side-column cards (AC9)
 
@@ -169,9 +177,12 @@ contents badges use real plurals ("3 curated videos").
 
 ### 4.7 Load failure (AC14)
 
-The side column says "Couldn't load curated videos." with a **Try again** button. The button loads the
-topic's videos again without touching the article. The home page keeps its line word for word and adds
-the same button after it.
+The overview card says "Couldn't load curated videos. The article is unaffected." with a **Try again**
+button. The card is near the top at every width; the side column is below the whole article on a phone.
+The message is said once: no band and no side column show with it. While it tries again the card says
+"Loading curated videos…". The button leaves the article alone.
+
+The home page keeps its line word for word and adds the same button after it.
 
 ### 4.8 The article stays put (AC27)
 

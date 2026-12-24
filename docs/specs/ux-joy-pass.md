@@ -26,6 +26,7 @@ came for, which is the videos.
 | The watchlist can't be reached. | Nothing links to `/watchlist`. You can watch a topic, but you need to know the URL to see the result. |
 | Topic pages open on a blank page. | The first thing sent is an unstyled grey "Loading…", with no header. |
 | An empty topic says so three times and offers no next step. | "0 uncurated videos", the band line, and the rail line. |
+| Some topics with videos say they have none. | When every video belongs to a section, or when the videos couldn't be loaded, the band still says "No videos found for this topic yet". |
 | Some text is too faint. | The Wikipedia attribution on the dark skin is 2.5:1. The minimum is 4.5:1. |
 | The home page promises video and shows none. | "Wiki, plus video." sits beside an empty half page on desktop. |
 | Closing a video on a phone loses your place. | A video played 4,008 px down the page: closing it scrolled the page up to 610 px. |
@@ -69,7 +70,7 @@ came for, which is the videos.
   height.
 - **AC8. Empty topics.** A topic with no videos and no suggestions says so once and offers one next
   step: signed out, "Log in to curate videos for this topic"; signed in, the search links and
-  "＋ Add video".
+  "＋ Add video". No other topic says it has no videos.
 - **AC9. Side-column cards.** A curated card shows the video's title. On a suggestion, only the
   creator's name links to the creator; the video title does not leave the site.
 - **AC10. Overview card.** The counts have even spacing above and below, and "1 uncurated video" is
