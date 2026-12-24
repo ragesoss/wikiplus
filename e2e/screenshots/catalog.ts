@@ -797,10 +797,15 @@ async function tryAgainReady(page: Page): Promise<void> {
   await page.waitForTimeout(300);
 }
 
-/** Open the contents list on a phone. */
+/** Open the contents list on a phone, below the header. The header gets shorter while the page scrolls, which
+ *  moves everything, so the scrolling has to be over before the picture is cropped. */
 async function openContents(page: Page): Promise<void> {
   await page.getByRole("button", { name: /^Contents/ }).click();
-  await page.waitForTimeout(150);
+  await page.mouse.move(0, 0);
+  await page
+    .locator(SEL_TOC)
+    .evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 120));
+  await page.waitForTimeout(250);
 }
 
 /** Open the Curate window on the first suggestion. */
