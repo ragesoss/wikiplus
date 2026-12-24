@@ -92,6 +92,13 @@ async function seedClip(
   await signInAs(username, subject);
   await upsertTopicAction({ qid: "Q11982", title: "Photosynthesis" });
   const added = await addClipAction({ ...baseClip(), ...overrides }, true);
+  // A starting count comes with the seed data only: the action drops one that a browser sends.
+  if (overrides.upvotes !== undefined) {
+    await h.db
+      .update(clip)
+      .set({ upvotes: overrides.upvotes })
+      .where(eq(clip.id, Number(added.id)));
+  }
   return added.id;
 }
 

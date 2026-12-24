@@ -42,8 +42,9 @@ export interface SourceContext {
  * A registered candidate source. `isEnabled()` gates the live path (e.g. YouTube
  * is disabled when its key is unset — AC1/AC14); `search()` makes the single
  * provider call and returns normalized hits in the provider's own relevance order.
- * It must NEVER throw — it resolves to `[]` on any key/quota/network failure, so
- * the pipeline degrades to seeded/empty without a broken page (AC14).
+ * It resolves to `[]` only when the provider answered that there is nothing, and THROWS when
+ * it didn't answer (quota, network). The pipeline must tell the two apart: an answer is
+ * kept for a day, and a failure is not.
  */
 export interface CandidateSource {
   /** e.g. "youtube" — for logging/registry only. */

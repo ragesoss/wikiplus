@@ -35,17 +35,17 @@ export function ContextByLink({
   // Legacy `@prototype` (or no curator): the non-linked provenance label — honest, no dead link.
   if (isStubCurator(curatedBy)) {
     return (
-      <span className={surface === "indigo" ? "text-white/80" : "text-muted"}>
+      <span className={surface === "indigo" ? "text-white" : "text-muted"}>
         {SEED_CLIP_LABEL}
       </span>
     );
   }
 
   const username = curatedBy as string;
-  const prefixClass = surface === "indigo" ? "text-white/80" : "text-muted";
+  const prefixClass = surface === "indigo" ? "text-white" : "text-muted";
   const linkClass =
     surface === "indigo"
-      ? "text-white underline hover:text-white/90"
+      ? "text-white underline"
       : "text-link underline-offset-2 hover:underline";
 
   return (

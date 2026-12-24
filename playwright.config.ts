@@ -58,6 +58,11 @@ export default defineConfig({
       DATABASE_URL: e2eDatabaseUrl(),
       AUTH_SECRET: E2E_AUTH_SECRET,
       NEXT_PUBLIC_YOUTUBE_API_KEY: E2E_YOUTUBE_KEY,
+      // `page.route` can't answer what the server asks Wikipedia when a topic is saved. This does.
+      NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ./e2e/wikipedia-stand-in.cjs`.trim(),
+      // Made up: with these, Auth.js starts a login. No test lets one get as far as Wikipedia.
+      wikimedia_oauth_client_key: "e2e-client",
+      wikimedia_oauth_client_secret: "e2e-client-secret",
     },
   },
 });

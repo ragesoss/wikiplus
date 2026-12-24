@@ -76,6 +76,19 @@ Each clip's accuracy/stance is shown as a **text-labeled chip** (never color alo
 
 The red carries a mild "caution/weigh-this" tone, not "error." Every chip must meet AA contrast.
 
+**Names contain the words shown.** A control's accessible name contains the words it shows, unbroken, and
+may add to them: "＋ Watch topic" is named "Watch topic — follow it in your watchlist". Someone who says
+"click Watch topic" needs that. A name that rephrases the label breaks it.
+
+**A button that saves keeps the focus.** Spread `whileSaving` (`lib/ui/whileSaving.ts`) on it instead of
+setting `disabled`, which drops the keyboard focus to the top of the page. Only the button that was pressed
+shows a busy word, the word names what is being saved ("Marking…", not "Reopening…"), and while it shows it
+is the button's name. When the save moves the button elsewhere, as with the hero, the focus goes along.
+
+**Signs survive high contrast.** Draw a sign as an SVG in `currentColor` (`PlayTriangle`), never from CSS
+borders: high-contrast mode paints every border, and a triangle made of borders becomes a square, which
+reads as "stop".
+
 ## Layout
 
 A two-column layout from the top (article ~1fr, plus rail ~360px):
@@ -98,30 +111,60 @@ visual languages, and the docs name them distinctly:
   the top of the lead, and keeps **Wikipedia's visual language** (grey header rows, hairline
   borders) — it is part of "the Wiki world," never restyled into Indigo Press.
 - **wiki+ panel** — wiki+'s *own* element in the **right rail**, and the first thing a reader
-  meets on the plus side. It **leads with the plus-side value** — a constant one-line statement
-  ("Short videos to learn this topic, each weighed for what's fact vs. opinion") — so a
-  self-directed learner who will never curate is oriented and served before any counts or task
-  framing. Below the value line sits a **state-variant counts/volume block** and a **primary
-  Browse / Jump action** that scrolls to the videos (the non-curator's useful path), then a
-  **secondary, honestly-framed curation invite**. It has **three faces** (see §"Three states")
-  that reshape only the counts block: the videos / creators / curators
-  numerals (fully-curated); the same three numerals **plus a `{V} curated · {M} suggested to weigh
-  in` two-count line** (mixed); or, at 0 curated, a dashed "provisional" volume block ("{N} videos
-  found to weigh in — none vouched for yet") (empty). The curation invite explains the task (watch
-  → vouch → write a note) and is always **secondary**, never the headline; it is a teal `＋ Curate
-  a video` at 0 curated and a white `＋ Add a video` once the topic has content. The panel carries
-  **no "synced" status and no per-panel source provenance** — those are internal plumbing for a
-  reader (the once-per-context unvetted/source signal lives in the General band + rail set header).
-  On a store-read failure it still shows the value line plus an honest "couldn't load stats"
-  line (no skeleton, no write button). It is **Indigo Press** (indigo header block, hardbox border +
-  offset shadow). Reference mockup: **`mockups/plus-overview-A-value-first.html`** (Direction A,
-  "value-first masthead"); full contract in `docs/design/plus-overview-redesign.md`. Implemented in
-  `components/topic/Infobox.tsx`; its doc-facing name is **the wiki+ panel**.
+  meets on the plus side. It is a small **Indigo Press** card (hardbox border, offset shadow) with a
+  thin indigo cap that carries no words, then one section for each thing it has to show, with one
+  rule between sections and equal space above and below each one:
+  - **Counts**, in a face for each state (see §"Three states"): the videos / creators / curators
+    numerals (fully-curated); the same numerals plus a `{V} curated · {M} suggested` line (mixed); or
+    a dashed, "provisional" box with the number of **uncurated videos** (empty). With nothing to count
+    there are no counts, never a "0": the General band says it in words.
+  - **Watch topic**, for every viewer. A signed-out press opens the login prompt.
+  - **Mark topic complete / Reopen to suggestions**, for a signed-in curator.
+
+  With no section to show, the panel isn't rendered. It has no Browse button and no add-a-video path
+  (the videos and the ways to add one live in the General band), and no "synced" status or source
+  provenance, which are internal plumbing for a reader.
+
+  **When the topic's videos can't be read, the panel is the one place that says so:** "Couldn't load
+  curated videos. The article is unaffected." with **Try again**. It is near the top at every width,
+  while the rail sits below the whole article on a phone, so no band and no rail show with it. While it
+  tries again it says "Loading curated videos…" and the button stays put; when the videos arrive, focus
+  moves to the General band. Implemented in `components/topic/Infobox.tsx`; its doc-facing name is
+  **the wiki+ panel**.
 
 They **cannot collide**: at `lg+` they are in separate grid columns (the Wikipedia infobox floats
 *within* the article column, the wiki+ panel is the right rail beyond the grid gap); below `lg` the
 Wikipedia infobox stacks full-width in the article flow and the wiki+ panel sits in the collapsed
 rail below it.
+
+### Contents
+
+At `≥ lg` the Table of Contents is a plain heading over an open list. Below `lg`, where everything
+stacks, it is a **closed bar that opens in place** (`components/topic/Toc.tsx`): the word Contents, the
+number of sections, and a chevron. The videos come right after it, and an open list would push them a
+whole screen down.
+
+- It stays the way the reader left it. Jumping to a section doesn't close it, because closing it would
+  move the page under the jump.
+- The bar and each row of the opened list are at least 44px tall, for a finger.
+- It is part of the page, never a drawer or a bottom sheet.
+- The **General** row is in the list only while there is a General band to jump to.
+
+### The article stays in place
+
+The article's own HTML goes on the page once and is left alone until the article itself changes.
+Scrolling past a heading, voting, or a finished video search updates only what it is about, so a reader's
+selected text, keyboard focus, and place in a wide table survive. `ArticleHtml`
+(`components/topic/ArticleBody.tsx`) keeps this promise: it is memoized, and React rewrites the HTML of
+any element that is handed a new object, so give it only values that stay the same between renders.
+
+### First paint
+
+The server sends the real header and the same skeleton the page shows while the article loads
+(`components/topic/TopicLoading.tsx`), so nothing moves when the app starts. The skeleton doesn't show
+the article's title, because the address may lead to a different canonical one. The tab's title comes from
+the address on the server and becomes the article's display title once it loads. Neither one costs the
+read path a request.
 
 ### The General strip — the one crossover
 
@@ -159,7 +202,21 @@ suggestions are **never interleaved**. In curated states the band **leads with t
 no visible heading or count pill (the volume lives in the ＋plus overview card); an `sr-only` "General
 videos" heading preserves heading navigation and the region's accessible name. Only the **empty** state
 (0 curated) shows a visible heading — **`＋ Suggested videos`** + the `UNCURATED` pill + the unvetted
-subtitle (the once-per-context unvetted signal). See §"Three states" below for the full model.
+subtitle (the once-per-context unvetted signal). See §"Three states" below for the full model. The
+heading is **one `<h2>` whose words change with the state**, so focus that was sent to it survives the
+change.
+
+**Moving through the row.** When the row overflows, a 44px square button sits at each end, level with
+the thumbnails: `‹` ("Previous videos") and `›` ("More videos"). Each press moves by most of one window.
+The button at an end the reader has reached goes away and hands its focus to the other one. The buttons
+are for a mouse or trackpad at 768px and up: a finger swipes the row, and Tab brings each card into view,
+the whole card and clear of `›` (`components/topic/StripRow.tsx`; a browser leaves a card where it is once a
+sliver of it shows). A swipe, a wheel, or a press comes to rest with an item at the content edge. **Every item is a resting place**, including the Find more buttons that lead an
+uncurated row: the row always opens at its beginning. It stays there when something comes in ahead of its
+first item, such as those buttons, which arrive with the reader's session.
+
+**One height.** The curated cards in the row share one height, with their notes lined up along the
+bottom.
 
 **Curated-tile anatomy.** A curated General tile and the section-anchored rail clip card carry the
 **same** trust signals in the **same order**, so a reader can weigh a clip identically wherever they
@@ -172,9 +229,13 @@ signal" and `lib/curation/labels.ts` for their labels/colors — not restated he
 own AA-safe fills, so the indigo band behind them never touches the chip text. The note preview is
 **clamped to two lines on a white panel with a 2px ink border** so its small body text clears AA
 over the indigo `#676EB4` band (the same white-panel treatment the held pill uses) — small note body
-text is **never** placed directly on the bare indigo band. The
+text is **never** placed directly on the bare indigo band. The curator badge overlaps the panel's
+lower-right border, and the note keeps enough space on its right that no words sit under it. The
 preview is a hook only: the **full, untruncated note lives in the opened player**, and the whole
-tile thumbnail is already the click-to-open affordance (no separate "read more" control). The curated
+tile thumbnail is already the click-to-open affordance (no separate "read more" control). The caption is
+plain text on every card: only the creator's name and platform lead off the site, and only when the
+creator's address is known. Where the handle isn't known, the creator's name takes its place, on the
+tiles and in the players (`lib/ui/creatorLine.ts`). The curated
 tile's thumbnail grows modestly with the band (the calm bar above); all of its trust signals stay.
 
 **Candidate-tile anatomy.** A suggested (candidate) General tile is deliberately the most minimal,
@@ -235,6 +296,9 @@ invitation to participate relocates into the player, where it lands after the re
   video"** button routing into the curate flow for that candidate; the curated **`PlayerModal`**
   carries a softer topic-level **"Log in to curate videos for this topic"** join nudge inside its
   curation block. Both route through the `curate` login gate.
+- **An empty band** (no videos and no suggestions) carries the same topic-level **"Log in to curate
+  videos for this topic"** button. It is the reader's one next step there. "Add a video" is never shown
+  to a logged-out reader.
 - **Signed in:** every surface is unchanged — the upvote toggle, candidate Curate / Not relevant, and
   owner/moderator rows stay exactly where they are, and the players gain no CTA.
 
@@ -334,11 +398,9 @@ fully-curated the unvetted signal is **absent everywhere**.
 Every topic starts with **zero curations**. The empty state still aims to be useful and to drive
 the curation flywheel, by bootstrapping the plus side with **auto-suggested, clearly unvetted
 candidates** plus prominent paths to curate. Crucially, the empty state must also serve a reader
-who will **never** curate: the **wiki+ panel leads with the plus-side value and a Browse path to
-the suggested videos** (see *Two infoboxes* and `docs/design/plus-overview-redesign.md`), so
+who will **never** curate: the **suggested videos themselves lead**, right after the article's intro, so
 curation framing stays a secondary invitation rather than the empty state's headline. Reference
-mockups: the page layout is **`mockups/inline-indigo-empty-v2.html`**; the wiki+ panel
-is **`mockups/plus-overview-A-value-first.html`**.
+mockup for the page layout: **`mockups/inline-indigo-empty-v2.html`**.
 
 - **Auto-suggestion is multi-platform by design.** The General bar is populated automatically with
   candidates from a video search for the topic — **YouTube and TikTok** (and potentially other
@@ -365,9 +427,8 @@ is **`mockups/plus-overview-A-value-first.html`**.
   yet. TOC badges show suggestion counts in a dashed/outline style, distinct from curated counts.
   - *The unvetted / auto-suggested signal reads **once per context**, never once per card.* It
     lives in exactly three places: the **wiki+ panel** (the dashed empty-state
-    volume block — "{N} videos found to weigh in — none vouched for yet … unreviewed suggestions";
-    the word *unreviewed/suggested* carries the unvetted meaning in text, and the panel names no
-    source — see `docs/design/plus-overview-redesign.md`), the **General band header** ("Suggested
+    volume block — "{N} uncurated videos"; the word *uncurated* carries the unvetted meaning in text,
+    and the panel names no source), the **General band header** ("Suggested
     videos · uncurated — auto-found
     candidates, not yet vetted"), and a **one-time "unvetted set" header** atop the rail candidate
     list ("Suggested · uncurated. Auto-found from {sources}. No context notes yet — a human hasn't
@@ -375,8 +436,8 @@ is **`mockups/plus-overview-A-value-first.html`**.
     **no repeated "Auto-suggested" / "no context yet" block** — the dashed container plus the
     once-per-context headers already carry the signal.
     - *In the **mixed** state these three locations introduce the suggestion
-      subset, not the whole topic:* the wiki+ panel shows `{V} curated · {M} suggested
-      to weigh in` (the panel count IS the signal); the General-band signal is the inline
+      subset, not the whole topic:* the wiki+ panel shows `{V} curated · {M} suggested`
+      (the panel count IS the signal); the General-band signal is the inline
       `Suggested · uncurated` **divider** after the curated group (the band's own `<h2>` is
       `＋ General`); and the rail `CandidateSetHeader` reads "**The suggested videos below**
       are auto-found from {sources} — no context notes yet, not reviewed by a human. Curate one to
@@ -402,6 +463,29 @@ is **`mockups/plus-overview-A-value-first.html`**.
   tiles (no Curate / Not relevant) and meets the curate invitation in the player instead — see
   §"Curated player anatomy" → *Logged-out reader model*.
 
+### Empty state: no videos and no suggestions
+
+When a topic has nothing at all, the General band says so once and offers one next step:
+
+| Reader | Heading | Line | Next step |
+|---|---|---|---|
+| Signed out | ＋ No videos yet | If you know a good one, you can add it once you log in. | **Log in to curate videos for this topic** |
+| Signed in | ＋ No videos yet | Search a platform, or add one by link. | Search TikTok ↗ · Search YouTube ↗ · **＋ Add video** |
+
+- **Say it once.** The heading carries the message, so the line gives only the next step. There is no
+  `UNCURATED` pill and no "auto-found candidates" line, because there are none; the wiki+ panel shows no
+  "0"; and the rail isn't rendered.
+- **Say it only when it is true:** the topic's videos were read, the search for suggestions has ended, and
+  neither the band nor the rail has a video. The search can start only once the article is here, so until
+  both have finished the page is still looking. The rules are pure functions in
+  `app/topic/loading-state.ts`.
+- **The search didn't get through** (offline, or YouTube's daily limit is used up). There may be suggestions
+  after all, so a line under the heading says so, "We couldn't look for suggestions just now.", with **Try
+  again**. A topic that has something to show doesn't mention it: suggestions are an extra.
+- **Every video belongs to a section.** A signed-in curator sees **＋ No general videos yet**, "Every
+  video so far is tied to a section of the article.", and the same buttons. A reader sees no band.
+- **The article isn't in Wikidata.** See *When Wikipedia can't be reached*.
+
 ## The pinned candidate player (in-app preview)
 
 Curated clips play in a **blocking, focus-trapping modal on desktop** (`PlayerModal` / `ModalShell`).
@@ -423,13 +507,17 @@ viewing experience share a single surface on the small screen. The desktop split
   height-capped (`min(60vh, 460px)`) and the dock narrows to that frame. Bottom-**left** is deliberate:
   the plus rail and every candidate's **Curate / Not relevant** controls live on the right,
   so docking left keeps them visible and operable while the player is open (no overlap, no layout
-  shift). On **mobile** the candidate plays in the unified mobile dock instead (below).
+  shift). While it is open the page has that much room at its end, so the last lines of the article can be
+  scrolled clear of it. On **mobile** the candidate plays in the unified mobile dock instead (below).
 - **Persistent + single instance.** `position: fixed`, survives scroll (iframe never re-mounts), one
   player and one iframe at a time; a second candidate click **swaps the iframe `src` in place** rather
   than stacking. The iframe is **created on explicit play and torn down on dismiss** (embed-never-host;
   autoplay only because the user clicked).
 - **Dismiss affordance.** A real, keyboard-operable **"✕ Close"** button (glyph **and** word) in the
   title bar; activating it removes the dock and its iframe from the DOM (playback stops).
+- **A player goes with its video.** Whatever takes a video off the page (Not relevant, publishing,
+  deleting, a moderator's removal), from the player or from the card, also closes the player that is
+  showing it. Undo brings back the card, not the player.
 - **Metadata + actions (watch + act).** The title bar carries the clip's **caption** plus **creator
   credit** (`handle · platformLabel`), reusing the strip/card footer pattern;
   no match reason inside the dock. Below the frame is the **action row**, so a reader can decide on the
@@ -440,8 +528,8 @@ viewing experience share a single surface on the small screen. The desktop split
 - **Accessibility model (non-modal).** The dock is a **labeled landmark** (`<section
   aria-label="Video preview">`), **not** a dialog: no `aria-modal`, **no focus trap**, no backdrop. It
   **does not steal focus on open** (no autofocus) and does not block the page. Dismiss is keyboard
-  reachable with the project's visible focus ring; on keyboard dismiss focus returns sensibly (reuse
-  the General-band-heading focus pattern), never dropped to `<body>`. Any dock-in motion is gated by
+  reachable with the project's visible focus ring; closing it returns focus to the control that opened
+  it, never to `<body>` (see *Keeping the reader's place*). Any dock-in motion is gated by
   `prefers-reduced-motion`. All chrome is **white-on-`ink`** (AA, no gold) and the
   Close control is signaled by its **word**, never color alone.
 
@@ -475,9 +563,10 @@ breakpoint crossing — only the next play re-evaluates — so a rehost never in
   a light card + **"Context by @curator."** The creator credit appears **only** here. **Curate** is
   the "act": a candidate signed in shows **✦ Curate** + **✕ Not relevant** (the same vocabulary and
   handlers as the desktop player); a candidate logged out shows a single **✦ Curate this video** CTA
-  and no dismiss; a curated clip's slot holds the vote/manage affordance (or the logged-out join
-  nudge). After a Not-relevant the candidate is optimistically hidden (rollback on write failure), the
-  dock closes, and focus moves to the General band heading.
+  and no dismiss; a curated clip signed in shows **"Found this useful?"** and the upvote, 44px tall and
+  in step with the card's own, and logged out the join nudge. After a Not-relevant the candidate is
+  optimistically hidden (rollback on write failure), the dock closes, and focus moves to the General band
+  heading.
 - **One dock at a time.** Curated and candidate mobile playback share the single-instance guarantee:
   a second play (either kind) **swaps in place** (one `<section>`, one iframe, payload changed); there
   is never a curated dock *and* a candidate dock open at once. A curated⇄candidate swap re-renders the
@@ -493,18 +582,244 @@ breakpoint crossing — only the next play re-evaluates — so a rehost never in
   the iframe (`allowFullScreen` stays). Rotate-to-maximize is **automatic CSS**: turning the phone
   landscape grows the **same `<section>` and the same iframe** to fill the viewport (`fixed inset-0`) —
   a 16:9 clip fills the landscape width, a 9:16 clip fills the full height upright; rotating back
-  restores the slim dock. A CSS maximize is right because we embed third-party iframes and control only the
-  container, not the inner `<video>`; **iPhone Safari has no Fullscreen API for an arbitrary
-  element/iframe**, and programmatic native fullscreen requires a user gesture an `orientationchange`
-  is not — so a CSS maximize is fully controlled, identical cross-platform, and testable.
+  restores the slim dock. An on-screen keyboard can make an upright phone's window wider than tall too,
+  so a touch screen counts as turned only from 500px wide. A CSS maximize is right because we embed
+  third-party iframes and control only the container, not the inner `<video>`; **iPhone Safari has no
+  Fullscreen API for an arbitrary element/iframe**, and programmatic native fullscreen requires a user
+  gesture an `orientationchange` is not — so a CSS maximize is fully controlled, identical
+  cross-platform, and testable.
 - **Accessibility model (non-modal).** Like the candidate dock, the unified dock is a **labeled
   landmark** (`<section aria-label="Video player">`), **not** a dialog — no `aria-modal`, **no focus
   trap**, no backdrop, no focus steal on open (including when a reveal opens). The four bar cells, both
   reveals' triggers, and every action inside the reveals are real keyboard-operable `<button>`s (each
-  cell ≥46px) with the visible focus ring; on keyboard Close, focus returns to the General band
-  heading. All signals are carried by a **word** (the glyph is decorative `aria-hidden`), never color
+  cell ≥46px) with the visible focus ring; Close returns focus to the control that opened the player,
+  and the page stays where it is (see *Keeping the reader's place*). **While the player fills the window**
+  nothing behind it can be seen, so nothing behind it can be reached: the page and its header are `inert`
+  until the player is docked again or closed, and Tab goes from the play button straight to the player.
+  All signals are carried by a **word** (the glyph is decorative `aria-hidden`), never color
   or position alone; chrome is white-on-`ink` (AA, no gold), the context note on a light surface
   (`text-ink2`). Motion (dock-in, park, maximize, reveal expand) is gated by `prefers-reduced-motion`.
+
+## Status message
+
+One floating message tells the reader what just happened (`components/topic/StatusMessage.tsx`), on a topic
+page and on a curator's own profile. It is fixed to the window, so it is seen wherever the reader has
+scrolled. Give every such piece of news to it: a notice in the page's flow is out of view for most of the
+readers it is meant for. On the other pages it shows only what belongs to the app (below).
+
+| Type | Glyph | Bar | For |
+|---|---|---|---|
+| Done | ✓ | sprout | it worked |
+| Notice | ⓘ | brand | calm information (the write limit) |
+| Problem | ! | red | it didn't work |
+
+- **Look.** A white hardbox card with a colored bar on its left edge. The glyph and a word carry the type;
+  the bar's color only supports them.
+- **Place.** Bottom right. The pinned player docks bottom left, so the two never meet. On a phone it spans
+  the bottom, above a player docked there. Nothing stays hidden under it: while it shows, a page is longer by
+  its height, and a feed, which fills the window exactly, is that much shorter (`--message-room`).
+- **How long.** A plain "Done" leaves after six seconds, and waits while the pointer or focus is on it.
+  Anything with a button, and every problem or notice, stays until it is closed, replaced, or acted on:
+  nobody has to race a timer.
+- **One at a time.** A new message replaces the old one.
+- **A loss is the exception.** A message that says the reader's words are gone (`keep`) stays until the reader
+  closes it. A later message covers it, and it is back when that one leaves. It also follows the reader: a save
+  goes on after they leave the page, and if it fails they are told on whatever page they are on by then. Losing
+  a note is never news they can miss because the next note went well, or because they had moved on.
+- **Some messages belong to the app, not to a page** (`tellApp`, `lib/ui/appMessages.ts`): a loss, and a login
+  that didn't work (see *When a login doesn't work*). A page without a message of its own gets one for them
+  (`components/chrome/AppMessage.tsx`). A page that brings its own once it has loaded takes over what is
+  showing, and the focus if it was on ✕.
+- **Focus doesn't move to it.** A polite live region announces it, and it sits just before the General
+  band in reading order, one step back from where focus lands after a card is removed.
+- **Which actions get one.** Publish, add, edit, delete, and remove confirm themselves here, because
+  their window has closed. A control that shows its own result (the vote, Watch, Mark complete, the hero)
+  speaks here only when it fails.
+- **Every save says how it ended**, also when its window was closed while it was running. A failure names the
+  video and what was lost: "Couldn't publish “Inside the mitochondria”. Your note wasn't saved." By then the
+  reader may be writing about the next one. A title is quoted up to 60 characters. Report failures with
+  `useSaveReport` (`components/topic/useSaveReport.ts`), so every page says the same thing the same way.
+
+### Undo for "Not relevant"
+
+"Not relevant" hides a suggestion for **everyone**, at once, so its message offers **Undo**. Undo puts the
+suggestion back where it was and removes the saved record. While that is being saved the button does
+nothing; if saving fails, the suggestion is hidden again, because the page always matches what is stored.
+Only the person who hid it can undo it. If someone else hid it too, it stays hidden and the message says
+so. Ctrl+Z (⌘Z) does the same while the button is showing, except in a text field or an open window.
+Undo always means the suggestion that was hidden last: hiding another one takes the message away at once.
+
+### Keeping the reader's place
+
+- **Closing a player** changes nothing on the page, so focus goes back to the control that opened it.
+- **A player goes with its video**, whatever took it off the page.
+- **Removing a card** moves focus to the next card in the same list, or the one before it if it was the
+  last, so a curator can work through the strip, the rail, or their profile without starting over. A card
+  that an edit moves to another section counts as removed from its list.
+- **Removing a card from inside a player** moves focus to the General band heading. The card may be far
+  from where the reader is, and the page shouldn't jump to it.
+- With no card or control left to go back to, focus goes to the General band heading, or to the heading of
+  the profile's list.
+- None of these scroll the page, except to bring a neighboring card into view.
+
+Two rules for code that moves the focus:
+
+- **Move it only to rescue it.** By the time a save ends, the reader may be doing something else. The focus
+  moves only if the update takes the control that has it off the page. `useFocusRescue`
+  (`lib/ui/useFocusRescue.ts`) holds that rule. Call it just before the update.
+- **Ask `controlInUse()` which control was pressed** (`lib/ui/controlInUse.ts`), not
+  `document.activeElement`. Safari doesn't focus a button that is clicked or tapped.
+
+### Back to the same spot
+
+**A link opens a page at the top**, the whole header included. **Back, Forward, a reload, and a login return
+readers to the spot they left.**
+
+| Page | The spot |
+|---|---|
+| Topic | The section being read and how far into it, and the sections a phone had open. |
+| A feed | The video in the window. |
+| Every other page | The height. |
+
+- **Every page takes part.** It calls `useReadingPlace` or `useReadingHeight` (`lib/ui/useReadingPlace.ts`),
+  or renders `<ReadingPlace />` if the server renders it.
+- **Name the spot by what is there** (a section, a video) wherever the page can change height. Videos and
+  pictures arrive when they like, and curators add more.
+- **The page holds the spot while it settles**, until the reader scrolls, clicks, or presses a key, and for
+  five seconds at most once the spot is there. Someone who has moved on is never moved back, also when they
+  did so before the page knew where the spot is. A page that comes back shorter than it was, with its videos
+  still on their way, is not a reader who scrolled.
+- **A spot that is gone** falls back to the height, or to the start of a feed.
+- **Links inside the site are `next/link`**, the wordmark too. A plain `<a>` loads the app again, which is slow
+  and forgets the topics that are in memory.
+
+## Keyboard focus
+
+**The control that has the keyboard always shows it, on every surface and in both skins, and is always in
+view.** Two rules in `app/globals.css` do the work for the whole site, so a component only says which kind of
+ring it needs. It never styles a ring of its own: a utility loses to the page-wide rule.
+
+| Where the control sits | Ring | What the component says |
+|---|---|---|
+| Nearly everywhere | Around it: 3px of `--color-focus-ring`, and 2px of `--color-focus-line` between the two. On the page and on cards the ring shows. On the indigo band or a dark bar the line does. | nothing |
+| It fills a bar, a title bar, or a menu, or sits across two surfaces | Inside it, in the color of its own text | `focus-inside` |
+| It is a picture or the logo, so any color can be behind the ring | Inside it, a white and an ink line side by side | `focus-on-picture`, on a positioned element |
+
+- **A ring must not be cut off.** It reaches 5px past its control. Give a control inside a box that hides its
+  overflow (`truncate`, `overflow-hidden`) that much padding, taken back with a margin, or a ring inside.
+- **Two quiet cues are deliberate:** the search field's border turns indigo and thickens, and the account
+  button has a thin line in its own text color.
+- **In view.** Tab and Shift+Tab bring a control clear of the sticky header, of a docked player, and of a
+  status message. `TopicView` says how much of the window a player covers (`--covered-top`,
+  `--covered-bottom`), and the message says how tall it is (`--message-height`). Anything new that is fixed to
+  the window reports its height the same way. In a window too short for all of them the control comes first:
+  asking for more room than there is would push it out at the other edge.
+- **A field of several lines comes into view whole.** Tab by itself brings only the line with the cursor, so a
+  form on a page scrolls to the field when Tab gets there (`app/contribute/page.tsx`).
+- **A heading or region that a script focuses has no ring.** It is a landing spot, not a control.
+- **Measure, don't eyeball.** `e2e/keyboard-focus.spec.ts` tabs through a topic page and checks both rules.
+
+## Long words and names
+
+**Text from people and platforms can hold a word of any length, and no such word may widen the page or leave its
+box.** A web address in a note, a file name as a video's title, and an article title of eighty letters are all
+normal.
+
+- **Plain text needs nothing.** `body` sets `overflow-wrap: break-word`, so a long word breaks at the edge of its
+  block.
+- **A grid or a flex row has to be told that it may shrink.** Give a grid its columns: `grid-cols-1` can shrink,
+  and a bare `grid` takes the width of its longest word. Give the text in a flex row `min-w-0`, and a button
+  beside it `shrink-0`.
+- **A name in the header stays clear of the logo** (VISUAL_IDENTITY §10.1).
+- **No text ends in a line of one word.** Paragraphs and headings outside the article have
+  `text-wrap-style: pretty` from `globals.css`, so a new one needs nothing.
+- `e2e/long-words.spec.ts` puts a long address in place of every supplied text and checks each page at phone and
+  desktop width.
+
+## Windows that hold a note
+
+The Curate, Add video, and Edit windows hold words the curator wrote. Nothing throws them away without
+asking (`components/topic/useNoteGuard.tsx`, `lib/ui/useLeaveWarning.ts`).
+
+- **Closing with an unsaved note asks first.** Esc, a click outside, ✕, Cancel, and the browser's Back
+  bring up a panel over the form, with the note still in view behind it: **Keep writing** (focused) or
+  **Discard**. Closing or reloading the tab brings up the browser's own question, on `/contribute` too. A
+  form with nothing to lose closes at once.
+- **The cursor is the writer's.** A window sets its focus once, when it opens, and gives it back once,
+  when it closes. Neither one scrolls the page. A lookup hands the cursor to the note only if it is still at
+  the link.
+- **One key press, one window.** When windows are on top of each other, only the top one answers the
+  keyboard (`lib/ui/openWindows.ts`).
+- **The link that was looked up is the link that is saved.** Editing the link field changes nothing until
+  that link is looked up too, and looking up another link keeps what is written. A link without its
+  `https://` is made whole first (`fullLink`, `lib/embed/facade.ts`).
+- **Enter looks the link up**, and pasting a recognized link looks it up at once.
+- **A lookup always ends.** One that couldn't even be sent offers **Try again** and **Add anyway**, like one
+  that found nothing.
+
+`/contribute` is a page, not a window, so a link or Back can leave it without a question. It keeps whatever
+was typed for the tab instead (`lib/ui/useDraft.ts`), for the account that is logged in, until the clip is added.
+When another account logs in while the form is open, what is on the screen stays there and is kept for that
+account from then on.
+Leaving doesn't stop a clip that is being added: whoever comes back before it is done sees the form as they
+left it, and then how it ends. One that has been added is never offered again.
+
+## When a login runs out
+
+A login can end while the page is open, so any write can be refused for it. "Please try again" can't work
+then; say what will.
+
+- **A single action** (a vote, Not relevant, Watch, a delete) is rolled back and the login prompt opens,
+  with words that fit any action: "Your session ended, so that didn't go through." When a note was lost with
+  its window, the prompt names it instead, and keeps those words while it is open: a second loss is added
+  to them.
+- **A form with a note in it stays open** with everything in it, and shows
+  `components/auth/SessionEndedNotice.tsx` above its buttons: the note is still here, and **Log in from a
+  new tab ↗**. The tabs share the login, so the form then sends as it is. Logging in from the same tab
+  would load a new page over the note.
+- **No login prompt opens over such a window**, nor on a page the reader has gone on to since. Whatever was
+  refused in the meantime is said in the status message.
+
+The words live in `lib/auth/microcopy.ts` (`AUTH_COPY.expired`). Browser code recognizes the refusal
+with `isAuthRequired` (`lib/auth/auth-error.ts`), never by the error's text.
+
+## When a login doesn't work
+
+**It ends on the page it was started from**, at the same spot, and that page says so. The login library's own
+error pages are written for whoever runs the server and lead nowhere, so no reader ever sees one.
+
+| What happened | What the reader reads |
+|---|---|
+| Wikipedia sent them back with a no | ⓘ Login cancelled. You can try again whenever you're ready. |
+| Anything else: it took too long, or something is out of order | ! Couldn't sign in just now — please try again. |
+| The request for Wikipedia's page got lost, or the browser keeps no cookies | The same, in the prompt whose button was pressed, or else in the status message |
+| They are logged in all the same, because they went back and approved twice | nothing |
+
+- **In the status message**, on every page. It stays until the reader closes it, is logged in, tries again, or goes
+  to another page, where it would be no news.
+- **"Try again" is the login button**, so it is ready for the next try and keeps the focus. Every login button
+  uses `useLogIn` (`lib/auth/log-in.ts`), which also says when the request got lost.
+- **A logout that fails** leaves the reader where they are, still logged in, and the status message says so:
+  "Couldn't sign you out just now — please try again."
+- How the reader gets back, and why that can't lead to another site: ARCHITECTURE, *Authentication & identity*.
+
+## When Wikipedia can't be reached
+
+The page asks Wikipedia which article an address means, then loads that article. Either request can fail
+on a weak connection, and "it didn't answer" is not "there is no such article".
+
+| What happened | What shows |
+|---|---|
+| The lookup didn't get through | The title from the address, then the card "Couldn't load the article" with **Try again** and Open on Wikipedia. No plus side: without the lookup, nobody knows which videos belong here. |
+| The lookup didn't get through, but wiki+ has the topic stored | The page goes on with the stored title and ID. |
+| The article didn't load | The same title and card, and "The curated videos are still here." when there are some. |
+| Wikipedia answered that there is no such article | The "Topic not found" page. This is the only case that shows it. |
+| The article isn't in Wikidata | The article, and "＋ No videos yet" with the reason: topics are keyed by their Wikidata ID, so there is nothing to attach a video to. No buttons, no Watch, no Mark complete. |
+
+`resolvePage` and `qidToTitle` (`lib/wiki/article.ts`) **throw** when Wikipedia or Wikidata doesn't
+answer, and return empty only when it answered that there is nothing. An error inside an HTTP 200 answer is
+no answer. Every caller handles both. **Try again** shows the loading skeleton and moves focus to the page's
+main content.
 
 ## Data implications (already reflected in the clip model)
 

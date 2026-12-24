@@ -1,11 +1,21 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { LoginFailed } from "@/components/auth/LoginFailed";
 import { Providers } from "@/components/auth/Providers";
 import { SkinSync } from "@/components/header/SkinSync";
+import { AppMessage } from "@/components/chrome/AppMessage";
+import { SkipLink } from "@/components/chrome/SkipLink";
 
+// Every route names itself: a page exports `title: "<page>"` and the template adds the site name, so
+// a row of tabs, the history, and a bookmark all say which page they are. The default is the home
+// page's title (and the neutral one for a bare path that is about to redirect to its topic).
 export const metadata: Metadata = {
-  title: "Wiki+plus",
-  description: "A curation and contextualization layer over Wikipedia.",
+  title: {
+    default: "Wiki+plus: Wikipedia, plus video",
+    template: "%s - Wiki+plus",
+  },
+  description:
+    "Wikipedia articles alongside short videos, chosen and explained by curators.",
 };
 
 // ── The skin seam (docs/design/skin-system-zine-dark.md §10 / issues #119, #143). ───────────────────
@@ -47,19 +57,27 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
+    // The script below sets `data-skin` on this element before React starts, so its attributes differ
+    // from the server's on purpose. This silences that one expected mismatch (this element only).
+    <html lang="en" suppressHydrationWarning>
       <head>
         {/* Pre-paint skin bootstrap (see the seam note above) — sets data-skin before first paint so
             the cached, skin-agnostic shell renders the selected skin with no flash. */}
         <script dangerouslySetInnerHTML={{ __html: SKIN_BOOTSTRAP }} />
       </head>
       <body>
+        {/* First in the tab order on every route; it targets that route's <main id="main-content">. */}
+        <SkipLink />
         <Providers>
           {/* Issue #143: the DB→cookie skin mirror at login (spec §6.1) — a render-free client step
               inside the session context. It rides the existing /api/auth/session fetch; no read-path
               cost, no server-side skin resolution. */}
           <SkinSync />
           {children}
+          {/* A login that didn't work comes back to the page it was started from. */}
+          <LoginFailed />
+          {/* What belongs to no page is said here, on a page that has no status message of its own. */}
+          <AppMessage />
         </Providers>
       </body>
     </html>

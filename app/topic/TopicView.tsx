@@ -1,7 +1,15 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import { flushSync } from "react-dom";
 import {
   ArticleError,
   ArticleLeadBlock,
@@ -9,10 +17,13 @@ import {
   ArticleSkeleton,
   ownerH2SlugMap,
 } from "@/components/topic/ArticleBody";
+import { focusMainContent, MAIN_CONTENT_ID } from "@/components/chrome/SkipLink";
+import { useDocumentTitle } from "@/lib/ui/useDocumentTitle";
 import { useIsPhone } from "@/components/topic/useIsPhone";
 import {
+  isSuggestionSearchPending,
   shouldShowCandidatesLoadingLine,
-  shouldShowEmptySuggestions,
+  showsGeneralBand,
 } from "./loading-state";
 import { AddModal } from "@/components/topic/AddModal";
 import {
@@ -32,7 +43,7 @@ import { GeneralStrip } from "@/components/topic/GeneralStrip";
 import { CompleteToggleCard } from "@/components/topic/CompleteToggleCard";
 import { Infobox } from "@/components/topic/Infobox";
 import { PlusAsideSkeleton, PlusBandSkeleton } from "@/components/topic/PlusSkeleton";
-import { PinnedPlayer, type PinnedClip } from "@/components/topic/PinnedPlayer";
+import { PinnedPlayer } from "@/components/topic/PinnedPlayer";
 import {
   MobilePlayerDock,
   type MobileDockClip,
@@ -40,28 +51,43 @@ import {
   type DockMetrics,
 } from "@/components/topic/MobilePlayerDock";
 import { PlayerModal } from "@/components/topic/PlayerModal";
+import { StatusMessage } from "@/components/topic/StatusMessage";
 import { Toc, type TocEntry } from "@/components/topic/Toc";
+import {
+  lostChanges,
+  lostNote,
+  quoted,
+  useSaveReport,
+} from "@/components/topic/useSaveReport";
 import { SiteHeader, TopicHeaderSearch } from "@/components/header/SiteHeader";
 import { HeaderAuth } from "@/components/header/HeaderAuth";
-import { useRequireLogin } from "@/components/auth/useRequireLogin";
 import { useSession } from "next-auth/react";
-import { isAuthRequired, isRateLimited } from "@/lib/auth/auth-error";
-import { AUTH_COPY } from "@/lib/auth/microcopy";
+import { keepLoginFailed } from "@/components/auth/LoginFailed";
 import { liveCandidatesEnabled } from "@/lib/candidates";
 import {
   curatedVideoKeys,
   deriveStats,
-  dismissedVideoKeys,
   store,
 } from "@/lib/data";
 import { identityKey, videoIdOf } from "@/lib/candidates/dismissals";
 import type { Candidate, Clip, Topic } from "@/lib/data/types";
+import { findCard, planFocusAfterRemoving, showCard } from "@/lib/ui/cards";
+import { controlInUse } from "@/lib/ui/controlInUse";
+import { topWindow, type OpenWindow } from "@/lib/ui/openWindows";
+import { useFocusRescue } from "@/lib/ui/useFocusRescue";
+import { useReadingPlace } from "@/lib/ui/useReadingPlace";
 import {
   fetchFullArticle,
   qidToTitle,
   resolvePage,
   type FullArticle,
 } from "@/lib/wiki/article";
+import {
+  articleOf,
+  recallTopic,
+  rememberTopic,
+  type TopicIdentity,
+} from "@/lib/wiki/recentTopics";
 import {
   currentTopicSlug,
   titleFromPathname,
@@ -83,17 +109,25 @@ const overrideKey = (qid: string) => `wikiplus.suggestions-override.${qid}`;
 
 type FetchState = "loading" | "ready" | "error";
 
+/** Where the reader is on a topic page. */
+interface TopicPlace {
+  /** The section being read, and where its top was in the window. Neither above the first section. */
+  slug?: string;
+  top?: number;
+  /** The sections a phone had open. */
+  open: string[];
+}
+
+const HIDDEN_TEXT = "Hidden for everyone as not relevant.";
+
 export function TopicView() {
   const router = useRouter();
-  // Issue C: the gate seam for the four contribute entry points (design §2 / §9). It runs the
-  // action when signed in, else opens the right login gate (no auto-resume on return — UX-2).
-  const { requireLogin, showExpiredGate, gateElement } = useRequireLogin();
   // D2 (issue #53, design §3.1 / Decision 6 (a)): the signed-in contributor id, read in the
   // ALREADY-AUTHENTICATED client session, to decide which clips show the owner-only Edit/Delete
   // affordances (by comparing to `clip.curatorId`). This is the affordance mechanism ONLY — the
   // server-side, id-based gate is the security control. No read-path cost (runs only in the
   // authenticated session, on data already loaded; an anonymous render reads no session here).
-  const { data: session } = useSession();
+  const { data: session, status: sessionStatus } = useSession();
   const myContributorId = session?.user?.contributorId;
   // D5b (issue #58, design §4.1): the moderator/reviewer predicate, resolved the SAME off-read-path
   // way as `myContributorId` — from the authenticated client session claim Dev derived server-side
@@ -113,20 +147,25 @@ export function TopicView() {
     [pathname]
   );
 
+  // A topic this tab showed a moment ago is still in memory, and then the page starts with it.
+  const [recalled] = useState(() => recallTopic(routeTitle));
+
   // Resolved identity for this page (#23 canonical/display split). `qid` keys the
   // store; `canonicalTitle` keys the URL/slug, the article fetch, and the "From
   // Wikipedia" link; `displayTitle` (plain-text Wikipedia `displaytitle`) drives the
   // human heading ONLY. Either the path title or the ?qid= resolves it.
-  const [resolved, setResolved] = useState<{
-    qid: string | null;
-    canonicalTitle: string;
-    displayTitle: string;
-  } | null>(null);
+  const [resolved, setResolved] = useState<TopicIdentity | null>(
+    recalled?.topic ?? null
+  );
   // Resolve outcome (issue #19): the resolve step distinguishes a NONEXISTENT well-formed
   // title (`"missing"` — there's no Wikipedia article by that title, the #19 case) from a
   // /topic/ URL with nothing to resolve at all (`"no-identifier"`). Both render the full-page
   // `ArticleNotFound`, differing only by `kind`; `null` = still resolving / resolved fine.
   // This replaces the prior single `resolveError` boolean that conflated the two.
+  // The lookup behind the address didn't get through (docs/TOPIC_PAGE_DESIGN.md, "When Wikipedia can't be
+  // reached"). It says nothing about whether the article exists, so it isn't a `resolveOutcome`.
+  const [lookupFailed, setLookupFailed] = useState(false);
+  const [lookupAttempt, setLookupAttempt] = useState(0);
   const [resolveOutcome, setResolveOutcome] = useState<
     null | ArticleNotFoundKind
   >(null);
@@ -158,13 +197,6 @@ export function TopicView() {
   const [persistedDismissed, setPersistedDismissed] = useState<Set<string>>(
     new Set()
   );
-  // Optimistic-dismissal notice REASON (design §"dismissal — optimistic rollback"; D5a §5.3): a
-  // non-blocking polite line shown when a dismissal write is rolled back and the card reappears.
-  // `null` = no notice; "generic" = the red "couldn't dismiss" failure; "limited" = the calm D5a
-  // rate-limit notice. One surface, reason-aware (the optimistic rollback is unchanged).
-  const [dismissNotice, setDismissNotice] = useState<
-    null | "generic" | "limited"
-  >(null);
   // ── Upvotes (issue #55 / D4). ──────────────────────────────────────────────────────────
   // The PER-VIEWER voted-state — the set of clip ids THIS viewer has upvoted — resolved in the
   // ALREADY-AUTHENTICATED client session, OFF the cached read path (Decision 6 / design §8). It
@@ -174,27 +206,15 @@ export function TopicView() {
   // same in-memory clip-state the add/edit/delete paths mutate), reconciled to the server's
   // authoritative `{ voted, count }` on the toggle's return.
   const [votedClipIds, setVotedClipIds] = useState<Set<string>>(new Set());
-  // Non-blocking polite notice REASON when a non-auth toggle write is rolled back (design §6.4;
-  // D5a §5.2). `null` = no notice; "generic" = the red "couldn't record your upvote" failure;
-  // "limited" = the calm D5a rate-limit notice. The rolled-back count/state is the honest signal;
-  // this line names why. One surface, reason-aware (the optimistic rollback is unchanged).
-  const [upvoteNotice, setUpvoteNotice] = useState<
-    null | "generic" | "limited"
-  >(null);
   // Per-clip in-flight guard (design §2.4.5): a second activation for the same clip is ignored
   // until the first resolves, so a double-click can't desync the optimistic count.
   const upvoteInFlight = useRef<Set<string>>(new Set());
   // ── Review-hold (issue #58 / D5b). ───────────────────────────────────────────────────────
   // The set of clip ids with a hold/approve IN FLIGHT (drives the busy word + disable; the per-clip
-  // double-submit guard — design §5.2). A `useState` (not a ref) so the busy word re-renders. The
-  // reason-aware notice mirrors `upvoteNotice`/`dismissNotice`: `null` = none; "generic" = the red
-  // "couldn't hold/approve" failure; "limited" = the calm D5a rate-limit notice (design §6).
+  // double-submit guard — design §5.2). A `useState` (not a ref) so the busy word re-renders.
   const [reviewInFlightIds, setReviewInFlightIds] = useState<Set<string>>(
     new Set()
   );
-  const [reviewNotice, setReviewNotice] = useState<
-    null | { reason: "generic" | "limited"; verb: "hold" | "approve" }
-  >(null);
   // ── "Marked complete" / closed to suggestions (issue #159; design topic-complete.md). ──────
   // The per-viewer "show suggestions anyway" OVERRIDE: session-local, per-topic, client-only —
   // NEVER the DB, NEVER read-path HTML variance (the skin-toggle posture, §4 / §5.1). It lives in
@@ -203,54 +223,53 @@ export function TopicView() {
   // overridden earlier in the session; a one-tick reveal is acceptable and never flashes wrong
   // CONTENT, only adds chrome — design §5.1 note). `null` while not-yet-read; a boolean once read.
   const [viewerOverride, setViewerOverride] = useState<boolean | null>(null);
-  // A mark/un-mark write in flight — the per-topic double-submit guard + the foot button's busy
-  // word (§2.3). A boolean (one topic per page) rather than a Set (the per-clip guards' shape).
-  const [markingComplete, setMarkingComplete] = useState(false);
-  // The reason-aware non-blocking notice when a mark/un-mark is rolled back (§2.3), mirroring the
-  // dismiss/upvote/review notice surfaces. `null` = none; the `verb` names which copy to show.
-  const [completeNotice, setCompleteNotice] = useState<
-    null | { reason: "generic" | "limited"; verb: "mark" | "unmark" }
-  >(null);
-  // Issue #158: a hero mark/unmark write in flight — the double-submit guard + the control's busy
-  // word, plus the reason-aware non-blocking notice when a hero write is rolled back (mirroring the
-  // complete-notice surface). `verb` names which copy to show.
-  const [settingHero, setSettingHero] = useState(false);
-  const [heroNotice, setHeroNotice] = useState<
-    null | { reason: "generic" | "limited"; verb: "set" | "clear" }
-  >(null);
+  // The value a mark/un-mark write is saving, or null: the per-topic double-submit guard + the foot
+  // button's busy word (§2.3). The button goes by this, because a topic that has no record yet has no
+  // flag to flip.
+  const [savingComplete, setSavingComplete] = useState<boolean | null>(null);
+  // Issue #158: the clip whose hero mark/unmark write is in flight, or null — the double-submit guard +
+  // the control's busy word.
+  const [savingHeroId, setSavingHeroId] = useState<string | null>(null);
   // ── Watchlist (issue #162 — a per-user "follow this topic" toggle). ──────────────────────────────
   // The PER-VIEWER "am I watching this topic?" state, resolved in the ALREADY-AUTHENTICATED client
   // session and OFF the cached read path (the `votedClipIds` posture): it hydrates AFTER the shell
   // renders, so an anonymous load does ZERO watch work. `false` until hydrated (the honest default —
   // the button reads "＋ Watch topic"); hydration only ADDS the "Watching" cue (a quiet correction,
   // never a flash of a wrong "watching"). A watch/un-watch write in flight (`watchInFlight`) is the
-  // per-topic double-submit guard + the button's busy word. The reason-aware non-blocking notice
-  // mirrors the complete/hero surfaces: `null` = none; the `verb` names which copy to show.
+  // per-topic double-submit guard + the button's busy word.
   const [watching, setWatching] = useState(false);
   const [watchInFlight, setWatchInFlight] = useState(false);
-  const [watchNotice, setWatchNotice] = useState<
-    null | { reason: "generic" | "limited"; verb: "watch" | "unwatch" }
-  >(null);
-  // Store-read error floor (design §"read failure"): a clip/dismissal read can now fail.
+  // The topic's videos couldn't be read (design §"read failure"). The overview card says so and offers to
+  // try again: `storeAttempt` counts the tries, and `storeRetrying` is true while one is running.
   const [storeError, setStoreError] = useState(false);
-  const [article, setArticle] = useState<FullArticle | null>(null);
-  const [fetchState, setFetchState] = useState<FetchState>("loading");
+  const [storeAttempt, setStoreAttempt] = useState(0);
+  const [storeRetrying, setStoreRetrying] = useState(false);
+  const [article, setArticle] = useState<FullArticle | null>(
+    recalled?.article ?? null
+  );
+  const [fetchState, setFetchState] = useState<FetchState>(
+    recalled?.article ? "ready" : "loading"
+  );
   const [storeReady, setStoreReady] = useState(false);
-  // Live-candidate loading is DECOUPLED from storeReady (design §5.4): a slow YouTube
-  // search must not block the infobox / TOC / band from rendering. It announces to AT.
-  const [candidatesLoading, setCandidatesLoading] = useState(false);
+  // The article whose suggestion search has come back (see `candidatesLoading` below), and whether it got
+  // through.
+  const [search, setSearch] = useState<{
+    article: FullArticle;
+    failed: boolean;
+  } | null>(null);
+  const [searchAttempt, setSearchAttempt] = useState(0);
   const [candidateAnnounce, setCandidateAnnounce] = useState("");
 
   // Playback surfaces are chosen by VIEWPORT at play time (issue #120, design §3 / A1):
   //   - Desktop (≥ lg): curated → the blocking PlayerModal (`player`); YouTube candidate →
-  //     the bottom-left non-modal PinnedPlayer dock (`pinned`/`pinnedCandidate`).
+  //     the bottom-left non-modal PinnedPlayer dock (`pinnedCandidate`).
   //   - Mobile (< lg): BOTH curated AND candidate play in the ONE unified, non-modal,
   //     viewport-fit MobilePlayerDock driven by its single state value (`mobileDock`) — one dock,
   //     one iframe, swapped in place on a second play (the unification's payoff).
   // The viewport is read when the play click fires (A1: no live re-host mid-play — a breakpoint
   // crossing while a dock is open leaves it in its surface; only the next play re-evaluates).
   const [player, setPlayer] = useState<Clip | null>(null);
-  const [pinned, setPinned] = useState<PinnedClip | null>(null);
+  const [pinnedCandidate, setPinnedCandidate] = useState<Candidate | null>(null);
   // The single mobile dock instance (issue #120, §12). Carries `kind` + the playable +
   // supplemental fields; the originating candidate rides alongside (for the logged-out "Curate
   // this video" CTA to re-run `promote`). A curated→candidate or candidate→curated mobile swap
@@ -272,11 +291,6 @@ export function TopicView() {
     height: 0,
     docked: true,
   });
-  // #71 §6.5: the Candidate currently playing in the pinned dock. `PinnedClip` is display-only
-  // (it copies display fields), so the dock can't re-run `promote` from it; we hold the candidate
-  // here so the logged-out "Curate this video" CTA can route into the curate flow for THIS
-  // candidate. Set alongside `pinned`, cleared with it.
-  const [pinnedCandidate, setPinnedCandidate] = useState<Candidate | null>(null);
   const [curateFor, setCurateFor] = useState<Candidate | null>(null);
   const [curateOpen, setCurateOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
@@ -287,6 +301,23 @@ export function TopicView() {
   // target — set by the Remove affordance, cleared on cancel/success). Distinct from `deleteFor`
   // (the D2 owner-delete confirm) — a separate dialog, action, and persistence (soft vs. hard).
   const [removeFor, setRemoveFor] = useState<Clip | null>(null);
+
+  // How the page answers an action: the one message about what just happened, the login prompt, and what it
+  // says about a save that didn't go through (docs/TOPIC_PAGE_DESIGN.md, "Status message"). `requireLogin`
+  // runs a contribute action when signed in, else opens the right login gate (no auto-resume on return —
+  // UX-2).
+  const {
+    message,
+    show,
+    close,
+    clear,
+    clearFailure,
+    reportFailure,
+    failedSave,
+    requireLogin,
+    gateElement,
+  } = useSaveReport(curateOpen || addOpen || editClip !== null);
+  const rescueFocus = useFocusRescue();
 
   const [activeSlug, setActiveSlug] = useState<string | null>(null);
 
@@ -306,6 +337,25 @@ export function TopicView() {
   useEffect(() => {
     let alive = true;
     setResolveOutcome(null);
+    setLookupFailed(false);
+    // Canonicalize the address bar: replace ONLY when the slug a reader arrived on differs from
+    // titleToSlug(canonicalTitle) (AC1–AC4). Already-canonical arrivals replace ZERO times (AC5);
+    // `replace` (never `push`) so Back doesn't bounce through the typed/typo URL (AC7). Built via
+    // topicHref → trailing slash + (optional) basePath.
+    const correctAddress = (title: string) => {
+      const href = topicHref(title);
+      keepLoginFailed(href);
+      router.replace(href);
+    };
+    const canonicalize = (title: string) => {
+      if (currentTopicSlug(pathname ?? "") !== titleToSlug(title))
+        correctAddress(title);
+    };
+    if (recalled && recalled.topic.canonicalTitle === routeTitle) {
+      rememberTopic(recalled.topic);
+      canonicalize(routeTitle);
+      return;
+    }
     (async () => {
       if (routeTitle) {
         // `routeTitle` is already the clean space-form title (titleFromPathname
@@ -334,14 +384,19 @@ export function TopicView() {
             if (alive) setStoreError(true);
             return null;
           }),
-          resolvePage(routeTitle),
+          resolvePage(routeTitle).catch(() => null),
         ]);
         if (!alive) return;
-        const canonicalTitle = page.canonicalTitle ?? known?.title ?? null;
+        // Wikipedia didn't answer. The stored topic still says which article this is, if there is one.
+        if (!page && !known) {
+          setLookupFailed(true);
+          return;
+        }
+        const canonicalTitle = page?.canonicalTitle ?? known?.title ?? null;
         // Unresolved (no canonical title AND no QID AND no seeded topic) → reach the
         // existing not-found / resolve-error path (#19). Never canonicalize to an
         // empty/typed slug (AC6).
-        if (!canonicalTitle && !page.qid && !known) {
+        if (!canonicalTitle && !page?.qid && !known) {
           // A well-formed title that Wikipedia could not resolve → the #19 "missing" case
           // (there IS an attempted title to echo + offer search for). Never canonicalize
           // to the typed slug (AC6).
@@ -349,21 +404,18 @@ export function TopicView() {
           return;
         }
         const finalCanonical = canonicalTitle ?? routeTitle;
-        const qid = page.qid ?? known?.qid ?? null;
-        const displayTitle = page.displayTitle ?? finalCanonical;
-        setResolved({ qid, canonicalTitle: finalCanonical, displayTitle });
-        // Canonicalize the address bar: replace ONLY when we resolved a live
-        // canonical title AND the slug a reader arrived on differs from
-        // titleToSlug(canonicalTitle) (AC1–AC4). Already-canonical arrivals replace
-        // ZERO times (AC5); `replace` (never `push`) so Back doesn't bounce through
-        // the typed/typo URL (AC7). Built via topicHref → trailing slash + (optional)
-        // basePath. Guarded on `page.canonicalTitle` so an unresolved title is never
-        // canonicalized to a guessed slug (AC6).
-        if (
-          page.canonicalTitle &&
-          currentTopicSlug(pathname ?? "") !== titleToSlug(page.canonicalTitle)
-        ) {
-          router.replace(topicHref(page.canonicalTitle));
+        const qid = page?.qid ?? known?.qid ?? null;
+        const displayTitle = page?.displayTitle ?? finalCanonical;
+        // Not in Wikidata: no videos can be stored under it, so a failed read lost nothing.
+        if (!qid) setStoreError(false);
+        const identity = { qid, canonicalTitle: finalCanonical, displayTitle };
+        setResolved(identity);
+        // Only what Wikipedia answered is remembered, and only a live canonical title goes into the
+        // address: an unresolved one is never canonicalized to a guessed slug (AC6). A corrected address
+        // opens the page anew, which then goes on with what is remembered here.
+        if (page?.canonicalTitle) {
+          rememberTopic(identity);
+          canonicalize(page.canonicalTitle);
         }
         return;
       }
@@ -382,7 +434,7 @@ export function TopicView() {
           // Canonicalize: swap ?qid= for the title-based URL (QID drops out of the
           // bar). The ?qid= entry has no separate display title (out of scope #23) —
           // the heading uses the title until the article fetch refines it.
-          router.replace(topicHref(title));
+          correctAddress(title);
           setResolved({ qid: qidParam, canonicalTitle: title, displayTitle: title });
         } else {
           // A `?qid=` that resolved to no title → "missing" (no attempted title to echo;
@@ -393,49 +445,71 @@ export function TopicView() {
       }
       // No path title AND no `?qid=` at all — nothing to resolve, nothing to echo.
       if (alive) setResolveOutcome("no-identifier");
-    })();
+    })().catch(() => {
+      // Whatever goes wrong here, the page must not load forever.
+      if (alive) setLookupFailed(true);
+    });
     return () => {
       alive = false;
     };
-  }, [routeTitle, qidParam, router, pathname]);
+  }, [routeTitle, qidParam, router, pathname, lookupAttempt, recalled]);
 
   const qid = resolved?.qid ?? null;
+  // The article isn't in Wikidata. Videos are kept by Wikidata ID, so there are none to read and none can
+  // be added: the plus side is settled as soon as this is known.
+  const untracked = resolved !== null && !qid;
+  const plusReady = storeReady || untracked;
+  // Live-candidate loading is DECOUPLED from storeReady (design §5.4): a slow YouTube
+  // search must not block the infobox / TOC / band from rendering. It announces to AT.
+  // Until this article's search has come back, suggestions may still arrive, so an empty topic isn't
+  // called empty yet (./loading-state.ts).
+  const searched = article !== null && search?.article === article;
+  const candidatesLoading =
+    !storeError &&
+    isSuggestionSearchPending({
+      enabled: liveCandidatesEnabled() && !untracked,
+      article: fetchState,
+      searched,
+    });
   const resolvedTitle = resolved?.canonicalTitle ?? null;
   const resolvedDisplayTitle = resolved?.displayTitle ?? null;
 
-  // Load store data (keyed by the resolved QID; doesn't gate on the article fetch). All
-  // reads now go through the server boundary to shared Postgres (issue #45) — including the
-  // SHARED dismissed-keys set (AC5). A read can now FAIL (DB down); on failure we set the
-  // store-read error floor and still render the chrome (the article is client-side, AC8).
+  // Load store data (keyed by the resolved QID; doesn't gate on the article fetch). The topic, its
+  // clips, and the SHARED dismissed keys come from shared Postgres in ONE server request: browsers send
+  // Server Actions one at a time, so separate reads would queue and delay the first video. The read can
+  // FAIL (DB down); the chrome still renders (the article is client-side, AC8) and the rail says so.
   useEffect(() => {
     if (!qid) return;
     let alive = true;
-    setStoreError(false);
     (async () => {
       try {
-        const [t, cl, ca, dk] = await Promise.all([
-          store.getTopic(qid),
-          store.listClips(qid),
+        const [page, stored] = await Promise.all([
+          store.getTopicPage(qid),
           store.listCandidates(qid),
-          dismissedVideoKeys(qid),
         ]);
         if (!alive) return;
-        setTopic(t);
-        setClips(cl);
-        setCandidates(ca);
-        setPersistedDismissed(dk);
+        setTopic(page.topic);
+        setClips(page.clips);
+        setCandidates(stored);
+        setPersistedDismissed(new Set(page.dismissedKeys));
+        // Cleared together with the new clips, not before the read: the suggestion search starts as
+        // soon as this flag drops, and it skips the videos already in `clips`.
+        setStoreError(false);
       } catch {
         if (alive) setStoreError(true);
       } finally {
         // storeReady gates the chrome (infobox/TOC/band); flip it even on error so the page
         // shows an honest rail line rather than a permanent skeleton (design read-failure floor).
-        if (alive) setStoreReady(true);
+        if (alive) {
+          setStoreReady(true);
+          setStoreRetrying(false);
+        }
       }
     })();
     return () => {
       alive = false;
     };
-  }, [qid]);
+  }, [qid, storeAttempt]);
 
   // ── Per-viewer override: read after mount, keyed by QID (issue #159; design §4 / §5.1). ──────
   // Session-local + client-only (sessionStorage), so it NEVER varies the cached read-path HTML
@@ -560,37 +634,85 @@ export function TopicView() {
   }, [myContributorId, qid]);
 
   const loadArticle = useCallback(async () => {
-    if (!resolvedTitle) return;
+    if (!resolved) return;
+    const { canonicalTitle, displayTitle } = resolved;
     setFetchState("loading");
     try {
       // Fetch by the CANONICAL title (keys the article body + source URL); pass the
       // resolved plain-text display title so the heading paints as the display title
       // on the FIRST ready render — no interim canonical-then-display swap (#23,
       // design §States→loading).
-      const full = await fetchFullArticle(resolvedTitle, resolvedDisplayTitle);
+      const full = await articleOf(resolved, () =>
+        fetchFullArticle(canonicalTitle, displayTitle)
+      );
       setArticle(full);
       setFetchState("ready");
-      // Keep the store's CANONICAL title in sync with the live article (no-op for seeded
-      // topics whose title already matches). This is now a server-boundary WRITE (issue #45)
-      // and is BEST-EFFORT: a failed title-sync must NOT flip the (successful) article render
-      // into the error state, so it has its own try/catch and is swallowed.
-      if (qid && (!topic || topic.title !== full.title)) {
-        try {
-          await store.upsertTopic({ qid, title: full.title });
-        } catch {
-          /* title-sync is non-fatal — the article already rendered */
-        }
-      }
     } catch {
       setFetchState("error");
     }
-    // `topic` intentionally excluded: it's a sync-target, not an input that should re-fetch.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resolvedTitle, resolvedDisplayTitle, qid]);
+  }, [resolved]);
 
   useEffect(() => {
+    // A remembered article is on the page from the start.
+    if (recalled?.article && resolved === recalled.topic) return;
     void loadArticle();
-  }, [loadArticle]);
+  }, [loadArticle, recalled, resolved]);
+
+  // The page's one way to its topic's record, which the server makes or brings up to date. A new one can wait
+  // for Wikipedia's answer, and nobody should wait for that twice: a call that is under way serves everybody
+  // who needs the record.
+  const savingRecord = useRef<Promise<void> | null>(null);
+  const saveRecord = useCallback((record: Topic) => {
+    savingRecord.current ??= store
+      .upsertTopic(record)
+      // What a curator just set on the topic stays.
+      .then((saved) => setTopic((prev) => prev ?? saved))
+      .finally(() => {
+        savingRecord.current = null;
+      });
+    return savingRecord.current;
+  }, []);
+
+  // Keep the topic's record in step with the article: make it when somebody signed in is the first to open
+  // the topic (hiding a suggestion, watching, and what curators set all hang on it), and follow a changed
+  // title or short description. A record that is already right is not saved again: reading isn't editing,
+  // and every save counts toward the reader's own write limit. That takes both the article and the
+  // topic's own data, so this waits for both, and it asks once, whatever the answer. The article is on the
+  // page either way, so a failure is quiet.
+  const recordAsked = useRef<string | null>(null);
+  useEffect(() => {
+    if (typeof myContributorId !== "number") return;
+    if (!qid || !storeReady || storeError || fetchState !== "ready" || !article)
+      return;
+    const title = article.title;
+    const description = article.lead.description || undefined;
+    if (
+      topic?.title === title &&
+      (!description || topic.description === description)
+    )
+      return;
+    const asking = JSON.stringify([title, description]);
+    if (recordAsked.current === asking) return;
+    recordAsked.current = asking;
+    saveRecord({ qid, title, description }).catch(() => {});
+  }, [
+    myContributorId,
+    qid,
+    storeReady,
+    storeError,
+    fetchState,
+    article,
+    topic,
+    saveRecord,
+  ]);
+
+  // "Try again" in the article column: whichever request failed. The loading skeleton takes the button's
+  // place, so focus moves to the page's main content.
+  const retryArticle = useCallback(() => {
+    focusMainContent();
+    if (lookupFailed) setLookupAttempt((n) => n + 1);
+    else void loadArticle();
+  }, [lookupFailed, loadArticle]);
 
   // ── Live candidate suggestion (spec AC2/AC11; design §5.4). ──
   // Runs once the article sections are known (so section matching has its input) and
@@ -600,13 +722,9 @@ export function TopicView() {
   // Decoupled from storeReady so a slow search never blocks the page chrome (§5.4).
   useEffect(() => {
     // Gated on `!storeError` alongside `storeReady` (topic-loading-states §4 row 7):
-    // `storeReady` flips true even on a store-read error, so without this the candidate
-    // search could run — flipping `candidatesLoading` true — while the rail already shows
-    // its `Couldn't load curated videos — please refresh.` floor, surfacing the contradictory
-    // `Looking for suggestions…` line at the same time. Bailing at the root keeps the rail
-    // honest: under a store error the candidate search never starts and the loading line
-    // never mounts. (The same `!storeError` condition gates the empty-suggestion line via
-    // `shouldShowEmptySuggestions`.)
+    // `storeReady` flips true even on a store-read error, and a search then would put
+    // `Looking for suggestions…` on the page beside `Couldn't load curated videos.` It would also
+    // suggest videos that are already curated here, because it can't know which those are.
     if (!qid || !storeReady || storeError || fetchState !== "ready" || !article)
       return;
     // No source enabled (every local/CI/cloud build — no key) → the live path is a no-op.
@@ -614,22 +732,27 @@ export function TopicView() {
     // missing key should surface to the user (design §5.3). Keep the seeded/empty set.
     if (!liveCandidatesEnabled()) return;
     let alive = true;
-    setCandidatesLoading(true);
     setCandidateAnnounce("Looking for suggested videos…");
     (async () => {
-      const live = await store.suggestCandidates({
-        topicQid: qid,
-        topicTitle: article.title,
-        sections: article.sections.map((s) => ({
-          slug: s.slug,
-          title: s.title,
-          level: s.level,
-        })),
-        curatedVideoKeys: curatedVideoKeys(clips),
-        // Shared dismissals (issue #45) feed the pipeline's AC9 dedup — the live pipeline is
-        // pure + client-side, so the (server-fetched) dismissed set is passed in, not read.
-        dismissedVideoKeys: persistedDismissed,
-      });
+      let live: Candidate[] | null = null;
+      let failed = false;
+      try {
+        live = await store.suggestCandidates({
+          topicQid: qid,
+          topicTitle: article.title,
+          sections: article.sections.map((s) => ({
+            slug: s.slug,
+            title: s.title,
+            level: s.level,
+          })),
+          curatedVideoKeys: curatedVideoKeys(clips),
+          // Shared dismissals (issue #45) feed the pipeline's AC9 dedup — the live pipeline is
+          // pure + client-side, so the (server-fetched) dismissed set is passed in, not read.
+          dismissedVideoKeys: persistedDismissed,
+        });
+      } catch {
+        failed = true;
+      }
       if (!alive) return;
       if (live) {
         setCandidates(live);
@@ -639,10 +762,11 @@ export function TopicView() {
             : `Found ${live.length} suggested videos.`
         );
       } else {
-        // No-key no-op: keep the seeded/empty set already loaded; nothing to announce.
+        // No key, or no answer: keep the seeded/empty set already loaded. An empty band says so when the
+        // search didn't get through; a topic with videos has nothing to announce.
         setCandidateAnnounce("");
       }
-      setCandidatesLoading(false);
+      setSearch({ article, failed });
     })();
     return () => {
       alive = false;
@@ -650,7 +774,7 @@ export function TopicView() {
     // `clips` intentionally excluded: it's a dedup input captured at run time, not a
     // re-trigger (the curated set is stable for a topic in the prototype).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [qid, storeReady, storeError, fetchState, article]);
+  }, [qid, storeReady, storeError, fetchState, article, searchAttempt]);
 
   // The topic title is split into canonical vs. display.
   //   - `canonicalTitle` (space-form) keys the "From Wikipedia"/ArticleError URL, the
@@ -664,18 +788,16 @@ export function TopicView() {
   const displayTitle =
     article?.displayTitle ?? resolvedDisplayTitle ?? canonicalTitle;
 
-  // Browser-tab title mirrors Wikipedia: "<Article> - Wiki+plus" once the topic
-  // resolves, falling back to the bare site title while it's still loading or
-  // unresolved. Set client-side (the route is a client SPA shell). On unmount the
-  // RootLayout metadata default ("Wiki+plus") takes over again.
-  useEffect(() => {
-    document.title = displayTitle
-      ? `${displayTitle} - Wiki+plus`
-      : "Wiki+plus";
-    return () => {
-      document.title = "Wiki+plus";
-    };
-  }, [displayTitle]);
+  // Everything saved about a topic hangs on its record, and a save against a missing record is dropped
+  // without a word. The page makes the record when it opens; if that didn't work, the first save does.
+  const ensureTopic = useCallback(async () => {
+    if (qid && !topic) await saveRecord({ qid, title: canonicalTitle });
+  }, [qid, topic, canonicalTitle, saveRecord]);
+
+  // The browser tab mirrors Wikipedia: "<Article> - Wiki+plus". The server already named it from the
+  // address (generateMetadata, app/topic/[[...slug]]/page.tsx); once the article resolves, use its
+  // display title. Until then `null` leaves the server's title alone.
+  useDocumentTitle(displayTitle || null);
 
   // Displayed candidates exclude both the in-memory optimistic dismissals (this session) AND
   // any SHARED persisted dismissal from Postgres (AC5/AC9; design §6.3). The persisted check
@@ -746,6 +868,21 @@ export function TopicView() {
     [shownCandidates]
   );
 
+  // Whether the General band is on the page (./loading-state.ts). The contents list reads this too, so it
+  // never offers a row that leads nowhere.
+  const signedIn = typeof myContributorId === "number";
+  const showBand = showsGeneralBand({
+    storeReady: plusReady,
+    storeError,
+    candidatesLoading,
+    hasCurated,
+    sectionCandidatesCount: sectionCandidates.length,
+    generalCandidatesCount: generalCandidates.length,
+    generalClipsCount: generalClips.length,
+    suppressed: suppressSuggestions,
+    signedIn,
+  });
+
   // ── TOC entries: ＋ band row first, then sections with DUAL counts (issue #60 §5.2). ──
   // Each row carries BOTH a curated count and a suggested count; the Toc renders both badges
   // where a row has both. The ＋General row uses
@@ -756,14 +893,15 @@ export function TopicView() {
       sectionClips.filter((c) => c.sectionSlug === slug).length;
     const suggestedFor = (slug: string) =>
       sectionCandidates.filter((c) => c.sectionSlug === slug).length;
+    const band: TocEntry = {
+      slug: "__general",
+      title: "General",
+      level: 2,
+      curated: generalClips.length,
+      suggested: generalCandidates.length,
+    };
     return [
-      {
-        slug: "__general",
-        title: "General",
-        level: 2,
-        curated: generalClips.length,
-        suggested: generalCandidates.length,
-      },
+      ...(showBand ? [band] : []),
       ...sections.map((s) => ({
         slug: s.slug,
         title: s.title,
@@ -778,12 +916,11 @@ export function TopicView() {
     sectionCandidates,
     generalClips,
     generalCandidates,
+    showBand,
   ]);
 
-  // ── Refs for scroll/focus. ── `sectionEls` drives the active-section cue off the page scroll;
-  // `cardEls` lets a reviewer action restore focus to the acted-on rail card.
+  // ── Refs for scroll/focus. ── `sectionEls` drives the active-section cue off the page scroll.
   const sectionEls = useRef<Map<string, HTMLElement>>(new Map());
-  const cardEls = useRef<Map<string, HTMLElement>>(new Map());
   const lockUntil = useRef(0);
   const prefersReduced = useRef(false);
 
@@ -797,6 +934,34 @@ export function TopicView() {
     if (el) sectionEls.current.set(slug, el);
     else sectionEls.current.delete(slug);
   }, []);
+
+  // The last section whose top is above `line`. One inside a closed disclosure (a phone's collapsed
+  // group) is `hidden` and has no box, so it doesn't count (design §6: only an expanded, visible section
+  // can be the active one). A visible section always has a height; the `h2` toggle rows always count.
+  const sectionAbove = useCallback((line: number) => {
+    let found: { slug: string; top: number } | undefined;
+    for (const [slug, el] of sectionEls.current) {
+      const { top, height } = el.getBoundingClientRect();
+      if (height > 0 && top <= line) found = { slug, top };
+    }
+    return found;
+  }, []);
+
+  // ── Back to the same spot (docs/TOPIC_PAGE_DESIGN.md). ──
+  useReadingPlace<TopicPlace>({
+    describe: () =>
+      fetchState === "ready"
+        ? { ...sectionAbove(HEAD + READ), open: [...openH2Slugs] }
+        : null,
+    onReturn: ({ open }) => setOpenH2Slugs(new Set(open)),
+    locate: ({ slug, top, y }) => {
+      if (fetchState !== "ready") return null;
+      const box = slug && sectionEls.current.get(slug)?.getBoundingClientRect();
+      // Above the first section, or the section is gone.
+      if (!box || box.height === 0 || top === undefined) return y;
+      return window.scrollY + box.top - top;
+    },
+  });
 
   const scrollBehavior = (): ScrollBehavior =>
     prefersReduced.current ? "auto" : "smooth";
@@ -884,17 +1049,7 @@ export function TopicView() {
       raf = requestAnimationFrame(() => {
         raf = 0;
         if (Date.now() < lockUntil.current) return;
-        const line = HEAD + READ;
-        let current: string | null = null;
-        for (const [slug, el] of sectionEls.current) {
-          const rect = el.getBoundingClientRect();
-          // Skip a section with no rendered box — a `< md` collapsed disclosure body is `hidden`, so
-          // its inner `h3`/`h4` sections report a zero rect and must NOT be picked as active (design
-          // §6: only an expanded, visible section can be the active one). A visible section always
-          // has a non-zero height; the always-present `h2` toggle rows still track normally.
-          if (rect.width === 0 && rect.height === 0) continue;
-          if (rect.top <= line) current = slug;
-        }
+        const current = sectionAbove(HEAD + READ)?.slug;
         if (current && current !== activeSlug) {
           setActiveSlug(current);
         }
@@ -905,7 +1060,7 @@ export function TopicView() {
       window.removeEventListener("scroll", onScroll);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [fetchState, activeSlug]);
+  }, [fetchState, activeSlug, sectionAbove]);
 
   // ── Wide-region overflow flag (design §4.2 / templatestyles-reuse §4–§5). ──
   // Mark each contained scroll region (`.wiki-tablewrap` wide data tables,
@@ -993,15 +1148,53 @@ export function TopicView() {
     [router]
   );
 
-  // Send focus to the General band heading (design §8) — the shared "move focus
-  // sensibly off a removed node" anchor, reused by both candidate dismissal and the
-  // PinnedPlayer keyboard dismiss (AC11).
+  // ── Keeping the reader's place (docs/TOPIC_PAGE_DESIGN.md, "Status message"). ──
+  // When the focused control leaves the page, focus has to go somewhere sensible, never to <body>. Moving
+  // it must not scroll the page: the reader is looking at the spot where they acted.
+  //
+  // The General band heading is the anchor when nothing nearer is left (design §8). A completed topic
+  // can have no band, and then it is the page's main content.
   const focusBandHeading = useCallback(() => {
     if (typeof document === "undefined") return;
-    const heading = document.querySelector<HTMLElement>("#general-band h2");
-    heading?.setAttribute("tabindex", "-1");
-    heading?.focus();
+    const anchor =
+      document.querySelector<HTMLElement>("#general-band h2") ??
+      document.getElementById(MAIN_CONTENT_ID);
+    anchor?.setAttribute("tabindex", "-1");
+    anchor?.focus({ preventScroll: true });
   }, []);
+
+  // Read the topic's videos again. The article stays as it is, and so does the button while the read is
+  // running. Once the videos are in, the button leaves with its message, and the focus goes to them.
+  const retryStore = useCallback(() => {
+    rescueFocus(focusBandHeading);
+    setStoreRetrying(true);
+    setStoreAttempt((n) => n + 1);
+  }, [rescueFocus, focusBandHeading]);
+
+  // Look for suggestions again. The band goes back to "Finding videos…", which has no button.
+  const retrySearch = useCallback(() => {
+    rescueFocus(focusBandHeading);
+    setSearch(null);
+    setSearchAttempt((n) => n + 1);
+  }, [rescueFocus, focusBandHeading]);
+
+  // Where the focus goes when a card leaves the page (`lib/ui/cards.ts`).
+  const planFocus = useCallback(
+    (id: string) => planFocusAfterRemoving(id, focusBandHeading),
+    [focusBandHeading]
+  );
+
+  // The control that opened the player. Closing the player gives focus back to it.
+  const playerOpener = useRef<HTMLElement | null>(null);
+  const rememberOpener = useCallback(() => {
+    playerOpener.current = controlInUse();
+  }, []);
+  const focusOpener = useCallback(() => {
+    const opener = playerOpener.current;
+    playerOpener.current = null;
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
+    if (!opener || document.activeElement !== opener) focusBandHeading();
+  }, [focusBandHeading]);
 
   // ── Candidate actions. Dismissal is now SHARED + DURABLE (issue #45; AC5) and written
   // through the server boundary. The write is OPTIMISTIC with ROLLBACK (design §"optimistic
@@ -1013,27 +1206,99 @@ export function TopicView() {
   // the entry point below). Issue C (design §2d): a logged-out dismiss must NOT optimistically
   // hide (the boundary would reject it — a false "dismissed"); so the hide lives here, after
   // the gate. A boundary `AuthRequiredError` (session expired between render and click) rolls
-  // the hide back AND surfaces the expired-session gate, not the generic failure notice (§4).
+  // the hide back AND surfaces the expired-session gate, not the generic failure notice (§4). Once the
+  // dismissal is saved, the status message confirms it and offers Undo.
+  const setHidden = useCallback((c: Candidate, videoId: string, hidden: boolean) => {
+    const flip = (value: string) => (prev: Set<string>) => {
+      const next = new Set(prev);
+      if (hidden) next.add(value);
+      else next.delete(value);
+      return next;
+    };
+    setDismissed(flip(c.id));
+    setPersistedDismissed(flip(identityKey(c.platform, videoId)));
+  }, []);
+
+  // Undo a dismissal (docs/TOPIC_PAGE_DESIGN.md, "Status message"). The card comes back at once, in the
+  // place it came from (it never left `candidates`), and hides again if the server doesn't agree.
+  const undoDismiss = useCallback(
+    (c: Candidate, videoId: string) => {
+      setHidden(c, videoId, false);
+      show({ kind: "done", text: HIDDEN_TEXT, undoing: true });
+      void (async () => {
+        try {
+          const restored = await store.undoDismissal({
+            topicQid: c.topicQid,
+            platform: c.platform,
+            videoId,
+          });
+          if (restored) {
+            show({ kind: "done", text: "Restored. It's back in the suggestions." });
+          } else {
+            setHidden(c, videoId, true);
+            show({
+              kind: "notice",
+              text: "Someone else also marked this as not relevant, so it stays hidden.",
+            });
+          }
+        } catch (err) {
+          setHidden(c, videoId, true);
+          reportFailure(err, "Couldn't undo that — please try again.", {
+            undo: () => undoDismiss(c, videoId),
+          });
+        }
+      })();
+    },
+    [setHidden, show, reportFailure]
+  );
+
+  // A player goes with its video: whatever takes the card off the page also closes the player that shows it,
+  // so no player is left with buttons for a video that isn't there. If the card comes back, the player stays
+  // closed.
+  useEffect(() => {
+    const gone = (list: { id: string }[], id?: string) =>
+      id !== undefined && !list.some((video) => video.id === id);
+    if (gone(clips, player?.id)) setPlayer(null);
+    if (gone(shownCandidates, pinnedCandidate?.id)) setPinnedCandidate(null);
+    if (
+      gone(shownCandidates, mobileDock?.candidate?.id) ||
+      gone(clips, mobileDock?.clip.curated?.id)
+    )
+      setMobileDock(null);
+  }, [clips, shownCandidates, player, pinnedCandidate, mobileDock]);
+
+  /** The suggestion that was hidden last, the one Undo is about. */
+  const lastHidden = useRef<string | null>(null);
   const runDismiss = useCallback(
-    (c: Candidate) => {
+    (c: Candidate, fromPlayer: boolean) => {
       const videoId = videoIdOf(c);
+      // From the card itself, focus moves to its neighbor. From a player, it moves to the band heading,
+      // because the card may be far from where the reader is now.
+      const moveFocus = fromPlayer ? focusBandHeading : planFocus(c.id);
       // Unparseable id can't be persisted as a dismissal — keep the prior in-session-hide
       // behavior (no server write to attempt) rather than block the triage action.
       setDismissed((prev) => new Set(prev).add(c.id));
-      focusBandHeading();
+      moveFocus();
+      // An Undo from before goes at once. Otherwise it would bring back the wrong suggestion.
+      lastHidden.current = c.id;
+      clear();
       if (!videoId) return;
-      setDismissNotice(null);
       void (async () => {
         try {
+          await ensureTopic();
           await store.recordDismissal({
             topicQid: c.topicQid,
             platform: c.platform,
             videoId,
           });
           // Reflect the now-persisted, shared dismissal so it stays gone across re-renders.
-          setPersistedDismissed((prev) =>
-            new Set(prev).add(identityKey(c.platform, videoId))
-          );
+          setHidden(c, videoId, true);
+          if (lastHidden.current !== c.id) return;
+          show({
+            kind: "done",
+            text: HIDDEN_TEXT,
+            undo: () => undoDismiss(c, videoId),
+          });
         } catch (err) {
           // Rollback the optimistic hide: the card reappears (the honest "that didn't take"
           // signal). Focus is NOT stolen back to the card.
@@ -1042,23 +1307,27 @@ export function TopicView() {
             next.delete(c.id);
             return next;
           });
-          // Three-arm catch (D5a §2 — mutually exclusive): an expired session → the login gate
-          // (D1); the per-identity write cap (RateLimitedError) → the CALM limit notice; any other
-          // failure → the generic red "couldn't dismiss" notice. The rollback above already ran.
-          if (isAuthRequired(err)) showExpiredGate();
-          else if (isRateLimited(err)) setDismissNotice("limited");
-          else setDismissNotice("generic");
+          reportFailure(err, "Couldn't dismiss that — please try again.");
         }
       })();
     },
-    [focusBandHeading, showExpiredGate]
+    [
+      planFocus,
+      focusBandHeading,
+      setHidden,
+      show,
+      clear,
+      undoDismiss,
+      reportFailure,
+      ensureTopic,
+    ]
   );
 
   // Entry point (design §2d): gate first. Signed in → run the optimistic dismiss; logged out →
   // the dismiss login gate WITHOUT any optimistic hide (the card stays visible — honest).
   const dismiss = useCallback(
-    (c: Candidate) => {
-      requireLogin({ gate: "dismiss", action: () => runDismiss(c) });
+    (c: Candidate, fromPlayer = false) => {
+      requireLogin({ gate: "dismiss", action: () => runDismiss(c, fromPlayer) });
     },
     [requireLogin, runDismiss]
   );
@@ -1082,6 +1351,7 @@ export function TopicView() {
   const playClip = useCallback(
     (clip: Clip) => {
       if (isMobile()) {
+        rememberOpener();
         // Reset the spacer metrics to the default (a fresh dock mounts collapsed + bottom); the
         // dock re-reports its measured height synchronously on mount (issue #135 §3).
         setDockMetrics({ edge: "bottom", height: 0, docked: true });
@@ -1091,7 +1361,7 @@ export function TopicView() {
             embedUrl: clip.embedUrl,
             caption: clip.caption,
             orientation: clip.orientation,
-            creator: { handle: clip.creator.handle },
+            creator: clip.creator,
             platformLabel: clip.platformLabel,
             curated: clip,
           },
@@ -1101,7 +1371,7 @@ export function TopicView() {
       }
       setPlayer(clip);
     },
-    [isMobile]
+    [isMobile, rememberOpener]
   );
 
   // ── Candidate play (issue #10/#120, design §3/§9). Only reached for a YouTube candidate WITH an
@@ -1109,13 +1379,14 @@ export function TopicView() {
   // embedUrl — so the no-embed YouTube and non-YouTube paths both fall
   // through to VideoThumb's existing window.open(watchUrl) (design §9 State F/G; AC7/AC8). No
   // src-less iframe is ever rendered.
-  //   - Desktop → the bottom-left PinnedPlayer (unchanged): setting `pinned` to candidate B while A
+  //   - Desktop → the bottom-left PinnedPlayer (unchanged): setting it to candidate B while A
   //     plays SWAPS in place (same dock element, only the payload changes — single instance).
   //   - Mobile → the unified MobilePlayerDock with `kind="candidate"` (the single `mobileDock`
   //     state): a second tap swaps in place there too (one dock for both kinds).
   const playCandidate = useCallback(
     (c: Candidate) => {
       if (!c.embedUrl) return; // defensive — only wired when embedUrl is present
+      rememberOpener();
       if (isMobile()) {
         // Reset the spacer metrics to the default (a fresh dock mounts collapsed + bottom); the
         // dock re-reports its measured height synchronously on mount (issue #135 §3).
@@ -1126,7 +1397,7 @@ export function TopicView() {
             embedUrl: c.embedUrl,
             caption: c.caption,
             orientation: c.orientation,
-            creator: { handle: c.creator.handle },
+            creator: c.creator,
             platformLabel: c.platformLabel,
             matchReason: c.matchReason,
           },
@@ -1136,47 +1407,35 @@ export function TopicView() {
         });
         return;
       }
-      setPinned({
-        embedUrl: c.embedUrl,
-        caption: c.caption,
-        orientation: c.orientation,
-        creator: { handle: c.creator.handle },
-        platformLabel: c.platformLabel,
-      });
       setPinnedCandidate(c);
     },
-    [isMobile]
+    [isMobile, rememberOpener]
   );
 
-  // Dismiss the PinnedPlayer (AC6): drop the state so the dock + iframe unmount
-  // (playback stops; no hidden iframe). On a keyboard dismiss the Close button is the
-  // activeElement inside the dock, so we move focus to the band heading rather than
-  // dropping it to <body> (AC11/§8). When the dock was clicked away with the mouse we
-  // still anchor focus there — harmless and keeps behavior uniform.
+  // Close the PinnedPlayer (AC6): drop the state so the dock + iframe unmount (playback stops; no hidden
+  // iframe). The page itself hasn't changed, so focus goes back to the control that opened the player.
   const dismissPinned = useCallback(() => {
-    setPinned(null);
-    // Drop the originating candidate alongside `pinned` so a stale candidate can't
-    // leak the logged-out "Curate this video" CTA into a later clip (#71 §6.5).
     setPinnedCandidate(null);
-    focusBandHeading();
-  }, [focusBandHeading]);
+    focusOpener();
+  }, [focusOpener]);
 
-  // Dismiss the unified mobile dock (issue #120, §8 dismissed): drop the state so the dock + iframe
-  // unmount (playback stops; no hidden iframe) and the edge-aware page spacer is removed. Mirrors
-  // `dismissPinned` exactly for focus: a keyboard Close (focus inside the dock) returns focus to
-  // the General band heading rather than dropping it to <body> (§9 Close return); a touch Close is
-  // harmlessly anchored there too.
+  // Close the unified mobile dock (issue #120, §8 dismissed): drop the state so the dock + iframe
+  // unmount and the edge-aware page spacer is removed. Focus goes back to the opener, as above, and the
+  // page stays where the reader left it. The page behind a player that fills the window can't take the focus
+  // (`behindPlayer`), so the player has to be gone first.
   const dismissMobileDock = useCallback(() => {
-    setMobileDock(null);
-    focusBandHeading();
-  }, [focusBandHeading]);
+    flushSync(() => setMobileDock(null));
+    focusOpener();
+  }, [focusOpener]);
   // Curate (candidate Promote) — gated (design §2b). Signed in → open the real CurateModal
   // (now a REAL persisting submit, issue #52 / D1); logged out → "Log in to curate". No auto-resume.
+  const curatingFromCard = useRef(false);
   const promote = useCallback(
-    (c: Candidate) => {
+    (c: Candidate, fromPlayer = false) => {
       requireLogin({
         gate: "curate",
         action: () => {
+          curatingFromCard.current = !fromPlayer;
           setCurateFor(c);
           setCurateOpen(true);
         },
@@ -1186,42 +1445,19 @@ export function TopicView() {
   );
 
   // ── In-player curation actions (issue #123, design §5 States K/L). ──────────────────────────
-  // The dock's bottom action row routes back through the SAME `promote` / `dismiss` handlers the
-  // card uses (no new gate kinds, no #45 change). Both close the dock for the now-gone candidate.
+  // The players' own buttons go through the SAME `promote` / `dismiss` handlers the card uses (no new
+  // gate kinds, no #45 change).
   //
-  // Not relevant (State L): run the existing optimistic-dismiss-with-rollback (`dismiss` → gate →
-  // `runDismiss`: instant hide, background persist, rollback + polite notice on failure, expired-
-  // session gate). Because the playing candidate is dismissed, the dock must not keep showing a
-  // dead clip — so it CLOSES (state → null, iframe torn down). `dismiss`/`runDismiss` already send
-  // focus to the General band heading via `focusBandHeading()`, the same anchor `dismissPinned`
-  // uses — so closing the dock leaves focus on a live heading, never dropped to <body>. On a
-  // rollback the CARD reappears (existing behavior) for a retry; the dock stays closed (the reader
-  // chose to stop watching; the clip is recoverable from the card). Closing is NOT auto-advance: we
-  // never autoplay an unrequested clip (the dock's "swap only on explicit click" rule). Logged out
-  // the dock shows no Not-relevant button (PinnedPlayer State J), so this only fires signed in.
+  // Not relevant (State L; mobile-player-slim.md §3.2/§10): the card's dismissal, which closes the player
+  // (a player goes with its video) and moves focus to the General band heading. If the save fails the CARD
+  // comes back for a retry; the player stays closed, because the reader chose to stop watching. Closing
+  // is NOT auto-advance: we never autoplay an unrequested clip. Logged out the players show no
+  // Not-relevant button (State J; spec §3.3), so these only fire signed in.
   const dismissPinnedCandidate = useCallback(() => {
-    const c = pinnedCandidate;
-    if (!c) return;
-    setPinned(null);
-    setPinnedCandidate(null);
-    dismiss(c);
+    if (pinnedCandidate) dismiss(pinnedCandidate, true);
   }, [pinnedCandidate, dismiss]);
-
-  // ── In-player curation, mobile slim dock (mobile-player-slim.md §3.2/§10 — mirrors desktop #123
-  //    State L exactly). The Curate reveal's "✕ Not relevant" routes the playing candidate through
-  //    the SAME `dismiss` handler (gate → `runDismiss`: instant optimistic hide, background persist,
-  //    rollback + polite notice on failure, expired-session gate). Because the playing candidate is
-  //    dismissed, the dock must not keep showing a dead clip — so it CLOSES (state → null, iframe
-  //    torn down). `dismiss`/`runDismiss` already send focus to the General band heading via
-  //    `focusBandHeading()`, the same anchor `dismissMobileDock` uses — so closing the dock leaves
-  //    focus on a live heading, never dropped to <body>. On a rollback the CARD reappears (existing
-  //    behavior) for a retry; the dock stays closed. Logged out the Curate reveal shows no
-  //    Not-relevant button (spec §3.3), so this only fires signed in. ──
   const dismissMobileDockCandidate = useCallback(() => {
-    const c = mobileDock?.candidate;
-    if (!c) return;
-    setMobileDock(null);
-    dismiss(c);
+    if (mobileDock?.candidate) dismiss(mobileDock.candidate, true);
   }, [mobileDock, dismiss]);
 
   // Curate from the player (State K): gate → CurateModal (signed in) or the `curate` login gate
@@ -1232,9 +1468,7 @@ export function TopicView() {
   // success path (`onCurateSubmit` below), which closes the dock iff the promoted candidate is the
   // one pinned. A cancelled curate leaves the dock unchanged and still playing.
   const curatePinnedCandidate = useCallback(() => {
-    const c = pinnedCandidate;
-    if (!c) return;
-    promote(c);
+    if (pinnedCandidate) promote(pinnedCandidate, true);
   }, [pinnedCandidate, promote]);
 
   // Add video — gated (design §2c). Signed in → open AddModal; logged out → "Log in to add".
@@ -1248,50 +1482,45 @@ export function TopicView() {
   // turns on/off with no reload — AC1/AC2), fire the role-gated Server Action in the background, and
   // on failure ROLL BACK the flip + show a non-blocking polite notice. THREE-ARM catch identical to
   // the other writes: `isAuthRequired` → the expired-session gate; `isRateLimited` → the calm limit
-  // notice; else the generic red line. A per-topic in-flight guard (`markingComplete`) blocks a
+  // notice; else the generic red line. A per-topic in-flight guard (`savingComplete`) blocks a
   // double-submit. The control is signed-in-only (the affordance gate), but the SECURITY control is
   // the server-side curator re-check inside `setTopicClosedToSuggestionsAction` (it rejects a
   // logged-out caller regardless of the button — AC4).
   const toggleComplete = useCallback(() => {
-    if (!qid || !topic) return;
-    if (markingComplete) return; // double-submit guard (§2.3)
-    const wasClosed = topic.closedToSuggestions;
+    if (!qid) return;
+    if (savingComplete !== null) return; // double-submit guard (§2.3)
+    const wasClosed = topic?.closedToSuggestions ?? false;
     const willClose = !wasClosed;
-    setCompleteNotice(null);
-    setMarkingComplete(true);
+    clearFailure();
+    setSavingComplete(willClose);
     // Optimistic flip: re-derive immediately (the suppression turns on/off live).
     setTopic((prev) => (prev ? { ...prev, closedToSuggestions: willClose } : prev));
     void (async () => {
       try {
+        await ensureTopic();
         const updated = await store.setTopicClosedToSuggestions(qid, willClose);
         // Reconcile to the server's authoritative topic (the flag is the only field that changed).
         setTopic((prev) =>
           prev
             ? { ...prev, closedToSuggestions: updated.closedToSuggestions }
-            : prev
+            : updated
         );
       } catch (err) {
         // Roll back the optimistic flip to the pre-click truth (the page re-derives back).
         setTopic((prev) =>
           prev ? { ...prev, closedToSuggestions: wasClosed } : prev
         );
-        // Three-arm catch (mutually exclusive). The rollback above already ran.
-        if (isAuthRequired(err)) showExpiredGate();
-        else if (isRateLimited(err))
-          setCompleteNotice({
-            reason: "limited",
-            verb: willClose ? "mark" : "unmark",
-          });
-        else
-          setCompleteNotice({
-            reason: "generic",
-            verb: willClose ? "mark" : "unmark",
-          });
+        reportFailure(
+          err,
+          willClose
+            ? "Couldn't mark this topic complete — please try again."
+            : "Couldn't reopen this topic — please try again."
+        );
       } finally {
-        setMarkingComplete(false);
+        setSavingComplete(null);
       }
     })();
-  }, [qid, topic, markingComplete, showExpiredGate]);
+  }, [qid, topic, savingComplete, clearFailure, reportFailure, ensureTopic]);
 
   // ── Mark / unmark hero (issue #158 / design §4 — clones the optimistic write posture). ──
   // OPTIMISTIC-WITH-ROLLBACK (mirroring `toggleComplete`): set/clear `topic.heroClipId` in the
@@ -1300,16 +1529,21 @@ export function TopicView() {
   // the server's authoritative `heroClipId`, and on failure ROLL BACK + show a non-blocking polite
   // notice. The THREE-ARM catch is identical to the other writes: `isAuthRequired` → the
   // expired-session gate; `isRateLimited` → the calm limit notice; else the generic red line. A
-  // per-topic in-flight guard (`settingHero`) blocks a double-submit. The control is signed-in-only
+  // per-topic in-flight guard (`savingHeroId`) blocks a double-submit. The control is signed-in-only
   // (the affordance gate), but the SECURITY control is the server-side curator re-check inside
   // `setTopicHeroAction` (it rejects a logged-out caller, and the store rejects an ineligible clip).
+  /** The video whose hero button was pressed last. */
+  const heroOnTheMove = useRef<string | null>(null);
   const runHero = useCallback(
     (clipId: string | null) => {
       if (!qid || !topic) return;
-      if (settingHero) return; // double-submit guard
+      if (savingHeroId) return; // double-submit guard
       const prevHero = topic.heroClipId;
-      setHeroNotice(null);
-      setSettingHero(true);
+      const moving = clipId ?? prevHero;
+      if (!moving) return;
+      heroOnTheMove.current = moving;
+      clearFailure();
+      setSavingHeroId(moving);
       // Optimistic flip: the strip re-derives the hero block immediately.
       setTopic((prev) => (prev ? { ...prev, heroClipId: clipId ?? undefined } : prev));
       void (async () => {
@@ -1324,17 +1558,27 @@ export function TopicView() {
           setTopic((prev) =>
             prev ? { ...prev, heroClipId: prevHero } : prev
           );
-          const verb = clipId ? ("set" as const) : ("clear" as const);
-          if (isAuthRequired(err)) showExpiredGate();
-          else if (isRateLimited(err)) setHeroNotice({ reason: "limited", verb });
-          else setHeroNotice({ reason: "generic", verb });
+          reportFailure(
+            err,
+            clipId
+              ? "Couldn't set the hero video — please try again."
+              : "Couldn't clear the hero video — please try again."
+          );
         } finally {
-          setSettingHero(false);
+          setSavingHeroId(null);
         }
       })();
     },
-    [qid, topic, settingHero, showExpiredGate]
+    [qid, topic, savingHeroId, clearFailure, reportFailure]
   );
+  // The video moves between the hero card and the row, and the button that was pressed goes with it. So
+  // does the focus, both ways: a save that fails brings the video back (docs/design/ux-joy-pass.md §5.4).
+  useEffect(() => {
+    const card = findCard(heroOnTheMove.current);
+    if (!card || document.activeElement !== document.body) return;
+    card.querySelector<HTMLElement>("[data-hero-button]")?.focus({ preventScroll: true });
+    showCard(card);
+  }, [topic?.heroClipId]);
   const setHero = useCallback((clip: Clip) => runHero(clip.id), [runHero]);
   const clearHero = useCallback(() => runHero(null), [runHero]);
 
@@ -1352,25 +1596,28 @@ export function TopicView() {
     if (watchInFlight) return; // double-submit guard
     const wasWatching = watching;
     const willWatch = !wasWatching;
-    setWatchNotice(null);
+    clearFailure();
     setWatchInFlight(true);
     setWatching(willWatch); // optimistic flip
     void (async () => {
       try {
+        await ensureTopic();
         if (willWatch) await store.addWatch(qid);
         else await store.removeWatch(qid);
       } catch (err) {
         // Roll back to the pre-click truth.
         setWatching(wasWatching);
-        const verb = willWatch ? ("watch" as const) : ("unwatch" as const);
-        if (isAuthRequired(err)) showExpiredGate();
-        else if (isRateLimited(err)) setWatchNotice({ reason: "limited", verb });
-        else setWatchNotice({ reason: "generic", verb });
+        reportFailure(
+          err,
+          willWatch
+            ? "Couldn't add this topic to your watchlist — please try again."
+            : "Couldn't remove this topic from your watchlist — please try again."
+        );
       } finally {
         setWatchInFlight(false);
       }
     })();
-  }, [qid, watching, watchInFlight, showExpiredGate]);
+  }, [qid, watching, watchInFlight, clearFailure, reportFailure, ensureTopic]);
 
   // Entry point (design §2.4): gate first. Signed in → run the optimistic watch toggle; logged out →
   // the watch login gate (no optimistic flip — the boundary would reject a logged-out write).
@@ -1378,63 +1625,66 @@ export function TopicView() {
     requireLogin({ gate: "watch", action: runWatch });
   }, [requireLogin, runWatch]);
 
+  // ── Saves from a window. ── A save goes on after its window is closed, so each one remembers the window it
+  // came from (`from`). That is how the page knows whether it has to report a failure (`failedSave`), and
+  // when to look after the focus (`rescueFocus`).
+
   // ── Persist a curated clip (issue #52 / D1, AC1–AC5). ──────────────────────────────────
   // The two modals (Promote / Add) hand the assembled clip + the CC BY-SA consent up here; the
   // host owns the write (the auth-gated boundary), the in-memory clip-state update (the new clip
   // renders with no reload — AC2/AC5; the first curation moves the page empty→mixed since
-  // `hasCurated` derives from `clips.length`, issue #60 §0), and the expired-session gate (it
-  // holds `useRequireLogin`). It returns the
-  // SubmitOutcome the modal's submit machine expects: "added" / "expired" resolve (modal closes),
-  // a generic error THROWS (modal stays open with the note intact + the §6 alert — AC11).
+  // `hasCurated` derives from `clips.length`, issue #60 §0), and the confirmation. It returns the
+  // SubmitOutcome the modal's submit machine expects: only "added" closes the modal; "expired",
+  // "limited", and a generic error (THROWN) each keep it open with the note intact and a notice of
+  // their own (AC11).
   const persistClip = useCallback(
     async (
       clip: Omit<Clip, "id" | "createdAt">,
       agreed: boolean,
       opts: {
-        /** Run before the add (add-by-link upserts the topic if it is not yet in the store). */
-        before?: () => Promise<void>;
-        /** Dedup the live suggestion set after the add (AC3/AC5); return the focus follow-up. */
-        afterAdd?: (added: Clip) => void;
-      } = {}
+        /** What the status message says once the clip is saved. */
+        confirmation: string;
+        /** Dedup the live suggestion set after the add (AC3/AC5), and look after the focus. */
+        afterAdd: (added: Clip, from: OpenWindow | undefined) => void;
+      }
     ): Promise<SubmitOutcome> => {
+      const from = topWindow();
       try {
-        await opts.before?.();
+        await ensureTopic();
         // The boundary stamps attribution (curatorId/curatedBy) + the note-license agreement from
         // the consent boolean; the client supplies neither (C AC6 / D1 §3.5 / AC7).
         const added = await store.addClip(clip, undefined, undefined, agreed);
         setClips((prev) => [added, ...prev]);
-        opts.afterAdd?.(added);
+        opts.afterAdd(added, from);
+        show({ kind: "done", text: opts.confirmation });
         return { outcome: "added" };
       } catch (err) {
-        // Session expired between opening the modal and submit (design §7.2 / AC9): surface the
-        // expired-session gate exactly like the dismiss path — NOT the generic in-modal error.
-        if (isAuthRequired(err)) {
-          showExpiredGate();
-          return { outcome: "expired" };
-        }
-        // D5a §5.1: the per-identity write cap was hit (RateLimitedError). The modal STAYS OPEN
-        // with the note + fields intact and shows the CALM limit notice (publish to idle) — NOT
-        // the gate (the user is signed in) and NOT the generic red error (nothing is broken).
-        if (isRateLimited(err)) {
-          return { outcome: "limited" };
-        }
-        throw err; // generic server/boundary error → the modal keeps open + shows its §6 alert
+        return failedSave(
+          err,
+          from,
+          `Couldn't publish ${quoted(clip.caption)}. Your note wasn't saved.`,
+          lostNote(clip.caption)
+        );
       }
     },
-    [showExpiredGate]
+    [show, failedSave, ensureTopic]
   );
 
   // Promote a candidate (design §2.1 / AC1–AC3). On success: drop the promoted candidate from the
   // LIVE suggestion set deduped by `platform:videoId` (it must not linger as an un-vouched-for
-  // suggestion — AC3), and — since the originating candidate CARD is removed — move focus to the
-  // General band heading rather than let `ModalShell`'s return-to-trigger target a detached node
-  // (design §4.4 / §7.3). Scheduled post-close (rAF) so it runs AFTER the shell's `prevActive`.
+  // suggestion — AC3), and — since the originating candidate CARD is removed, and with it the button the
+  // window would give the focus back to — move focus the way a dismissal does (design §4.4 / §7.3).
   const onCurateSubmit = useCallback(
     (clip: Omit<Clip, "id" | "createdAt">, agreed: boolean): Promise<SubmitOutcome> => {
       const promoted = curateFor;
       return persistClip(clip, agreed, {
-        afterAdd: () => {
+        confirmation: "Published. Your note is now live on this topic.",
+        afterAdd: (_added, from) => {
           if (!promoted) return;
+          rescueFocus(
+            curatingFromCard.current ? planFocus(promoted.id) : focusBandHeading,
+            from
+          );
           const videoId = videoIdOf(promoted);
           if (videoId) {
             const key = identityKey(promoted.platform, videoId);
@@ -1445,49 +1695,21 @@ export function TopicView() {
             // Unparseable id: at least hide the exact card this session by its candidate id.
             setDismissed((prev) => new Set(prev).add(promoted.id));
           }
-          // In-player curate (issue #123, State K): if the promoted candidate is the one playing in
-          // the pinned dock, close the dock — the candidate is now curated and gone from
-          // `liveCandidates`, so the dock must not keep showing a dead clip. Same advance/close rule
-          // as a player dismiss (State L). (No-op for a card-initiated curate of a non-pinned clip.)
-          setPinned((prev) => (pinnedCandidate?.id === promoted.id ? null : prev));
-          setPinnedCandidate((prev) =>
-            prev?.id === promoted.id ? null : prev
-          );
-          // Mobile slim player (mobile-player-slim.md §10): if the promoted candidate is the one
-          // playing in the unified mobile dock, close that dock too — same close-on-curate rule as
-          // the desktop pinned dock above (the candidate is now curated and gone from
-          // `liveCandidates`, so the dock must not keep showing a dead clip).
-          setMobileDock((prev) =>
-            prev?.candidate?.id === promoted.id ? null : prev
-          );
-          // The promoted candidate card was removed — anchor focus on the band heading after
-          // the modal's own focus-return fires (else focus is lost to <body>).
-          if (typeof requestAnimationFrame !== "undefined") {
-            requestAnimationFrame(() => focusBandHeading());
-          } else {
-            focusBandHeading();
-          }
         },
       });
     },
-    [curateFor, persistClip, focusBandHeading, pinnedCandidate]
+    [curateFor, persistClip, rescueFocus, planFocus, focusBandHeading]
   );
 
-  // Add-by-link (design §2.2 / AC4/AC5). Upsert the topic first if it is not yet in the store
-  // (the page's QID is resolved), then add the clip. On success, also dedup a duplicate live
-  // suggestion for the same `platform:videoId` if one was showing (§4.3 / AC5). The "＋ Add video"
-  // trigger is NOT removed, so focus-return is the normal `ModalShell` `prevActive`.
+  // Add-by-link (design §2.2 / AC4/AC5). On success, also dedup a duplicate live suggestion for the
+  // same `platform:videoId` if one was showing (§4.3 / AC5). The focus goes back to "＋ Add video", unless
+  // that button was the empty band's and gave way to the first video.
   const onAddSubmit = useCallback(
     (clip: Omit<Clip, "id" | "createdAt">, agreed: boolean): Promise<SubmitOutcome> => {
       return persistClip(clip, agreed, {
-        before: async () => {
-          // Ensure the parent topic exists (addClip's prerequisite). Idempotent upsert; skipped
-          // when the topic is already loaded. Both upsert + add are auth-gated at the boundary.
-          if (qid && !topic) {
-            await store.upsertTopic({ qid, title: canonicalTitle });
-          }
-        },
-        afterAdd: (added) => {
+        confirmation: "Added. Your video and note are now live on this topic.",
+        afterAdd: (added, from) => {
+          rescueFocus(focusBandHeading, from);
           const videoId = videoIdOf(added);
           if (videoId) {
             // Drop any live suggestion matching the just-added video so it does not linger.
@@ -1498,7 +1720,7 @@ export function TopicView() {
         },
       });
     },
-    [persistClip, qid, topic, canonicalTitle]
+    [persistClip, rescueFocus, focusBandHeading]
   );
 
   // ── Owner-only edit / delete (issue #53 / D2, design §§2–9). ───────────────────────────
@@ -1544,26 +1766,16 @@ export function TopicView() {
     [reviewInFlightIds]
   );
 
-  // Focus after the action (design §5.3, binding a11y): neither hold nor approve REMOVES the card,
-  // so focus must NOT be lost to <body> and must NOT jump to `focusBandHeading()` (that anchor is
-  // for the removed-node case). Move focus to the SWAPPED control on the SAME card (the reviewer
-  // row's button), or — the curator-hold edge, where the curator's only affordance disappears —
-  // to a stable same-card anchor (the card's section link). Scheduled post-render via rAF so the
-  // row has re-rendered with the swapped button.
-  const focusAfterReview = useCallback((clipId: string) => {
-    const run = () => {
-      const card = cardEls.current.get(clipId);
-      if (!card) return;
-      // Prefer a control inside the reviewer row ("Review this clip"); else the card's first
-      // interactive element (the section link). NEVER <body>.
-      const target =
-        card.querySelector<HTMLElement>(
-          '[aria-label="Review this clip"] button'
-        ) ?? card.querySelector<HTMLElement>("button, a");
-      target?.focus();
-    };
-    if (typeof requestAnimationFrame !== "undefined") requestAnimationFrame(run);
-    else run();
+  // Focus after the action (design §5.3, binding a11y): neither hold nor approve REMOVES the card, but the
+  // button that was pressed gives way to another one. The focus stays on the card: on the reviewer row's
+  // button, or — the curator-hold edge, where the curator's only affordance disappears — on the card's
+  // first control.
+  const focusReviewed = useCallback((clipId: string) => {
+    const card = findCard(clipId);
+    const control =
+      card?.querySelector<HTMLElement>('[aria-label="Review this clip"] button') ??
+      card?.querySelector<HTMLElement>("button, a");
+    control?.focus({ preventScroll: true });
   }, []);
 
   // The awaited busy-state hold/approve (design §5.2 — NOT optimistic: infrequent, deliberate
@@ -1576,21 +1788,24 @@ export function TopicView() {
     (clip: Clip, verb: "hold" | "approve") => {
       const id = clip.id;
       if (reviewInFlightIds.has(id)) return; // double-submit guard (§5.2)
-      setReviewNotice(null);
+      clearFailure();
       setReviewInFlightIds((prev) => new Set(prev).add(id));
       void (async () => {
         try {
           // setClipVetted routes to the role-gated action: approve → vetted=true; hold → false.
           const updated = await store.setClipVetted(id, verb === "approve");
+          rescueFocus(() => focusReviewed(id));
           // No-reload flag flip: replace the clip object by id so the marking + the row's
           // Hold↔Approve swap re-render in place (§5.1). No other field changes.
           setClips((prev) => prev.map((c) => (c.id === id ? updated : c)));
-          focusAfterReview(id);
         } catch (err) {
-          // Three-arm catch (§6 — mutually exclusive); the clip is left UNCHANGED (no false success).
-          if (isAuthRequired(err)) showExpiredGate();
-          else if (isRateLimited(err)) setReviewNotice({ reason: "limited", verb });
-          else setReviewNotice({ reason: "generic", verb });
+          // The clip is left UNCHANGED (no false success).
+          reportFailure(
+            err,
+            verb === "approve"
+              ? "Couldn't approve that — please try again."
+              : "Couldn't hold that — please try again."
+          );
         } finally {
           setReviewInFlightIds((prev) => {
             const next = new Set(prev);
@@ -1600,7 +1815,7 @@ export function TopicView() {
         }
       })();
     },
-    [reviewInFlightIds, focusAfterReview, showExpiredGate]
+    [reviewInFlightIds, rescueFocus, focusReviewed, clearFailure, reportFailure]
   );
 
   const runHold = useCallback(
@@ -1633,7 +1848,7 @@ export function TopicView() {
       const willVote = !wasVoted;
       const delta = willVote ? 1 : -1;
 
-      setUpvoteNotice(null);
+      clearFailure();
       // Optimistic apply (instant): flip the voted-state + the displayed count by ±1.
       setVotedClipIds((prev) => {
         const next = new Set(prev);
@@ -1674,19 +1889,14 @@ export function TopicView() {
               c.id === id ? { ...c, upvotes: (c.upvotes ?? 0) - delta } : c
             )
           );
-          // Three-arm catch (D5a §2 — mutually exclusive): an expired session → the expired-session
-          // gate (the D1 path); the per-identity write cap (RateLimitedError) → the CALM limit
-          // notice; any other failure → the generic red §6.4 notice. The rollback above already ran,
-          // so the control shows the truth (the vote did not happen — AC2).
-          if (isAuthRequired(err)) showExpiredGate();
-          else if (isRateLimited(err)) setUpvoteNotice("limited");
-          else setUpvoteNotice("generic");
+          // The rollback above already ran, so the control shows the truth (the vote did not happen).
+          reportFailure(err, "Couldn't record your upvote — please try again.");
         } finally {
           upvoteInFlight.current.delete(id);
         }
       })();
     },
-    [votedClipIds, showExpiredGate]
+    [votedClipIds, clearFailure, reportFailure]
   );
 
   // Entry point (design §2.2): gate first. Signed in → run the optimistic toggle; logged out →
@@ -1699,8 +1909,24 @@ export function TopicView() {
     [requireLogin, runUpvote]
   );
 
-  // Whether the upvote control renders as a real toggle (signed in) or the login gate trigger.
-  const signedIn = typeof myContributorId === "number";
+  // Logged out: the invitation to curate, from an empty band or a player. It opens the `curate` login
+  // prompt and nothing else.
+  const joinToCurate = useCallback(
+    () => requireLogin({ gate: "curate", action: () => {} }),
+    [requireLogin]
+  );
+
+  // What the phone player shows. It opened with a copy of the clip; the page's own copy is the one a vote
+  // or an edit updates, so the player reads that.
+  const dockedClip = clips.find((c) => c.id === mobileDock?.clip.curated?.id);
+  const dockClip = useMemo(
+    () =>
+      mobileDock && dockedClip
+        ? { ...mobileDock.clip, curated: dockedClip }
+        : mobileDock?.clip,
+    [mobileDock, dockedClip]
+  );
+
   const votedClip = useCallback(
     (clip: Clip): boolean => votedClipIds.has(clip.id),
     [votedClipIds]
@@ -1710,14 +1936,14 @@ export function TopicView() {
   // the agreement boolean; the host calls the auth-gated `updateClipAction` (the server decides
   // ownership + the §5.3 re-stamp), then REPLACES the clip object in the in-memory `clips` array
   // by id so it re-renders in place with no reload (a section change re-anchors via the existing
-  // `sectionClips`/`generalClips`/`tocEntries` derivations). Edit does NOT remove the card, so
-  // focus-return is the normal `ModalShell` `prevActive` (no band-heading exception — §7.1).
-  // Errors branch exactly like `persistClip`: `AuthRequiredError` → the expired gate (modal
-  // closes via "expired"); any other error throws so the modal stays open with the §6 alert.
+  // `sectionClips`/`generalClips`/`tocEntries` derivations). A card that moves to another section leaves
+  // its place in the list, so the focus is looked after as if it had been removed (§7.1).
+  // Errors branch exactly like `persistClip`: the window stays open with the note and says what happened.
   const onEditSubmit = useCallback(
     (patch: ClipEditFormPatch, agreed: boolean): Promise<SubmitOutcome> => {
       const target = editClip;
       if (!target) return Promise.resolve<SubmitOutcome>({ outcome: "added" });
+      const from = topWindow();
       return (async () => {
         try {
           const updated = await store.updateClip(
@@ -1726,62 +1952,52 @@ export function TopicView() {
             undefined,
             agreed
           );
+          rescueFocus(planFocus(target.id), from);
           setClips((prev) =>
             prev.map((c) => (c.id === updated.id ? updated : c))
           );
+          show({ kind: "done", text: "Saved. Your changes are live." });
           return { outcome: "added" } satisfies SubmitOutcome;
         } catch (err) {
-          if (isAuthRequired(err)) {
-            showExpiredGate();
-            return { outcome: "expired" } satisfies SubmitOutcome;
-          }
-          // D5a §5.3: the edit is a counted gated write — on the rate-limit cap keep the modal open
-          // with the edits intact + the calm limit notice (not the gate, not the generic red error).
-          if (isRateLimited(err)) {
-            return { outcome: "limited" } satisfies SubmitOutcome;
-          }
-          throw err; // generic error → the modal keeps open + shows its §6 alert
+          return failedSave(
+            err,
+            from,
+            `Couldn't save your changes to ${quoted(target.caption)}.`,
+            lostChanges(target.caption)
+          );
         }
       })();
     },
-    [editClip, showExpiredGate]
+    [editClip, rescueFocus, planFocus, show, failedSave]
   );
 
   // Delete confirm (design §2.2 / §7.2 / §7.3 / AC3). The confirm dialog runs this; the host
   // calls the auth-gated `deleteClipAction` (server re-checks ownership), then REMOVES the clip
   // from the in-memory `clips` set so it disappears with no reload (counts drop; deleting the
   // last clip moves the page back to empty/mixed via the `hasCurated`/`hasSuggestions`
-  // derivation, issue #60 §0). Because the card is
-  // REMOVED, focus must not be lost to <body>: move it to `focusBandHeading()` after the shell's
-  // own `prevActive` fires (the rAF pattern the promote/dismiss paths use — §7.3). Errors branch
-  // like `persistClip`: auth → expired gate; other → throw (dialog stays open with its alert).
+  // derivation, issue #60 §0). Because the card is REMOVED, focus must not be lost to <body>: it moves
+  // to the neighboring card (§7.3). A login that ran out opens the login prompt and closes the dialog;
+  // at the write limit (D5a §5.3) and after any other error the dialog stays open and says so.
   const onDeleteConfirm = useCallback((): Promise<SubmitOutcome> => {
     const target = deleteFor;
     if (!target) return Promise.resolve<SubmitOutcome>({ outcome: "added" });
+    const from = topWindow();
     return (async () => {
       try {
         await store.deleteClip(target.id);
+        rescueFocus(planFocus(target.id), from);
         setClips((prev) => prev.filter((c) => c.id !== target.id));
-        if (typeof requestAnimationFrame !== "undefined") {
-          requestAnimationFrame(() => focusBandHeading());
-        } else {
-          focusBandHeading();
-        }
+        show({ kind: "done", text: "Deleted. Your curation is off this topic." });
         return { outcome: "added" } satisfies SubmitOutcome;
       } catch (err) {
-        if (isAuthRequired(err)) {
-          showExpiredGate();
-          return { outcome: "expired" } satisfies SubmitOutcome;
-        }
-        // D5a §5.3: a delete is a counted gated write — on the rate-limit cap keep the confirm
-        // dialog open with the calm limit notice (the dialog renders it per its surface).
-        if (isRateLimited(err)) {
-          return { outcome: "limited" } satisfies SubmitOutcome;
-        }
-        throw err;
+        return failedSave(
+          err,
+          from,
+          `Couldn't delete ${quoted(target.caption)} — please try again.`
+        );
       }
     })();
-  }, [deleteFor, focusBandHeading, showExpiredGate]);
+  }, [deleteFor, rescueFocus, planFocus, show, failedSave]);
 
   // Remove confirm (issue #59 / D5c, design §5.5 / §6). MIRRORS `onDeleteConfirm`: the
   // RemoveConfirmDialog runs this with the OPTIONAL audit-only reason; the host calls the
@@ -1791,39 +2007,30 @@ export function TopicView() {
   // `hasCurated`/`hasSuggestions` derivation, issue #60 §0). The
   // SERVER soft-remove (`removed_at` set) + the `removed_at IS NULL` read filter are the durable
   // truth; this in-memory filter is the no-reload reflect (the clip leaves the read either way).
-  // Because the card is REMOVED, focus must not be lost to <body>: move it to `focusBandHeading()`
-  // (the same removed-node anchor D2 Delete uses — §6.2) after the shell's `prevActive` fires (the
-  // rAF pattern). The THREE-ARM catch (§5.5, mutually exclusive): isAuthRequired → the expired gate
-  // (dialog closes via "expired"); isRateLimited → the calm limit notice in the dialog (it stays
-  // open via "limited"); else throw (the dialog keeps open with its role="alert"). No false success
-  // — the clip only leaves the page on a real server success.
+  // The focus and the failures work as for Delete (§5.5, §6.2). No false success — the clip only leaves
+  // the page on a real server success.
   const onRemoveConfirm = useCallback(
     (reason: string | null): Promise<SubmitOutcome> => {
       const target = removeFor;
       if (!target) return Promise.resolve<SubmitOutcome>({ outcome: "added" });
+      const from = topWindow();
       return (async () => {
         try {
           await store.removeClip(target.id, undefined, reason);
+          rescueFocus(planFocus(target.id), from);
           setClips((prev) => prev.filter((c) => c.id !== target.id));
-          if (typeof requestAnimationFrame !== "undefined") {
-            requestAnimationFrame(() => focusBandHeading());
-          } else {
-            focusBandHeading();
-          }
+          show({ kind: "done", text: "Removed. This curation is no longer shown." });
           return { outcome: "added" } satisfies SubmitOutcome;
         } catch (err) {
-          if (isAuthRequired(err)) {
-            showExpiredGate();
-            return { outcome: "expired" } satisfies SubmitOutcome;
-          }
-          if (isRateLimited(err)) {
-            return { outcome: "limited" } satisfies SubmitOutcome;
-          }
-          throw err;
+          return failedSave(
+            err,
+            from,
+            `Couldn't remove ${quoted(target.caption)} — please try again.`
+          );
         }
       })();
     },
-    [removeFor, focusBandHeading, showExpiredGate]
+    [removeFor, rescueFocus, planFocus, show, failedSave]
   );
 
   const sectionList = useMemo(
@@ -1849,13 +2056,15 @@ export function TopicView() {
           search={<TopicHeaderSearch prefill={searchPrefill ?? undefined} />}
           auth={<HeaderAuth />}
         />
-        <ArticleNotFound
-          kind={notFoundKind}
-          attemptedTitle={
-            notFoundKind === "missing" ? (routeTitle ?? undefined) : undefined
-          }
-          onSearch={onNotFoundSearch}
-        />
+        <main id={MAIN_CONTENT_ID} tabIndex={-1}>
+          <ArticleNotFound
+            kind={notFoundKind}
+            attemptedTitle={
+              notFoundKind === "missing" ? (routeTitle ?? undefined) : undefined
+            }
+            onSearch={onNotFoundSearch}
+          />
+        </main>
       </>
     );
   }
@@ -1863,8 +2072,50 @@ export function TopicView() {
   const sources =
     [...new Set(liveCandidates.map((c) => c.source))].join(" + ") || "YouTube";
 
+  // The lookup and the article are two requests, but one thing to the reader.
+  const articleState = lookupFailed ? "error" : fetchState;
+  // Without the lookup nobody knows which videos belong here, so there is nothing to wait for either.
+  const plusLoading = !plusReady && !lookupFailed;
+
+  // What the plus rail holds. A failed read is told in the overview card, so the rail isn't there then.
+  const onlyGeneral =
+    hasCurated &&
+    sectionClips.length === 0 &&
+    sectionCandidates.length === 0 &&
+    !candidatesLoading;
+  const railLoading =
+    plusReady &&
+    !suppressSuggestions &&
+    shouldShowCandidatesLoadingLine({
+      storeError,
+      candidatesLoading,
+      sectionCandidatesCount: sectionCandidates.length,
+    });
+  const canReveal = closedToSuggestions && hasUnderlyingSuggestions;
+  const showRail =
+    !storeError &&
+    (sectionClips.length > 0 ||
+      sectionCandidates.length > 0 ||
+      canReveal ||
+      onlyGeneral ||
+      railLoading);
+
+  // On a phone turned sideways the player fills the window. Nothing behind it can be seen, so nothing there
+  // can be reached either: Tab goes from the play button straight to the player.
+  const behindPlayer = mobileDock !== null && !dockMetrics.docked;
+  // How much of the window a docked player covers. Tab brings a control clear of it (globals.css), and the page
+  // has that much room at its end, so its last lines can be scrolled clear too. The phone player measures
+  // itself, and the spacers below make its room; the pinned one has the size its video's shape gives it
+  // (PinnedPlayer).
+  const covered = mobileDock && dockMetrics.docked ? dockMetrics.height : 0;
+  const coveredByPinned =
+    pinnedCandidate?.orientation === "vertical"
+      ? "calc(min(60vh, 460px) + 150px)"
+      : "370px";
+
   return (
     <>
+      <div className="contents" inert={behindPlayer}>
       {/* The ONE shared Daylight Projector header (#72), Topic host: search upper-left (inline ≥ md
           / disclosure icon-reveal < md — AC6/AC7), the lockup seam aligned to the real article↔plus
           divider at ≥ lg (AC2), scroll-aware Tier-A → slim Tier-C bar (AC4), the wordmark a home
@@ -1877,6 +2128,7 @@ export function TopicView() {
         search={<TopicHeaderSearch />}
         auth={<HeaderAuth />}
       />
+      </div>
 
       {/* Edge-aware page spacer — TOP arm (issue #120 §6.6 reflow, sized per issue #135 §3). While
           the dock is open and parked at the TOP it reserves scroll space at the START of the content
@@ -1896,6 +2148,23 @@ export function TopicView() {
         />
       )}
 
+      {/* The page's one <main>: the masthead, the General band, and the reader grid. The header sits
+          before it; the docked players and the modals sit after it. */}
+      <main
+        id={MAIN_CONTENT_ID}
+        tabIndex={-1}
+        inert={behindPlayer}
+        style={
+          (pinnedCandidate
+            ? {
+                "--covered-bottom": coveredByPinned,
+                paddingBottom: coveredByPinned,
+              }
+            : {
+                [`--covered-${dockMetrics.edge}`]: `${covered}px`,
+              }) as CSSProperties
+        }
+      >
       {/* Illumination falloff (design header-topic-integration Decision 2 / §3.2 / AC8 / AC8b):
           the FIRST thing in the Topic page content, flush beneath the sticky header. It is a
           FULL-BLEED, decorative BACKGROUND paint (the `.topic-illum` white→grey gradient over a grey
@@ -1910,11 +2179,17 @@ export function TopicView() {
           {/* Masthead: title + attribution + lead (left) + infobox + TOC (right). */}
           <div className="grid grid-cols-1 gap-7 pt-6 lg:grid-cols-[1fr_360px]">
             <div className="min-w-0" onClick={onArticleClick}>
-              {fetchState === "loading" && <ArticleSkeleton />}
-              {fetchState === "error" && (
+              {articleState === "loading" && <ArticleSkeleton />}
+              {articleState === "error" && (
                 <ArticleError
-                  url={`https://en.wikipedia.org/wiki/${encodeURIComponent(canonicalTitle)}`}
-                  onRetry={loadArticle}
+                  title={displayTitle || (routeTitle ?? undefined)}
+                  url={
+                    canonicalTitle || routeTitle
+                      ? `https://en.wikipedia.org/wiki/${encodeURIComponent(canonicalTitle || routeTitle!)}`
+                      : undefined
+                  }
+                  hasVideos={hasCurated}
+                  onRetry={retryArticle}
                 />
               )}
               {fetchState === "ready" && article && (
@@ -1929,13 +2204,13 @@ export function TopicView() {
             </div>
 
             {/* Plus-side store loading (topic-loading-states §3.3 / §4 row 1,3,8): the
-                projector plus-skeleton stands in for the panel + TOC while `!storeReady`,
+                projector plus-skeleton stands in for the panel + TOC while `plusLoading`,
                 in the same box so nothing shifts when content resolves. It is INDEPENDENT
                 of the article column (AC9): the article may be ready, loading, or errored
                 while this shows — each region is honest about its own state. */}
-            {!storeReady && <PlusAsideSkeleton />}
-            {storeReady && (
-              <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
+            {plusLoading && <PlusAsideSkeleton />}
+            {plusReady && (
+              <aside className="sticky-column space-y-4 lg:sticky lg:top-20 lg:self-start">
                 <Infobox
                   hasCurated={hasCurated}
                   stats={stats}
@@ -1945,20 +2220,22 @@ export function TopicView() {
                      reveal live in the General strip (design overview-card-cleanup.md), not here. */
                   suggestionCount={shownCandidates.length}
                   storeError={storeError}
+                  retrying={storeRetrying}
+                  onRetry={retryStore}
                   candidatesLoading={candidatesLoading}
                   /* The curator mark/reopen control — signed-in only (affordance gate; the role-gated
                      Server Action is the security control). The card carries no status notice, no
                      override, and no add-a-video path. */
                   signedIn={signedIn}
-                  closedToSuggestions={closedToSuggestions}
-                  marking={markingComplete}
-                  onToggleComplete={toggleComplete}
+                  closedToSuggestions={savingComplete ?? closedToSuggestions}
+                  marking={savingComplete !== null}
+                  onToggleComplete={untracked ? undefined : toggleComplete}
                   /* Watchlist (issue #162): the per-user follow toggle, shown to every viewer (a
                      logged-out tap opens the login gate via `toggleWatch`). `watching` is the
                      off-read-path per-viewer state; `watchInFlight` drives the busy word + disable. */
                   watching={watching}
                   watchInFlight={watchInFlight}
-                  onToggleWatch={toggleWatch}
+                  onToggleWatch={untracked ? undefined : toggleWatch}
                 />
                 <Toc
                   entries={tocEntries}
@@ -1971,20 +2248,25 @@ export function TopicView() {
         </div>
       </div>
 
+      {/* What just happened. Fixed to the window, above a player docked at the bottom. In the page's
+          order it comes just before the General band, one step back from the band heading. */}
+      <StatusMessage
+        message={message}
+        onClose={close}
+        onFocusLost={focusBandHeading}
+        lift={dockMetrics.edge === "bottom" ? covered : 0}
+      />
+
       {/* General band store-loading placeholder (topic-loading-states §3.3): a full-bleed
           row of 16:9 blocks under the projector scan, sized so the band height does not jump
-          when it resolves. Shows while `!storeReady`, matching the plus-aside skeleton above. */}
-      {!storeReady && <PlusBandSkeleton />}
+          when it resolves. Shows while `plusLoading`, matching the plus-aside skeleton above. */}
+      {plusLoading && <PlusBandSkeleton />}
 
-      {/* General / Suggested band — full bleed (the one crossover). It is OMITTED on a marked-complete
-          topic that, with suggestions suppressed for this viewer, has NO General-overview curated
-          video: the band would carry only suppressed suggestion chrome, and the "show suggestions
-          anyway" reveal lives in the plus rail (below), not here (design complete-toggle-rail.md §5).
-          In every non-suppressing case — and whenever the band has General curated videos — it renders
-          exactly as before (its own empty/mixed/fully-curated faces, including the genuine "No videos
-          found" zero face, untouched). */}
-      {storeReady &&
-        !(suppressSuggestions && generalClips.length === 0) && (
+      {/* General / Suggested band — full bleed (the one crossover). `showBand` says when it is on the page
+          (./loading-state.ts). On a marked-complete topic with no General-overview video it isn't: the
+          "show suggestions anyway" reveal lives in the plus rail below (design complete-toggle-rail.md
+          §5). */}
+      {showBand && (
         <GeneralStrip
           topicTitle={canonicalTitle}
           generalClips={generalClips}
@@ -2010,6 +2292,7 @@ export function TopicView() {
              signed-in toggle vs. the login gate, the per-viewer voted-state (off the read path),
              and the host's optimistic-with-rollback `upvote`. */
           signedIn={signedIn}
+          sessionLoading={sessionStatus === "loading"}
           votedClip={votedClip}
           onUpvote={upvote}
           /* D5b (issue #58, design §4): the reviewer-only Hold/Approve affordances on General tiles,
@@ -2029,12 +2312,17 @@ export function TopicView() {
           heroClipId={topic?.heroClipId}
           onSetHero={setHero}
           onClearHero={clearHero}
-          settingHero={settingHero}
+          savingHeroId={savingHeroId}
           /* Marked-complete (design complete-toggle-rail.md §5). `suppressed` (= complete AND this
              viewer hasn't overridden) hides the curator find-more controls — a finished topic offers
              no "add more". The reader-facing completion signal + the per-viewer "show suggestions
              anyway" reveal are NOT here: they live as a card in the plus rail (below). */
           suppressed={suppressSuggestions}
+          /* What an empty band may say: "No videos yet" only when the sections have none either. */
+          topicHasVideos={hasCurated || hasSuggestions}
+          untracked={untracked}
+          onJoin={joinToCurate}
+          onRetrySearch={searched && search.failed ? retrySearch : undefined}
         />
       )}
 
@@ -2046,150 +2334,8 @@ export function TopicView() {
         {candidateAnnounce}
       </p>
 
-      {/* Dismissal notice (issue #45; design §"dismissal — optimistic rollback"; D5a §5.3).
-          Non-blocking + polite: the rolled-back card reappearing is the honest signal; this line
-          names why. role="status"/aria-live="polite" — does NOT steal focus or block. REASON-AWARE:
-          "generic" = the red failure; "limited" = the CALM (non-red, ink-on-bg2) D5a limit notice. */}
-      {dismissNotice && (
-        <div className="mx-auto max-w-[1200px] px-5">
-          <p
-            role="status"
-            aria-live="polite"
-            className={
-              dismissNotice === "limited"
-                ? "rounded-md border-l-4 border-brand bg-surface-2 px-3 py-2 text-sm text-ink-plus"
-                : "rounded-md bg-red-50 px-3 py-2 text-sm text-red-700"
-            }
-          >
-            {dismissNotice === "limited"
-              ? AUTH_COPY.rateLimit.notice
-              : "Couldn't dismiss that — please try again."}
-          </p>
-        </div>
-      )}
-
-      {/* Upvote notice (issue #55 / D4; design §6.4; D5a §5.2). NON-BLOCKING + POLITE (role="status"
-          aria-live="polite", NOT alert/assertive — informational, not urgent, must not interrupt the
-          reader). After it shows, the optimistic vote is already rolled back (the control shows the
-          truth — AC2); this line names why. REASON-AWARE: "generic" = the red §6.4 failure copy;
-          "limited" = the CALM (non-red, ink-on-bg2) D5a limit notice (the same surface, the words
-          switch). Announced ONCE on appearance (the reason flip), never per render (§7). */}
-      {upvoteNotice && (
-        <div className="mx-auto max-w-[1200px] px-5">
-          <p
-            role="status"
-            aria-live="polite"
-            className={
-              upvoteNotice === "limited"
-                ? "rounded-md border-l-4 border-brand bg-surface-2 px-3 py-2 text-sm text-ink-plus"
-                : "rounded-md bg-red-50 px-3 py-2 text-sm text-red-700"
-            }
-          >
-            {upvoteNotice === "limited"
-              ? AUTH_COPY.rateLimit.notice
-              : "Couldn't record your upvote — please try again."}
-          </p>
-        </div>
-      )}
-
-      {/* Review-hold notice (issue #58 / D5b; design §6). NON-BLOCKING + POLITE (role="status"
-          aria-live="polite"). REASON-AWARE, mirroring the upvote/dismiss surface: "limited" = the
-          CALM (non-red, ink-on-bg2, border-l-4 border-brand) D5a rate-limit notice; "generic" = the
-          polite red failure, verb-specific ("hold" vs. "approve"). On failure the clip is unchanged
-          (no false success — the marking only changes on a real server success). */}
-      {reviewNotice && (
-        <div className="mx-auto max-w-[1200px] px-5">
-          <p
-            role="status"
-            aria-live="polite"
-            className={
-              reviewNotice.reason === "limited"
-                ? "rounded-md border-l-4 border-brand bg-surface-2 px-3 py-2 text-sm text-ink-plus"
-                : "rounded-md bg-red-50 px-3 py-2 text-sm text-red-700"
-            }
-          >
-            {reviewNotice.reason === "limited"
-              ? AUTH_COPY.rateLimit.notice
-              : reviewNotice.verb === "approve"
-                ? "Couldn't approve that — please try again."
-                : "Couldn't hold that — please try again."}
-          </p>
-        </div>
-      )}
-
-      {/* Mark-complete notice (issue #159 / design §2.3). NON-BLOCKING + POLITE (role="status"
-          aria-live="polite"). After it shows, the optimistic flip is already rolled back (the page
-          re-derived back to the pre-click state); this line names why. REASON-AWARE, mirroring the
-          upvote/dismiss/review surfaces: "limited" = the CALM (non-red, ink-on-bg2, border-l-4
-          border-brand) D5a rate-limit notice; "generic" = the polite red failure, verb-specific. */}
-      {completeNotice && (
-        <div className="mx-auto max-w-[1200px] px-5">
-          <p
-            role="status"
-            aria-live="polite"
-            className={
-              completeNotice.reason === "limited"
-                ? "rounded-md border-l-4 border-brand bg-surface-2 px-3 py-2 text-sm text-ink-plus"
-                : "rounded-md bg-red-50 px-3 py-2 text-sm text-red-700"
-            }
-          >
-            {completeNotice.reason === "limited"
-              ? AUTH_COPY.rateLimit.notice
-              : completeNotice.verb === "mark"
-                ? "Couldn't mark this topic complete — please try again."
-                : "Couldn't reopen this topic — please try again."}
-          </p>
-        </div>
-      )}
-
-      {/* Hero mark/unmark notice (issue #158). NON-BLOCKING + POLITE, reason-aware, mirroring the
-          mark-complete surface above. After it shows, the optimistic hero flip is already rolled
-          back; this line names why. */}
-      {heroNotice && (
-        <div className="mx-auto max-w-[1200px] px-5">
-          <p
-            role="status"
-            aria-live="polite"
-            className={
-              heroNotice.reason === "limited"
-                ? "rounded-md border-l-4 border-brand bg-surface-2 px-3 py-2 text-sm text-ink-plus"
-                : "rounded-md bg-red-50 px-3 py-2 text-sm text-red-700"
-            }
-          >
-            {heroNotice.reason === "limited"
-              ? AUTH_COPY.rateLimit.notice
-              : heroNotice.verb === "set"
-                ? "Couldn't set the hero video — please try again."
-                : "Couldn't clear the hero video — please try again."}
-          </p>
-        </div>
-      )}
-
-      {/* Watch/un-watch notice (issue #162). NON-BLOCKING + POLITE, reason-aware, mirroring the
-          complete/hero surfaces above. After it shows, the optimistic watch flip is already rolled
-          back; this line names why. */}
-      {watchNotice && (
-        <div className="mx-auto max-w-[1200px] px-5">
-          <p
-            role="status"
-            aria-live="polite"
-            className={
-              watchNotice.reason === "limited"
-                ? "rounded-md border-l-4 border-brand bg-surface-2 px-3 py-2 text-sm text-ink-plus"
-                : "rounded-md bg-red-50 px-3 py-2 text-sm text-red-700"
-            }
-          >
-            {watchNotice.reason === "limited"
-              ? AUTH_COPY.rateLimit.notice
-              : watchNotice.verb === "watch"
-                ? "Couldn't add this topic to your watchlist — please try again."
-                : "Couldn't remove this topic from your watchlist — please try again."}
-          </p>
-        </div>
-      )}
-
       {/* Reader: article body sections (left) + the plus rail (right), both in the page scroll. */}
-      <div className="mx-auto max-w-[1200px] px-5 pb-16">
+      <div className="mx-auto mt-7 max-w-[1200px] px-5 pb-16">
         <div className="grid grid-cols-1 gap-7 lg:grid-cols-[1fr_360px]">
           <div className="min-w-0" onClick={onArticleClick}>
             {fetchState === "ready" && article && (
@@ -2203,170 +2349,113 @@ export function TopicView() {
               />
             )}
           </div>
-          <aside
-            aria-label={
-              hasCurated && hasSuggestions
-                ? "wiki+ curated and suggested videos"
-                : hasCurated
-                  ? "wiki+ curated videos"
-                  : "wiki+ suggested videos"
-            }
-            /* The plus rail flows in the page's own scroll — no separate scroll region. It stacks
-               in the right column and scrolls with the document; the active section still highlights
-               its card (the highlight rides `activeSlug`, not a rail scroll). */
-            className="space-y-4"
-          >
-            {/* Store-read error floor (issue #45; design §"read failure"). If the clip/
-                dismissal read failed (DB down), show an honest line — NOT a permanent
-                skeleton, and NOT routed into ArticleError (which is the Wikipedia fetch).
-                The article (client-side, AC8) still renders on the left. */}
-            {storeError && (
-              <p className="text-sm text-red-700">
-                Couldn&apos;t load curated videos — please refresh.
-              </p>
-            )}
-            {/* Issue #60 §2.2: the rail renders TWO stacked groups, curated FIRST. The
-                section-anchored curated ClipCards (full chrome) lead; then the one-time
-                CandidateSetHeader introduces the suggestion subset; then the section-anchored
-                CandidateCards. Curated and suggested are NEVER interleaved. The curated cards
-                paint from `clips` regardless of candidate loading (§7.4) — a slow/failed
-                candidate fetch never disturbs them (AC10). */}
-            {sectionClips.map((clip) => (
-              <ClipCard
-                key={clip.id}
-                clip={clip}
-                active={activeSlug === clip.sectionSlug}
-                owned={ownsClip(clip)}
-                signedIn={signedIn}
-                voted={votedClip(clip)}
-                onUpvote={upvote}
-                onPlay={playClip}
-                onGoToSection={(slug) => slug && goTo(slug)}
-                onEdit={(c) => setEditClip(c)}
-                onDelete={(c) => setDeleteFor(c)}
-                /* D5b (issue #58, design §4): reviewer-only Hold/Approve on the rail card. */
-                canHold={canHold(clip)}
-                canApprove={canApprove(clip)}
-                reviewInFlight={reviewInFlight(clip)}
-                onHold={runHold}
-                onApprove={runApprove}
-                /* D5c (issue #59, design §4.2): moderator-only Remove on the rail card. */
-                canRemove={canRemove(clip)}
-                onRemove={(c) => setRemoveFor(c)}
-                cardRef={(el) => {
-                  if (el) cardEls.current.set(clip.id, el);
-                  else cardEls.current.delete(clip.id);
-                }}
-              />
-            ))}
-            {/* Marked-complete "show suggestions anyway" reveal (design complete-toggle-rail.md). It
-                sits in the rail AFTER the curated section ClipCards — or, when there are none, as the
-                rail's first item (same DOM position). When this viewer overrides, the revealed
-                suggestion set (CandidateSetHeader + cards) appears below it, so the toggle reads as the
-                divider between curated and revealed. Shown iff the topic is complete AND has ≥1
-                underlying suggestion to reveal (never a reveal that shows nothing — topic-complete §4.4);
-                its label/treatment follows the per-viewer override, and activating it flips the same
-                session-local, per-topic, client-only override the band/TOC re-derive from. */}
-            {closedToSuggestions && hasUnderlyingSuggestions && (
-              <CompleteToggleCard
-                overridden={viewerOverride === true}
-                onToggle={toggleOverride}
-              />
-            )}
-            {/* #14 AC5 / issue #60 §2.2/§5.3: the one-time "unvetted set" header introduces
-                the rail suggestion subset ONCE. Its gate is now "≥1 rail suggestion" — NOT
-                `mode === "empty"` — so it sits BETWEEN the curated group and the suggestion
-                group in a mixed rail. In mixed it uses the "The suggested videos below…"
-                copy (`scope="subset"`); in a pure-suggestion rail (0 curated) it keeps the
-                #14 empty-state copy. Carries no count (the volume lives once in the ＋plus
-                panel — AC7). */}
-            {sectionCandidates.length > 0 && (
-              <CandidateSetHeader
-                sources={sources}
-                scope={hasCurated ? "subset" : "all"}
-              />
-            )}
-            {sectionCandidates.map((c) => (
-              <CandidateCard
-                key={c.id}
-                candidate={c}
-                active={activeSlug === c.sectionSlug}
-                signedIn={signedIn}
-                onPlay={playCandidate}
-                onPromote={promote}
-                onDismiss={dismiss}
-                cardRef={(el) => {
-                  if (el) cardEls.current.set(c.id, el);
-                  else cardEls.current.delete(c.id);
-                }}
-              />
-            ))}
-            {/* Fully-curated edge: every curated clip is a general overview (no section-
-                anchored cards) AND there are no suggestions — the rail body is empty, so
-                point the reader at the strip above (unchanged copy, §7.3). */}
-            {hasCurated &&
-              sectionClips.length === 0 &&
-              sectionCandidates.length === 0 &&
-              !candidatesLoading && (
+          {/* The rail is on the page only while it has something in it, so a screen reader isn't offered an
+              empty region. The grid keeps the column either way: the article's line length doesn't change. */}
+          {showRail && (
+            <aside
+              aria-label={
+                hasCurated && hasSuggestions
+                  ? "wiki+ curated and suggested videos"
+                  : hasCurated
+                    ? "wiki+ curated videos"
+                    : "wiki+ suggested videos"
+              }
+              /* The plus rail flows in the page's own scroll — no separate scroll region. It stacks
+                 in the right column and scrolls with the document; the active section still highlights
+                 its card (the highlight rides `activeSlug`, not a rail scroll). */
+              className="space-y-4"
+            >
+              {/* Issue #60 §2.2: the rail renders TWO stacked groups, curated FIRST. The
+                  section-anchored curated ClipCards (full chrome) lead; then the one-time
+                  CandidateSetHeader introduces the suggestion subset; then the section-anchored
+                  CandidateCards. Curated and suggested are NEVER interleaved. The curated cards
+                  paint from `clips` regardless of candidate loading (§7.4) — a slow/failed
+                  candidate fetch never disturbs them (AC10). */}
+              {sectionClips.map((clip) => (
+                <ClipCard
+                  key={clip.id}
+                  clip={clip}
+                  active={activeSlug === clip.sectionSlug}
+                  owned={ownsClip(clip)}
+                  signedIn={signedIn}
+                  voted={votedClip(clip)}
+                  onUpvote={upvote}
+                  onPlay={playClip}
+                  onGoToSection={(slug) => slug && goTo(slug)}
+                  onEdit={(c) => setEditClip(c)}
+                  onDelete={(c) => setDeleteFor(c)}
+                  /* D5b (issue #58, design §4): reviewer-only Hold/Approve on the rail card. */
+                  canHold={canHold(clip)}
+                  canApprove={canApprove(clip)}
+                  reviewInFlight={reviewInFlight(clip)}
+                  onHold={runHold}
+                  onApprove={runApprove}
+                  /* D5c (issue #59, design §4.2): moderator-only Remove on the rail card. */
+                  canRemove={canRemove(clip)}
+                  onRemove={(c) => setRemoveFor(c)}
+                />
+              ))}
+              {/* Marked-complete "show suggestions anyway" reveal (design complete-toggle-rail.md). It
+                  sits in the rail AFTER the curated section ClipCards — or, when there are none, as the
+                  rail's first item (same DOM position). When this viewer overrides, the revealed
+                  suggestion set (CandidateSetHeader + cards) appears below it, so the toggle reads as the
+                  divider between curated and revealed. Shown iff the topic is complete AND has ≥1
+                  underlying suggestion to reveal (never a reveal that shows nothing — topic-complete §4.4);
+                  its label/treatment follows the per-viewer override, and activating it flips the same
+                  session-local, per-topic, client-only override the band/TOC re-derive from. */}
+              {canReveal && (
+                <CompleteToggleCard
+                  overridden={viewerOverride === true}
+                  onToggle={toggleOverride}
+                />
+              )}
+              {/* #14 AC5 / issue #60 §2.2/§5.3: the one-time "unvetted set" header introduces
+                  the rail suggestion subset ONCE. Its gate is now "≥1 rail suggestion" — NOT
+                  `mode === "empty"` — so it sits BETWEEN the curated group and the suggestion
+                  group in a mixed rail. In mixed it uses the "The suggested videos below…"
+                  copy (`scope="subset"`); in a pure-suggestion rail (0 curated) it keeps the
+                  #14 empty-state copy. Carries no count (the volume lives once in the ＋plus
+                  panel — AC7). */}
+              {sectionCandidates.length > 0 && (
+                <CandidateSetHeader
+                  sources={sources}
+                  scope={hasCurated ? "subset" : "all"}
+                />
+              )}
+              {sectionCandidates.map((c) => (
+                <CandidateCard
+                  key={c.id}
+                  candidate={c}
+                  active={activeSlug === c.sectionSlug}
+                  signedIn={signedIn}
+                  onPlay={playCandidate}
+                  onPromote={promote}
+                  onDismiss={dismiss}
+                />
+              ))}
+              {/* Fully-curated edge: every curated clip is a general overview (no section-
+                  anchored cards) AND there are no suggestions — the rail body is empty, so
+                  point the reader at the strip above (unchanged copy, §7.3). */}
+              {onlyGeneral && (
                 <p className="text-sm text-muted">
                   All curated clips for this topic are general overviews — see the
                   strip above.
                 </p>
               )}
-            {/* Rail suggestion-region loading / zero-results lines (design §5.2 / §5.4;
-                issue #60 §7.4/§7.5). The loading line shows whenever a candidate fetch is in
-                flight AND no rail suggestions have resolved yet — in MIXED as well as empty;
-                it sits AFTER the curated group, so curated cards are never disturbed. Gated on
-                `!storeError` (topic-loading-states §4 row 7), consistent with the empty-suggestion
-                line: under a store error the rail shows its own floor, never both that floor and
-                `Looking for suggestions…` at once. (The candidate effect also bails on `storeError`,
-                so this is belt-and-suspenders honesty.) */}
-            {!suppressSuggestions &&
-              shouldShowCandidatesLoadingLine({
-                storeError,
-                candidatesLoading,
-                sectionCandidatesCount: sectionCandidates.length,
-              }) && (
+              {/* Rail suggestion-region loading line (design §5.4; issue #60 §7.4/§7.5). It shows while
+                  suggestions may still arrive AND no rail suggestions have resolved yet — in MIXED as
+                  well as empty; it sits AFTER the curated group, so curated cards are never disturbed.
+                  A topic with no videos at all says so once, in the General band. */}
+              {railLoading && (
                 <p className="text-sm text-muted" aria-live="polite">
                   Looking for suggestions…
                 </p>
               )}
-            {/* The honest "no suggestions" line — the legitimate settled-empty (b) copy
-                (topic-loading-states §4, §6). The SINGLE load-bearing gate: it renders ONLY
-                when the plus side has GENUINELY settled empty — the five-condition rule. This
-                is a PLUS-SIDE condition: it is blind to `fetchState` as a positive enabler (it
-                never depends on the article succeeding) and is NEVER triggered by an article
-                error (AC1, AC2). Per §4 row 10, when the article errors and the plus side
-                settled empty, this (b) copy still belongs HERE on the plus side (its own honest
-                state) — `ArticleError` itself carries no suggestion copy.
-                  - `storeReady` + `!storeError`: the store has settled and did NOT error.
-                  - `!candidatesLoading`: the candidate search has settled.
-                  - `!hasCurated` + zero in both candidate pools: genuinely empty.
-                With curated clips present a zero suggestion count reads as fully-curated — no
-                suggestion chrome (§7.5). */}
-            {/* Issue #159: on a suppressed complete topic (no override) this empty-suggestions line is
-                hidden — the rail stays calm and the add path lives in the wiki+ panel's status
-                indicator. When shown, the signed-in arm names the General band's ＋ Add video / Search
-                controls (which ride that band's row) without a stale directional or label; a logged-out
-                reader gets the honest informational line (parity with the band's zero-results line). */}
-            {!suppressSuggestions &&
-              shouldShowEmptySuggestions({
-                storeReady,
-                storeError,
-                candidatesLoading,
-                hasCurated,
-                sectionCandidatesCount: sectionCandidates.length,
-                generalCandidatesCount: generalCandidates.length,
-              }) && (
-                <p className="text-sm text-muted">
-                  {signedIn
-                    ? "No suggestions for this topic yet — search a platform or add one by link to start."
-                    : "No suggestions for this topic yet — check back as people curate this topic."}
-                </p>
-              )}
-          </aside>
+            </aside>
+          )}
         </div>
       </div>
+      </main>
 
       {/* Edge-aware page spacer — BOTTOM arm (issue #120 §6.6 reflow, sized per issue #135 §3).
           While the dock is open and parked at the BOTTOM it reserves scroll space at the page bottom
@@ -2396,9 +2485,9 @@ export function TopicView() {
           unmounts on dismiss — iframe created/torn down with it (embed-never-host).
           Sibling of the modals; if a modal opens it correctly covers this (z-40 <
           z-50). Reuses TopicView's existing prefersReduced signal (AC12). */}
-      {pinned && (
+      {pinnedCandidate?.embedUrl && (
         <PinnedPlayer
-          clip={pinned}
+          clip={{ ...pinnedCandidate, embedUrl: pinnedCandidate.embedUrl }}
           onClose={dismissPinned}
           prefersReduced={prefersReduced.current}
           signedIn={signedIn}
@@ -2422,11 +2511,11 @@ export function TopicView() {
           is never interrupted. The dock reports its parked edge + measured height up via
           `onDockMetrics` so the edge-aware page spacer reserves exactly the dock's actual height at
           the right edge and tracks it live (issue #135 §3). */}
-      {mobileDock && (
+      {mobileDock && dockClip && (
         <MobilePlayerDock
           key={`${mobileDock.kind}:${mobileDock.clip.embedUrl ?? mobileDock.clip.caption}`}
           kind={mobileDock.kind}
-          clip={mobileDock.clip}
+          clip={dockClip}
           signedIn={signedIn}
           prefersReduced={prefersReduced.current}
           onClose={dismissMobileDock}
@@ -2438,7 +2527,7 @@ export function TopicView() {
           // `signedIn`; both bind to this one handler.
           onCurate={
             mobileDock.kind === "candidate" && mobileDock.candidate
-              ? () => promote(mobileDock.candidate as Candidate)
+              ? () => promote(mobileDock.candidate as Candidate, true)
               : undefined
           }
           // Candidate, signed in — Not relevant (spec §3.2 / desktop #123 State L): the existing
@@ -2451,10 +2540,10 @@ export function TopicView() {
           // Curated, logged out: the topic-level join nudge through the same `curate` gate, rendered
           // in the Curate reveal's "act" slot (spec §3.4 — placement for the #65 vote/manage slot).
           onJoin={
-            mobileDock.kind === "curated" && !signedIn
-              ? () => requireLogin({ gate: "curate", action: () => {} })
-              : undefined
+            mobileDock.kind === "curated" && !signedIn ? joinToCurate : undefined
           }
+          voted={dockedClip ? votedClip(dockedClip) : false}
+          onUpvote={dockedClip ? () => upvote(dockedClip) : undefined}
         />
       )}
 
@@ -2473,11 +2562,7 @@ export function TopicView() {
           // login gate (no new gate kind, no per-clip action — the reader is viewing a clip
           // someone already vouched for). Bound only when logged out; the modal renders the nudge
           // only when `!signedIn && onJoin`, so the signed-in modal is unchanged.
-          onJoin={
-            !signedIn
-              ? () => requireLogin({ gate: "curate", action: () => {} })
-              : undefined
-          }
+          onJoin={!signedIn ? joinToCurate : undefined}
         />
       )}
       {curateOpen && (

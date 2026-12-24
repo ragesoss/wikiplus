@@ -3,13 +3,16 @@
 import type { Clip } from "@/lib/data/types";
 import { AccuracyChip, StanceChip } from "./Chips";
 import { ContextByLink } from "./ContextByLink";
+import { CreatorCredit } from "./CreatorCredit";
 import { HeldMarking } from "./HeldMarking";
 
 // The shared curated curation block — the single source of truth for the curated viewing
 // surface's metadata, rendered by BOTH the desktop `PlayerModal` and the mobile
 // `MobilePlayerDock`. It is the rail `ClipCard`'s reading order lifted into the player (minus
 // the upvote/manage rows — the player is a read-only viewing surface): creator credit → held
-// marking → stance/accuracy chips → full "Curator note" → "context by" attribution.
+// marking → stance/accuracy chips → full "Curator note" → "context by" attribution. The feeds
+// (`RecentFeedItem`) and the home page's featured curation put the same pieces in an order of
+// their own.
 //
 // CURATION §1–§5: the note separates fact from the creator's opinion; the chips carry the
 // fact-vs-opinion signal; the creator credit is the CC BY-SA attribution (links OUT to the
@@ -19,50 +22,6 @@ import { HeldMarking } from "./HeldMarking";
 // The pieces are exported individually so the dock can compose its compact collapsed form
 // (chips + held inline, note one tap away) without re-typing the markup; `CurationBlock`
 // renders the full desktop block in one call.
-
-/**
- * The creator credit (CURATION §5.2 / C10) — links OUT to the creator's platform when
- * `creator.url` is present; otherwise (an unresolved add-by-link clip) a NON-LINKED span so the
- * player never renders a dead/empty outbound link. The handle is dropped when absent (name-only
- * credit, C10).
- */
-export function PlayerCreatorCredit({ clip }: { clip: Clip }) {
-  const avatar = (
-    <span
-      aria-hidden
-      className={`h-7 w-7 shrink-0 rounded-full border-2 border-hardbox bg-gradient-to-br ${
-        clip.creator.avatarGrad ?? "from-brand to-violet"
-      }`}
-    />
-  );
-  const text = (
-    <span className="min-w-0">
-      <span className="block truncate text-[12px] font-bold text-ink-plus">
-        {clip.creator.name}
-      </span>
-      <span className="block truncate text-[11px] text-muted">
-        {clip.creator.handle
-          ? `${clip.creator.handle} · ${clip.platformLabel}`
-          : clip.platformLabel}
-      </span>
-    </span>
-  );
-
-  if (clip.creator.url) {
-    return (
-      <a
-        href={clip.creator.url}
-        target="_blank"
-        rel="noopener"
-        className="flex items-center gap-2"
-      >
-        {avatar}
-        {text}
-      </a>
-    );
-  }
-  return <span className="flex items-center gap-2">{avatar}{text}</span>;
-}
 
 /**
  * The stance + accuracy chips row (CURATION §2–§4) — the standard AA-safe chips, identical to the
@@ -90,14 +49,25 @@ export function CurationChips({
  * Returns `null` when the note is empty (§6 empty-note guard) — the caller's expander then has
  * nothing to expand to.
  */
-export function CuratorNote({ clip }: { clip: Clip }) {
+export function CuratorNote({
+  clip,
+  preview = false,
+}: {
+  clip: Clip;
+  /** Show the first three lines only — for a card that links to the full curation. */
+  preview?: boolean;
+}) {
   if (!clip.contextNote) return null;
   return (
     <div className="mt-2 border-l-4 border-brand bg-surface-2 py-2 pl-3 pr-2">
       <p className="text-[10px] font-bold uppercase tracking-wide text-violet">
         Curator note
       </p>
-      <p className="mt-0.5 text-[12px] leading-snug text-ink2">
+      <p
+        className={`mt-0.5 text-[12px] leading-snug text-ink2 ${
+          preview ? "line-clamp-3" : ""
+        }`}
+      >
         {clip.contextNote}
       </p>
     </div>
@@ -142,7 +112,7 @@ export function CurationBlock({
 }) {
   return (
     <div className="mt-3 border-2 border-hardbox bg-surface-raised p-4 text-left">
-      <PlayerCreatorCredit clip={clip} />
+      <CreatorCredit video={clip} />
       {clip.held && <HeldMarking />}
       <CurationChips clip={clip} />
       <CuratorNote clip={clip} />

@@ -1,12 +1,34 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, memo } from "react";
 import type { ArticleSectionBody, ArticleLead } from "@/lib/wiki/article";
 import { ArticleStyles } from "./ArticleStyles";
 
 // The faithful Wikipedia article column (design §5.2/§5.6, AC2/AC3), split to match
 // the page regions (design §3): the title + attribution + lead live in the MASTHEAD;
 // the section bodies live in the READER grid beside the sticky rail.
+
+/**
+ * A piece of the article's own (sanitized) HTML, kept in place until the HTML itself changes.
+ *
+ * React writes the markup again whenever `dangerouslySetInnerHTML` receives a new object, even if the
+ * string inside is the same. Without `memo`, every update of the page (each heading scrolled past, each
+ * vote) would rebuild the article, and the reader would lose their selected text, their keyboard focus,
+ * and how far they had scrolled a wide table.
+ */
+export const ArticleHtml = memo(function ArticleHtml({
+  html,
+  className,
+}: {
+  html: string;
+  className?: string;
+}) {
+  return <div className={className} dangerouslySetInnerHTML={{ __html: html }} />;
+});
+
+/** The article's title, as Wikipedia draws it. */
+const TITLE =
+  "wiki-title border-b border-wikirule pb-1 text-[1.9rem] font-bold leading-tight";
 
 /** Masthead-left: serif title, CC BY-SA + QID attribution, and the lead HTML. */
 export function ArticleLeadBlock({
@@ -32,22 +54,20 @@ export function ArticleLeadBlock({
 }) {
   return (
     <header className="min-w-0">
-      <h1 className="wiki-title border-b border-wikirule pb-1 text-[1.9rem] font-bold leading-tight">
-        {title}
-      </h1>
+      <h1 className={TITLE}>{title}</h1>
       {/* Wikidata short description — page metadata lifted out of the article body
           (article.ts), shown as a subtitle here rather than leaking into the lead. */}
       {lead.description && (
-        <p className="mt-1 text-sm text-[#54595D]">{lead.description}</p>
+        <p className="mt-1 text-sm text-[var(--article-ink-muted)]">{lead.description}</p>
       )}
       {/* CC BY-SA + QID attribution (design §5.2, AC4 / CURATION §5.1) */}
-      <p className="mt-1 text-xs text-[#54595D]">
+      <p className="mt-1 text-xs text-[var(--article-ink-muted)]">
         From{" "}
         <a
           href={url}
           target="_blank"
           rel="noopener"
-          className="text-wikilink hover:underline"
+          className="text-[var(--article-link)] hover:underline"
         >
           Wikipedia
         </a>{" "}
@@ -58,7 +78,7 @@ export function ArticleLeadBlock({
           (ArticleStyles), never innerHTML. A no-op when `styleCss` is empty. */}
       <div className="wiki-body mt-4">
         <ArticleStyles styleCss={styleCss ?? ""} />
-        <div dangerouslySetInnerHTML={{ __html: lead.leadHtml }} />
+        <ArticleHtml html={lead.leadHtml} />
       </div>
     </header>
   );
@@ -125,9 +145,7 @@ function SectionInner({ s, headingAsButton }: { s: ArticleSectionBody; headingAs
       {!headingAsButton && s.level === 2 && <h2 id={`h-${s.slug}`}>{s.title}</h2>}
       {s.level === 3 && <h3 id={`h-${s.slug}`}>{s.title}</h3>}
       {s.level >= 4 && <h4 id={`h-${s.slug}`}>{s.title}</h4>}
-      {s.html && (
-        <div className="wiki-body" dangerouslySetInnerHTML={{ __html: s.html }} />
-      )}
+      {s.html && <ArticleHtml className="wiki-body" html={s.html} />}
     </>
   );
 }
@@ -166,7 +184,7 @@ export function ArticleSections({
 }) {
   const groups = groupSectionsByH2(sections);
   return (
-    <main aria-label="Wikipedia article" className="min-w-0">
+    <section aria-label="Wikipedia article" className="min-w-0">
       {groups.map((g) => {
         const h2 = g.h2;
         // `≥ md`, or a loose group with no toggling `h2`: render every member expanded as plain
@@ -208,9 +226,7 @@ export function ArticleSections({
               </button>
             </h2>
             <div id={bodyId} hidden={!open}>
-              {h2.html && (
-                <div className="wiki-body" dangerouslySetInnerHTML={{ __html: h2.html }} />
-              )}
+              {h2.html && <ArticleHtml className="wiki-body" html={h2.html} />}
               {rest.map((s) => (
                 <section
                   key={s.slug}
@@ -225,7 +241,7 @@ export function ArticleSections({
           </section>
         );
       })}
-    </main>
+    </section>
   );
 }
 
@@ -255,37 +271,50 @@ export function ArticleSkeleton() {
   );
 }
 
-/** Inline error card (design §7.2). The plus side stays useful. */
+/**
+ * The article, or the lookup that finds it, didn't get through (docs/TOPIC_PAGE_DESIGN.md, "When Wikipedia
+ * can't be reached"). The plus side stays useful if the topic has videos. A `?qid=` address names no
+ * article, so until it is looked up there is no `title` to show and no `url` to open.
+ */
 export function ArticleError({
+  title,
   url,
+  hasVideos,
   onRetry,
 }: {
-  url: string;
+  title?: string;
+  url?: string;
+  hasVideos: boolean;
   onRetry: () => void;
 }) {
   return (
-    <div role="alert" className="plus-card min-w-0 p-4">
-      <h2 className="text-lg font-bold text-ink-plus">Couldn&apos;t load the article</h2>
-      <p className="mt-1 text-sm text-ink2">
-        We couldn&apos;t reach Wikipedia just now. The curated videos are still here
-        on the right.
-      </p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={onRetry}
-          className="border-2 border-hardbox bg-brand px-3 py-2 text-sm font-bold text-white hover:shadow-[2px_2px_0_var(--color-hardbox-offset)]"
-        >
-          Try again
-        </button>
-        <a
-          href={url}
-          target="_blank"
-          rel="noopener"
-          className="border-2 border-hardbox bg-surface-raised px-3 py-2 text-sm font-bold text-ink-plus"
-        >
-          Open on Wikipedia ↗
-        </a>
+    <div className="min-w-0">
+      {title && <h1 className={TITLE}>{title}</h1>}
+      <div role="alert" className={`plus-card min-w-0 p-4${title ? " mt-4" : ""}`}>
+        <h2 className="text-lg font-bold text-ink-plus">Couldn&apos;t load the article</h2>
+        <p className="mt-1 text-sm text-ink2">
+          We couldn&apos;t reach Wikipedia just now.
+          {hasVideos && " The curated videos are still here."}
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={onRetry}
+            className="min-h-[44px] border-2 border-hardbox bg-brand px-4 py-2 text-sm font-bold text-white hover:shadow-[2px_2px_0_var(--color-hardbox-offset)]"
+          >
+            Try again
+          </button>
+          {url && (
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener"
+              className="inline-flex min-h-[44px] items-center border-2 border-hardbox bg-surface-raised px-4 py-2 text-sm font-bold text-ink-plus hover:shadow-[2px_2px_0_var(--color-hardbox-offset)]"
+            >
+              Open on Wikipedia ↗
+            </a>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -9,11 +9,12 @@ import type {
   PublicContributor,
   RecentCurationsPage,
   Topic,
+  TopicPageData,
   TopicWithStats,
   UpvoteToggle,
   WatchlistCurationsPage,
 } from "./types";
-import { RECENT_PAGE_DEFAULT } from "./types";
+import { recentPageSize } from "./types";
 import { decodeRecentCursor, encodeRecentCursor } from "./recent-cursor";
 
 const TOPICS_KEY = "wikiplus.topics";
@@ -69,6 +70,11 @@ export class LocalStorageDataStore implements DataStore {
     // distinct creator.handle, curators = distinct non-empty curatedBy) so a card count equals
     // the overview count for the same topic (CARD PARITY, design topic-card-redesign.md §4).
     const clips = read<Clip>(CLIPS_KEY).filter((c) => !isRemoved(c));
+    // When the topic's newest vouched-for video was added; a held one waits for review.
+    const newest = (qid: string) =>
+      clips
+        .filter((c) => c.topicQid === qid && !c.held)
+        .reduce((at, c) => (c.createdAt > at ? c.createdAt : at), "");
     const out: TopicWithStats[] = [];
     for (const t of read<Topic>(TOPICS_KEY)) {
       const own = clips.filter((c) => c.topicQid === t.qid);
@@ -89,7 +95,11 @@ export class LocalStorageDataStore implements DataStore {
         },
       });
     }
-    return out;
+    return out.sort(
+      (a, b) =>
+        newest(b.qid).localeCompare(newest(a.qid)) ||
+        a.title.localeCompare(b.title)
+    );
   }
 
   async getTopic(qid: string): Promise<Topic | null> {
@@ -105,10 +115,17 @@ export class LocalStorageDataStore implements DataStore {
   async upsertTopic(topic: Topic): Promise<Topic> {
     const topics = read<Topic>(TOPICS_KEY);
     const i = topics.findIndex((t) => t.qid === topic.qid);
-    if (i >= 0) topics[i] = topic;
-    else topics.push(topic);
+    if (i < 0) {
+      write(TOPICS_KEY, [...topics, topic]);
+      return topic;
+    }
+    topics[i] = {
+      ...topics[i],
+      title: topic.title,
+      description: topic.description || topics[i].description,
+    };
     write(TOPICS_KEY, topics);
-    return topic;
+    return topics[i];
   }
 
   // Issue #159: set/clear the topic's "marked complete" flag (reference impl). The production
@@ -163,6 +180,14 @@ export class LocalStorageDataStore implements DataStore {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
+  async getTopicPage(topicQid: string): Promise<TopicPageData> {
+    return {
+      topic: await this.getTopic(topicQid),
+      clips: await this.listClips(topicQid),
+      dismissedKeys: await this.dismissedKeys(topicQid),
+    };
+  }
+
   async listCandidates(topicQid: string): Promise<Candidate[]> {
     // Seeded/fallback candidates (no-key path / pre-article). The live YouTube pipeline
     // is `suggestCandidates` below; this stays the graceful no-op result (AC1).
@@ -178,8 +203,8 @@ export class LocalStorageDataStore implements DataStore {
   }): Promise<Candidate[] | null> {
     // Live path (AC2): the pluggable source pipeline (YouTube only this round) does the
     // single search + section matching + dedup + 24h cache. Returns null when no source
-    // is enabled (no key) — the caller falls back to listCandidates (seed). The pipeline
-    // never throws (sources swallow all errors → degrade to seeded/empty, AC14).
+    // is enabled (no key) — the caller falls back to listCandidates (seed). It throws when
+    // no source answered (offline, quota); the caller keeps what it has and says so (AC14).
     return runCandidatePipeline(input);
   }
 
@@ -318,8 +343,7 @@ export class LocalStorageDataStore implements DataStore {
     cursor?: string | null;
     limit?: number;
   }): Promise<RecentCurationsPage> {
-    const limit =
-      input?.limit && input.limit > 0 ? input.limit : RECENT_PAGE_DEFAULT;
+    const limit = recentPageSize(input?.limit);
     const cursor = decodeRecentCursor(input?.cursor);
     const topics = read<Topic>(TOPICS_KEY);
 
@@ -400,8 +424,7 @@ export class LocalStorageDataStore implements DataStore {
     if (watchedTopicCount === 0) {
       return { items: [], nextCursor: null, watchedTopicCount: 0 };
     }
-    const limit =
-      input?.limit && input.limit > 0 ? input.limit : RECENT_PAGE_DEFAULT;
+    const limit = recentPageSize(input?.limit);
     const cursor = decodeRecentCursor(input?.cursor);
     const topics = read<Topic>(TOPICS_KEY);
 
@@ -449,6 +472,20 @@ export class LocalStorageDataStore implements DataStore {
       all.push({ k });
       write(DISMISSED_KEY, all);
     }
+  }
+
+  // One browser, one person: every dismissal here is the caller's own, so undoing always succeeds.
+  async undoDismissal(input: {
+    topicQid: string;
+    platform: string;
+    videoId: string;
+  }): Promise<boolean> {
+    const k = `${input.topicQid}|${input.platform}|${input.videoId}`;
+    write(
+      DISMISSED_KEY,
+      read<{ k: string }>(DISMISSED_KEY).filter((e) => e.k !== k)
+    );
+    return true;
   }
 
   async dismissedKeys(topicQid: string): Promise<string[]> {

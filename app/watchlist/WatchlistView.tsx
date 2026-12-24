@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { AuthControl } from "@/components/auth/AuthControl";
-import { SiteHeader } from "@/components/header/SiteHeader";
 import { LoginPromptPanel } from "@/components/auth/LoginPrompt";
+import {
+  FeedPanel,
+  FeedShell,
+  FeedSkeleton,
+} from "@/components/recent/FeedShell";
 import { store } from "@/lib/data";
 import {
   RecentFeedView,
@@ -19,22 +22,17 @@ import {
 // login-gated — AC7) and the route-level shell for it; the populated/loading/error/empty feed states
 // are the shared `RecentFeedView`'s.
 
-// The collapsed slim-bar height (host="page") — mirrors RecentFeedView so the gate/loading panel
-// centers in the usable viewport below the sticky header, exactly like the feed's non-populated shell.
-const SLIM_BAR_HEIGHT = 56;
-const PANEL_MIN_HEIGHT = `calc(100dvh - ${SLIM_BAR_HEIGHT}px)`;
-
 // The `/watchlist` scope (#162): the per-user feed read + the watchlist copy. Everything else (the
 // scroll/playback/pagination/a11y model) is the shared feed body's. `renderEmpty` picks between the
 // two empties by `watchedTopicCount` (no topics watched vs. watched-but-no-curations — §3.4/§3.5).
 const watchlistScope: FeedScope = {
-  h1: "Your watchlist",
+  feed: "watchlist",
   loadingLabel: "Loading your watchlist…",
   errorHeading: "Couldn't load your watchlist",
   errorBody: "Something went wrong loading your watchlist.",
   endPrimary: "You're all caught up.",
   endSecondary: "That's every curation on the topics you watch, newest first.",
-  loadInitial: () => store.listWatchlistCurations({}),
+  loadInitial: (limit) => store.listWatchlistCurations({ limit }),
   loadMore: (cursor) => store.listWatchlistCurations({ cursor }),
   renderEmpty: (page: FeedPage) => (
     <WatchlistEmptyPanel watchedTopicCount={page.watchedTopicCount ?? 0} />
@@ -46,7 +44,6 @@ export function WatchlistView() {
   // ALREADY-AUTHENTICATED client session, so the route stays a client SPA shell like the topic +
   // recent views (no server redirect; the read is server-gated regardless — AC7/AC11).
   const { status } = useSession();
-  const header = <SiteHeader host="page" auth={<AuthControl variant="home" />} />;
 
   // Authenticated → the shared feed body, scoped to the viewer's watched topics. RecentFeedView
   // renders its own header + all the feed states (loading/error/empty/populated), so this view
@@ -55,38 +52,30 @@ export function WatchlistView() {
     return <RecentFeedView scope={watchlistScope} />;
   }
 
-  // Loading (session resolving) or unauthenticated → the route-level shell: the universal header +
-  // a centered panel below the slim bar. Logged out gets the LOGIN GATE (AC7 — never a blank page,
-  // never a leak of anyone's watchlist); the brief session-loading frame shows a polite status.
+  // Session still resolving → the feed's own skeleton, which is also what a signed-in viewer sees
+  // next, so nothing changes shape in between.
+  if (status === "loading") {
+    return (
+      <FeedShell current="watchlist">
+        <FeedSkeleton label="Loading your watchlist…" />
+      </FeedShell>
+    );
+  }
+
+  // Logged out → the LOGIN GATE in the same shell (AC7 — never a blank page, never a leak of anyone's
+  // watchlist). It reuses the inline LoginPromptPanel (its own plus-card + the gate data-notice + the
+  // canonical "Log in with Wikipedia" button), with the watchlist copy VERBATIM from the design (§3.2).
   return (
-    <main>
-      {header}
-      <h1 className="sr-only">Your watchlist</h1>
-      <div
-        className="flex items-center justify-center bg-[var(--color-content-white)] px-5"
-        style={{ minHeight: PANEL_MIN_HEIGHT }}
-      >
-        {status === "loading" ? (
-          <p
-            role="status"
-            aria-live="polite"
-            className="text-sm font-semibold text-ink2"
-          >
-            Loading your watchlist…
-          </p>
-        ) : (
-          // The login gate (design §3.2). Reuses the inline LoginPromptPanel (its own plus-card + the
-          // gate data-notice + the canonical "Log in with Wikipedia" button). Watchlist-feed copy
-          // (VERBATIM from the design): the gate, not a feed state, so it is route-level here.
-          <div className="w-full max-w-md">
-            <LoginPromptPanel
-              title="Log in to see your watchlist"
-              body="Your watchlist feed shows the latest curations on the topics you follow. Log in with Wikipedia to watch topics and keep up with them. Reading the rest of wiki+ stays anonymous."
-            />
-          </div>
-        )}
-      </div>
-    </main>
+    <FeedShell current="watchlist">
+      <FeedPanel>
+        <div className="w-full max-w-md">
+          <LoginPromptPanel
+            title="Log in to see your watchlist"
+            body="Your watchlist feed shows the latest curations on the topics you follow. Log in with Wikipedia to watch topics and keep up with them. Reading the rest of wiki+ stays anonymous."
+          />
+        </div>
+      </FeedPanel>
+    </FeedShell>
   );
 }
 
@@ -108,13 +97,13 @@ function WatchlistEmptyPanel({
           You&apos;re not watching any topics yet
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-ink2">
-          Watch a topic to see its new curations here. Open a topic and tap ＋ Watch topic to follow
-          it.
+          Watch a topic to see its new curations here. Open a topic and tap ＋
+          Watch topic to follow it.
         </p>
         <Link
           href="/"
           aria-label="Find a topic to watch"
-          className="mt-5 inline-flex min-h-[48px] items-center gap-2 border-2 border-hardbox bg-brand px-5 py-2.5 text-base font-bold text-white shadow-[4px_4px_0_var(--color-hardbox-offset)] transition hover:translate-x-1 hover:translate-y-1 hover:shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hardbox"
+          className="mt-5 inline-flex min-h-[48px] items-center gap-2 border-2 border-hardbox bg-brand px-5 py-2.5 text-base font-bold text-white shadow-[4px_4px_0_var(--color-hardbox-offset)] transition hover:translate-x-1 hover:translate-y-1 hover:shadow-none"
         >
           Find a topic <span aria-hidden>→</span>
         </Link>
@@ -129,13 +118,13 @@ function WatchlistEmptyPanel({
         Nothing new on your topics yet
       </h2>
       <p className="mt-2 text-sm leading-relaxed text-ink2">
-        You&apos;re watching topics, but they don&apos;t have any curations yet. New curations on the
-        topics you watch will show up here, newest first.
+        You&apos;re watching topics, but they don&apos;t have any curations yet.
+        New curations on the topics you watch will show up here, newest first.
       </p>
       <Link
         href="/recent"
         aria-label="Browse all recent curations"
-        className="mt-5 inline-block text-sm font-bold text-link hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
+        className="mt-5 inline-block text-sm font-bold text-link hover:underline"
       >
         Browse all recent curations <span aria-hidden>→</span>
       </Link>

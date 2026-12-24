@@ -15,6 +15,7 @@
 //   - APG editable-combobox controlling a listbox popup via aria-activedescendant (AC11/AC13).
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { topicHref } from "@/lib/wiki/topicRoute";
 import {
@@ -277,22 +278,21 @@ export function TopicSearch({ variant = "home", prefill }: TopicSearchProps) {
   }, []);
 
   // Disclosure (topic-header < md): expand moves focus into the input; collapse
-  // returns focus to the trigger (design §Placement Host 2 / focus management).
+  // returns focus to the trigger (design §Placement Host 2 / focus management). The two take each
+  // other's place, so the focus moves within the same tap or key press: iOS shows its keyboard only for
+  // a focus that is part of the tap, and the next key needs somewhere to land.
   function expand() {
-    setExpanded(true);
+    flushSync(() => setExpanded(true));
+    inputRef.current?.focus();
   }
   function collapse() {
-    setExpanded(false);
-    setOpen(false);
-    setActiveIndex(-1);
-    // Return focus to the trigger after it re-renders.
-    requestAnimationFrame(() => triggerRef.current?.focus());
+    flushSync(() => {
+      setExpanded(false);
+      setOpen(false);
+      setActiveIndex(-1);
+    });
+    triggerRef.current?.focus();
   }
-  useEffect(() => {
-    if (isDisclosure && expanded) {
-      requestAnimationFrame(() => inputRef.current?.focus());
-    }
-  }, [isDisclosure, expanded]);
 
   // §3.1a — report the disclosure's open state to the Topic host (the lift). Only the disclosure
   // variant drives the neighbour collapse; on unmount (or a variant change) report closed so a stale
@@ -449,7 +449,7 @@ export function TopicSearch({ variant = "home", prefill }: TopicSearchProps) {
                       }}
                       className={`cursor-pointer border-l-[3px] px-3 py-2 ${
                         active
-                          ? "border-brand bg-[#EEF0FB]"
+                          ? "border-brand bg-selected-wash"
                           : "border-transparent"
                       }`}
                     >

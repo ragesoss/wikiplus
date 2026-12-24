@@ -3,6 +3,7 @@ import {
   contextByAccessibleName,
   isStubCurator,
 } from "@/lib/curation/curator-attribution";
+import { nameInitial } from "@/lib/ui/nameInitial";
 import { contributorHref } from "@/lib/wiki/topicRoute";
 
 // The compact curator credit for a curated General-strip tile (design general-strip-fullbleed.md §2.1).
@@ -22,13 +23,13 @@ export function CuratorBadge({
 }) {
   if (isStubCurator(curatedBy)) return null;
   const username = curatedBy as string;
-  const initial = username.slice(0, 1).toUpperCase();
+  const initial = nameInitial(username);
   return (
     <Link
       href={contributorHref(username)}
       aria-label={contextByAccessibleName(username)}
       title={username}
-      className="group absolute -bottom-2.5 -right-2 z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 border-hardbox bg-gradient-to-br from-brand to-violet text-[12px] font-bold text-white"
+      className="group focus-inside absolute -bottom-2.5 -right-2 z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 border-hardbox bg-gradient-to-br from-brand to-violet text-[12px] font-bold text-white"
     >
       <span aria-hidden>{initial}</span>
       {/* The full name, revealed on hover/focus (the aria-label already carries it for AT). */}

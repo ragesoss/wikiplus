@@ -161,11 +161,14 @@ describe("AC2 — the account-menu item reaches /about/data (signed-in supplemen
     fireEvent.keyDown(trigger, { key: "Enter" });
     await screen.findByText("About your data");
     const items = screen.getAllByRole("menuitem").map((n) => n.textContent);
-    // The account menu carries: My curations → About your data → (separator) → Sign out.
+    // The account menu carries the reader's own places, then the shared ones, then the exit
+    // (docs/design/ux-joy-pass.md §3.3).
     // The skin-toggle mirror was removed when the toggle moved to the footer; the account menu
     // no longer carries a skin item (the footer is the single canonical control).
     expect(items).toEqual([
       "My curations",
+      "My watchlist",
+      "Recent curations",
       "About your data",
       "Sign out",
     ]);

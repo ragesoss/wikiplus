@@ -10,7 +10,7 @@ import { CompleteToggleCard } from "@/components/topic/CompleteToggleCard";
 // (unchanged in both states), the label/aria flip across the override state, the host wiring, and the
 // a11y floor (native button, keyboard-operable, no gold — AC3/AC4/AC5/AC9).
 
-const TOGGLE_SHOW = /Show suggestions for this topic in this session/i;
+const TOGGLE_SHOW = /Show suggestions anyway — for this topic, in this session/i;
 const TOGGLE_HIDE = /Hide suggestions again — return to the complete view/i;
 
 describe("CompleteToggleCard — honest framing copy (AC3)", () => {

@@ -32,7 +32,7 @@ export function videoIdOf(c: {
     }
     const host = url.hostname.replace(/^www\./, "");
     if (host === "youtu.be") {
-      const id = url.pathname.slice(1);
+      const id = url.pathname.split("/")[1];
       if (id) return id;
     }
     if (host.endsWith("youtube.com") || host.endsWith("youtube-nocookie.com")) {

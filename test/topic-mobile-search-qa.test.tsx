@@ -395,7 +395,7 @@ describe("AC10 — closing restores the collapsed header, the full wordmark/logi
       (s) => s.textContent === "Log in"
     );
     expect(wordSpan?.className ?? "").not.toContain("hidden");
-    // Focus is returned to the magnifier trigger (the existing #12 collapse() rAF focus).
+    // Focus is returned to the magnifier trigger within the click.
     await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 

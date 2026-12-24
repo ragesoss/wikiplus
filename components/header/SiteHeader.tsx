@@ -19,6 +19,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -30,6 +31,7 @@ import {
   HeaderProjector,
   type ProjectorGeometry,
 } from "@/components/wordmark/HeaderProjector";
+import Link from "next/link";
 import { TopicSearch } from "@/components/search/TopicSearch";
 import {
   computeProgress,
@@ -142,6 +144,12 @@ interface SiteHeaderProps {
   search?: ReactNode;
   /** Topic only — the article display title for the slim-state cue (A4 / §4.4). */
   articleTitle?: string;
+  /** Page host only — hold the header in its slim 56px end state (docs/design/ux-joy-pass.md §3.4).
+   *  For a page whose own content fills the window and does the scrolling (the feeds): the window
+   *  never scrolls there, so a full beam would never collapse and would push the content past the
+   *  bottom edge. Same mark, same chrome row; only the scroll-linked band and the beam-landing
+   *  surface are left out. */
+  collapsed?: boolean;
 }
 
 export function SiteHeader({
@@ -149,6 +157,7 @@ export function SiteHeader({
   auth,
   search,
   articleTitle,
+  collapsed = false,
 }: SiteHeaderProps) {
   if (host === "topic") {
     return (
@@ -156,7 +165,7 @@ export function SiteHeader({
     );
   }
   if (host === "page") {
-    return <PageSiteHeader auth={auth} />;
+    return <PageSiteHeader auth={auth} collapsed={collapsed} />;
   }
   if (host === "flat") {
     return <FlatSiteHeader auth={auth} />;
@@ -174,6 +183,14 @@ const INITIAL_HEADER_VARS = {
   "--border-opacity": "0",
 } as React.CSSProperties;
 
+// The same vars at the other end (p = 1): the slim bar, for a `collapsed` page host.
+const SLIM_HEADER_VARS = {
+  "--p": "1",
+  "--topic-burn-y": `${SLIM_BAR_HEIGHT}px`,
+  "--beam-opacity": "0",
+  "--border-opacity": "1",
+} as React.CSSProperties;
+
 // ── The shared scroll-linked progress driver (#96 §6). A passive, rAF-gated scroll listener reads
 // ONLY window.scrollY (a cheap read — no layout flush), computes the normalized progress `p`, and
 // writes it + the derived band height / layer & border opacities as CSS custom properties on the
@@ -183,13 +200,16 @@ const INITIAL_HEADER_VARS = {
 // derived boolean (the Topic title cue) — the Page host omits it (nothing gated). ────────────────
 function useHeaderScrollProgress(
   headerRef: React.RefObject<HTMLElement | null>,
-  onSlim?: (slim: boolean) => void
+  onSlim?: (slim: boolean) => void,
+  /** False for a header held in its slim state: nothing listens and the vars stay put. */
+  enabled = true
 ) {
   // Hold the latest callback in a ref so the effect can stay mount-only ([] deps) without going
   // stale — the listener is set up once and never torn down on a callback identity change.
   const onSlimRef = useRef(onSlim);
   onSlimRef.current = onSlim;
   useEffect(() => {
+    if (!enabled) return;
     let raf = 0;
     // Reduced-motion: snap to {0,1} end-states (§7) — the header is either the full projector or
     // the slim bar, no intermediate frames. A tiny dead-band avoids 1px chatter in this quantized
@@ -230,7 +250,7 @@ function useHeaderScrollProgress(
       reduceQuery?.removeEventListener?.("change", onMedia);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [headerRef]);
+  }, [headerRef, enabled]);
 }
 
 // ── Host C — content pages (#issue: universal scroll-aware beam). The sticky, scroll-aware header
@@ -242,9 +262,15 @@ function useHeaderScrollProgress(
 // the sticky header so the beam lands on a white→grey page top with the band-bottom burn matching
 // the page (the #96 burn-to-page-surface fix) — for free, with no per-page wiring. Home stays the
 // free-standing hero (AC12); this is the universal default for ordinary pages. ───────────────────
-function PageSiteHeader({ auth }: { auth: ReactNode }) {
+function PageSiteHeader({
+  auth,
+  collapsed,
+}: {
+  auth: ReactNode;
+  collapsed: boolean;
+}) {
   const headerRef = useRef<HTMLElement>(null);
-  useHeaderScrollProgress(headerRef);
+  useHeaderScrollProgress(headerRef, undefined, !collapsed);
   return (
     <>
       <header
@@ -255,7 +281,7 @@ function PageSiteHeader({ auth }: { auth: ReactNode }) {
         // must match the PAGE at the seam (the `--p`-tracked seam colour), not a fixed content-white
         // that over-shoots once the page greys. No bg utility here — `.header-shared` owns it.
         className="header-shared header-page sticky top-0 z-40"
-        style={INITIAL_HEADER_VARS}
+        style={collapsed ? SLIM_HEADER_VARS : INITIAL_HEADER_VARS}
       >
         <div
           className="header-band relative w-full"
@@ -296,7 +322,9 @@ function PageSiteHeader({ auth }: { auth: ReactNode }) {
           and as the reader scrolls the white top recedes under the collapsing band — the same
           white→grey-page mechanic the Topic page gets from `.topic-illum`, here for free for any
           `host="page"` page. Decorative (no content, behind the page). */}
-      <div aria-hidden className="beam-page-illum pointer-events-none" />
+      {collapsed ? null : (
+        <div aria-hidden className="beam-page-illum pointer-events-none" />
+      )}
     </>
   );
 }
@@ -307,7 +335,7 @@ function PageSiteHeader({ auth }: { auth: ReactNode }) {
 // landing look/behavior — it is a screenshot-diff guardrail (§4.5). ───────────────────────────
 function HomeSiteHeader({ auth }: { auth: ReactNode }) {
   return (
-    <div className="relative bg-[var(--color-header-field)]">
+    <header className="relative bg-[var(--color-header-field)]">
       <HeaderProjector variant="projector" as="a" href="/" />
       {/* The single AuthControl, right-anchored on the SAME row as the lockup at every width. The
           slot sits in the cool fluorescent band above the burn boundary, vertically centred on the
@@ -321,7 +349,7 @@ function HomeSiteHeader({ auth }: { auth: ReactNode }) {
       >
         {auth}
       </div>
-    </div>
+    </header>
   );
 }
 
@@ -335,7 +363,7 @@ function HomeSiteHeader({ auth }: { auth: ReactNode }) {
 // slim row. ──────────────────────────────────────────────────────────────────────────────────────
 function FlatSiteHeader({ auth }: { auth: ReactNode }) {
   return (
-    <div className="relative bg-[var(--color-header-field)]">
+    <header className="relative bg-[var(--color-header-field)]">
       <div
         className="mx-auto flex max-w-[1200px] items-center px-5"
         style={{ minHeight: SLIM_BAR_HEIGHT }}
@@ -346,7 +374,7 @@ function FlatSiteHeader({ auth }: { auth: ReactNode }) {
           {auth}
         </div>
       </div>
-    </div>
+    </header>
   );
 }
 
@@ -403,7 +431,9 @@ function TopicSiteHeader({
   // the magnifier-only and ≥ md states are untouched (AC3/AC11).
   const [searchFieldOpen, setSearchFieldOpen] = useState(false);
   const [isNarrow, setIsNarrow] = useState(false);
-  useEffect(() => {
+  // A layout effect, like the seam measure below: the wordmark's anchor depends on both, so they
+  // settle before the browser paints and the logo never shows at an interim spot.
+  useLayoutEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
     const mql = window.matchMedia(`(max-width: ${MD_BREAKPOINT - 1}px)`);
     const apply = () => setIsNarrow(mql.matches);
@@ -462,10 +492,11 @@ function TopicSiteHeader({
     setSeamProjectionX((gutterCentre + APERTURE_SEAM_OFFSET) / bandWidth);
   }, []);
 
-  // Measure on mount (after paint) + on resize of the grid probe (ResizeObserver) — NOT on scroll
-  // (AC11). useEffect (not useLayoutEffect) so SSR/first paint is warning-free; the SSR fallback is
-  // the layout-driven apex (no projectionX), refined to the seam one frame after mount.
-  useEffect(() => {
+  // Measure on mount (before paint) + on resize of the grid probe (ResizeObserver) — NOT on scroll
+  // (AC11). A layout effect, so the first frame the app paints already has the seam on the divider.
+  // The server's HTML can't measure anything: until then CSS places the lockup at this same spot
+  // (`.header-topic .projector-placed`, globals.css).
+  useLayoutEffect(() => {
     measureSeam();
     let ro: ResizeObserver | undefined;
     if (typeof ResizeObserver !== "undefined" && probeRef.current) {
@@ -516,7 +547,7 @@ function TopicSiteHeader({
       // only ever shows through the reserved 2px bottom border (transparent in the front half). That
       // strip must match the PAGE at the seam (the `--p`-tracked seam colour), not a fixed
       // content-white that over-shoots once the page greys — no hairline at the header bottom.
-      className="header-shared sticky top-0 z-40"
+      className="header-shared header-topic sticky top-0 z-40"
       // Initial CSS-var values so SSR/first paint is the full Tier-A state (p = 0) before the
       // scroll handler runs; the mount evaluate() immediately corrects a deep-linked position (§5).
       style={
@@ -625,8 +656,7 @@ function TopicSiteHeader({
 
           {/* The "+" wordmark, hosted in the chrome-row MIDDLE while the narrow search is open
               (topic-mobile-search §3.2/§3.4). The SAME `GlyphTile` "+" mark the < 380px projector
-              squeeze renders (no fork — AC1), wrapped in the `<a href="/" aria-label="wiki+">` home
-              link (AC8), as a `shrink-0` flex child placed AFTER the search slot and BEFORE the auth
+              squeeze renders (no fork — AC1), wrapped in the "wiki+" home link (AC8), as a `shrink-0` flex child placed AFTER the search slot and BEFORE the auth
               slot. The field (leftmost, growing) flexes rightward UP TO this glyph; the login is to
               its right (ml-auto). A ≥ 44×44 tap box (28px graphic centred in an h-11 w-11 box —
               AC14), keyboard-focusable with a visible focus ring (AC: §6). It renders ONLY while
@@ -635,16 +665,16 @@ function TopicSiteHeader({
               pointer-events-none row; `header-search-glyph` fades it in over the ~150ms reveal
               (globals.css, reduced-motion-gated — §5.1). */}
           {search && narrowSearchExpanded ? (
-            <a
+            <Link
               href="/"
               aria-label="wiki+"
               data-testid="narrow-search-wordmark"
-              className="header-search-glyph pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              className="header-search-glyph pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-sm"
             >
               <span aria-hidden="true" className="inline-flex">
                 <GlyphTile />
               </span>
-            </a>
+            </Link>
           ) : null}
 
           {/* A4 — the muted article-title cue, slim state ONLY (§4.4). One muted serif line,

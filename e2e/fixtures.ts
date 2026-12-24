@@ -135,7 +135,7 @@ export async function stubCommon(
     youtube?: (url: string) => YouTubeItemStub[];
   }
 ): Promise<void> {
-  await page.route("**/wikidata.org/**", (route) => json(route, wikidataBody(opts.wikidata)));
+  await page.route("https://www.wikidata.org/**", (route) => json(route, wikidataBody(opts.wikidata)));
   await page.route("**/w/api.php**", (route) => {
     const url = decodeURIComponent(route.request().url());
     json(route, actionApiBody(opts.resolve(url)));

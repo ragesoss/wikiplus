@@ -45,8 +45,12 @@ export function PlusAsideSkeleton() {
         <Bar className="mt-3 h-7 w-2/5" />
         <span className="projector-scan projector-scan-plus" aria-hidden="true" />
       </div>
-      {/* TOC placeholder — a short stack of neutral bars. */}
-      <div className="relative px-1">
+      {/* TOC placeholder — below `lg` the closed "Contents" bar, else a short stack of neutral bars. */}
+      <div className="relative lg:hidden">
+        <Bar className="h-12" />
+        <span className="projector-scan projector-scan-plus" aria-hidden="true" />
+      </div>
+      <div className="relative hidden px-1 lg:block">
         {tocWidths.map((w, i) => (
           <Fragment key={i}>
             <Bar className={`${i === 0 ? "" : "mt-2.5"} h-3`} />

@@ -1,6 +1,9 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, vi } from "vitest";
 import { cleanup } from "@testing-library/react";
+import type { Topic } from "@/lib/data/types";
+import { forgetAppMessages } from "@/lib/ui/appMessages";
+import { forgetTopics } from "@/lib/wiki/recentTopics";
 
 // `server-only` (issue #45) throws if imported outside a React Server Component build. Our
 // server modules (lib/db/client.ts) import it as a build-time guard with NO runtime behavior;
@@ -15,7 +18,8 @@ vi.mock("server-only", () => ({}));
 //     "@sage" curator, so Curate / Add / dismiss ran). Tests that need the logged-out gate can
 //     override `useSession` per-test. The SERVER-side gate (AC7/AC8) is verified separately in
 //     test/auth-boundary.test.ts by mocking lib/auth/config's `auth()`, independent of this.
-//   - `signIn`/`signOut` are no-op spies (no real OAuth navigation in jsdom — AC13).
+//   - `signIn`/`signOut` are no-op spies (no real OAuth navigation in jsdom — AC13), and the server
+//     answers the request that comes before a logout (`getCsrfToken`).
 //   - `SessionProvider` is a passthrough.
 //   - `SessionContext` is a real (empty) context, so a component reading it directly sees no
 //     session unless a test provides one.
@@ -27,7 +31,15 @@ vi.mock("next-auth/react", async () => ({
   }),
   signIn: vi.fn(),
   signOut: vi.fn(),
+  getCsrfToken: async () => "a-token",
   SessionProvider: ({ children }: { children: unknown }) => children,
+}));
+
+// The server's question to Wikipedia (lib/server/wikipedia.ts). Tests run offline, so here every title is its
+// topic's own. test/topic-title.test.ts unmocks it and gives answers of its own.
+vi.mock("@/lib/server/wikipedia", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/server/wikipedia")>()),
+  topicOnWikipedia: async (topic: Topic) => topic,
 }));
 
 // Guard the jsdom-only shims so this shared setup also runs cleanly under the `node`
@@ -48,8 +60,8 @@ if (typeof window !== "undefined") {
     })) as unknown as typeof window.matchMedia;
   }
 
-  // jsdom doesn't implement scrollTo / scrollIntoView; stub so goTo/sync don't throw.
-  window.scrollTo = window.scrollTo || (vi.fn() as unknown as typeof window.scrollTo);
+  // jsdom doesn't implement scrolling: `window.scrollTo` only prints an error, and the other two are missing.
+  window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
   Element.prototype.scrollIntoView =
     Element.prototype.scrollIntoView || (vi.fn() as unknown as () => void);
   Element.prototype.scrollTo =
@@ -58,6 +70,11 @@ if (typeof window !== "undefined") {
 
 afterEach(() => {
   cleanup();
-  if (typeof window !== "undefined") window.localStorage.clear();
+  forgetTopics();
+  forgetAppMessages();
+  if (typeof window !== "undefined") {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  }
   vi.restoreAllMocks();
 });

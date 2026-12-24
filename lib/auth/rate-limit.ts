@@ -3,7 +3,7 @@ import "server-only";
 import { and, count, eq, gt } from "drizzle-orm";
 import { RATE_LIMITED_MARKER } from "./auth-error";
 import type { Db } from "@/lib/db/client";
-import { writeEvent } from "@/lib/db/schema";
+import { contributor, writeEvent } from "@/lib/db/schema";
 
 // ── The per-identity write rate-limit (issue #57 / D5a — Decisions 1–4). ───────────────────
 // The server-side enforcement of CURATION §7's already-set posture: "per-identity write limits to
@@ -26,6 +26,8 @@ import { writeEvent } from "@/lib/db/schema";
 /** The error a gated write raises when the per-identity window cap is exceeded. */
 export class RateLimitedError extends Error {
   readonly code = RATE_LIMITED_MARKER;
+  /** The one field a production browser receives (lib/auth/auth-error.ts). */
+  readonly digest = RATE_LIMITED_MARKER;
   constructor(
     message = `${RATE_LIMITED_MARKER}: too many writes in the window — slow down and retry shortly.`
   ) {
@@ -43,6 +45,7 @@ export type WriteKind =
   | "upsert"
   | "upvote"
   | "dismiss"
+  | "undismiss"
   | "edit"
   | "delete"
   // D5b (issue #58): the two role-gated review-hold writes. Counted gated writes like the rest —
@@ -97,7 +100,7 @@ export function rateLimitWindowSeconds(): number {
  * AFTER `requireContributor()` and BEFORE any persisting write (and before validation, so an
  * over-cap call does the minimum work and never even validates input). It does NOT write — the
  * over-cap path rejects with NO side effect at all (AC2). The successful path records its event
- * separately via `recordWriteEvent` AFTER the write lands.
+ * separately via `recordWriteEvent` AFTER the write lands. Saving a topic does both at once (`claimWrite`).
  *
  * Mechanism — a FIXED-from-now sliding window (not a calendar bucket): count this identity's events
  * with `created_at > now() - W`; if that count is already at/over the cap, throw `RateLimitedError`
@@ -134,9 +137,9 @@ export async function checkWriteRateLimit(
 }
 
 /**
- * Record one counted gated write in the ledger — call AFTER the write successfully lands. This is
- * what the next `checkWriteRateLimit` counts. `kind` is recorded so a future per-action budget
- * split needs no schema change (Decision 2; all kinds share one budget today).
+ * Record one counted gated write in the ledger — call AFTER the write successfully lands. This is what
+ * the next `checkWriteRateLimit` counts. `kind` is recorded so a future per-action budget split needs no
+ * schema change (Decision 2; all kinds share one budget today).
  */
 export async function recordWriteEvent(
   db: Db,
@@ -144,4 +147,25 @@ export async function recordWriteEvent(
   kind: WriteKind
 ): Promise<void> {
   await db.insert(writeEvent).values({ contributorId, kind });
+}
+
+/**
+ * The limit and the count in one step, for a write that reaches beyond the database: saving a topic asks Wikipedia,
+ * and that has to count whatever comes of it. Calls that arrive together take turns here, so each sees the events of
+ * those before it. What they wait for is the contributor's own row, so nobody waits for somebody else.
+ */
+export async function claimWrite(
+  db: Db,
+  contributorId: number,
+  kind: WriteKind
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx
+      .select({ id: contributor.id })
+      .from(contributor)
+      .where(eq(contributor.id, contributorId))
+      .for("no key update");
+    await checkWriteRateLimit(tx, contributorId);
+    await recordWriteEvent(tx, contributorId, kind);
+  });
 }

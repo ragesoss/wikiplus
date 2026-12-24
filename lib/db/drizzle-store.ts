@@ -9,6 +9,7 @@ import {
   eq,
   inArray,
   isNull,
+  lt,
   ne,
   or,
   sql,
@@ -22,12 +23,13 @@ import type {
   PublicContributor,
   RecentCurationsPage,
   Topic,
+  TopicPageData,
   TopicWithStats,
   UpvoteToggle,
   WatchlistCurationsPage,
 } from "@/lib/data/types";
 import type { SQL } from "drizzle-orm";
-import { RECENT_PAGE_DEFAULT } from "@/lib/data/types";
+import { recentPageSize } from "@/lib/data/types";
 import {
   decodeRecentCursor,
   encodeRecentCursor,
@@ -100,8 +102,10 @@ export class DrizzleDataStore implements DataStore {
     // a clip with no curator handle adds to `videos` but not `curators`, matching `deriveStats`.
     //
     // FILTER (§4.1): an INNER join means a topic with no non-removed clip contributes no rows and
-    // never appears — i.e. the section shows only topics with `videos ≥ 1`, for free. ORDERING:
-    // the #125 `updated_at desc, title` recency order is applied to this surviving (curated) set.
+    // never appears — i.e. the section shows only topics with `videos ≥ 1`, for free. ORDERING: by
+    // the topic's newest vouched-for video (a held one waits for review), then title. The topic row's
+    // own `updated_at` is not a curation date: it also moves when a title is brought up to date or a
+    // topic is marked complete.
     const rows = await this.db
       .select({
         qid: topic.wikidataQid,
@@ -122,10 +126,12 @@ export class DrizzleDataStore implements DataStore {
         topic.wikidataQid,
         topic.title,
         topic.description,
-        topic.closedToSuggestions,
-        topic.updatedAt
+        topic.closedToSuggestions
       )
-      .orderBy(desc(topic.updatedAt), topic.title);
+      .orderBy(
+        sql`max(${clip.createdAt}) filter (where ${clip.vetted}) desc nulls last`,
+        topic.title
+      );
     return rows.map((r) => ({
       qid: r.qid,
       title: r.title,
@@ -173,7 +179,8 @@ export class DrizzleDataStore implements DataStore {
         target: topic.wikidataQid,
         set: {
           title: input.title,
-          description: input.description ?? null,
+          // A caller without a description leaves the one on record alone.
+          ...(input.description ? { description: input.description } : {}),
           updatedAt: new Date(),
         },
       })
@@ -319,6 +326,15 @@ export class DrizzleDataStore implements DataStore {
       .from(clipVote)
       .where(eq(clipVote.clipId, clipId));
     return baseline + Number(voteRows[0]?.n ?? 0);
+  }
+
+  async getTopicPage(topicQid: string): Promise<TopicPageData> {
+    const [topicRecord, clips, dismissedKeys] = await Promise.all([
+      this.getTopic(topicQid),
+      this.listClips(topicQid),
+      this.dismissedKeys(topicQid),
+    ]);
+    return { topic: topicRecord, clips, dismissedKeys };
   }
 
   async listCandidates(_topicQid: string): Promise<Candidate[]> {
@@ -567,8 +583,7 @@ export class DrizzleDataStore implements DataStore {
     input?: { cursor?: string | null; limit?: number },
     extraWhere?: SQL | undefined
   ): Promise<RecentCurationsPage> {
-    const limit =
-      input?.limit && input.limit > 0 ? input.limit : RECENT_PAGE_DEFAULT;
+    const limit = recentPageSize(input?.limit);
     const cursor = decodeRecentCursor(input?.cursor);
 
     // Visibility predicate (§3.4 / OQ-2): the cross-topic public shopfront shows only VOUCHED,
@@ -587,19 +602,19 @@ export class DrizzleDataStore implements DataStore {
     // (a forged or cross-store cursor — `Number(i)` would be NaN, which Postgres rejects as an
     // invalid integer) DROPS the tiebreak branch and uses the `created_at < t` boundary alone —
     // a safe degrade that never sends NaN to the query (DEF-1).
+    // `lt` and `eq` write the date the way the column does. A bare `sql` template hands it over as it is,
+    // which the production driver refuses and the in-memory test database accepts.
     const idTiebreak = Number(cursor?.i);
-    const where = cursor
+    const boundary = cursor && new Date(cursor.t);
+    const where = boundary
       ? and(
           visible,
           Number.isInteger(idTiebreak)
             ? or(
-                sql`${clip.createdAt} < ${new Date(cursor.t)}`,
-                and(
-                  sql`${clip.createdAt} = ${new Date(cursor.t)}`,
-                  sql`${clip.id} < ${idTiebreak}`
-                )
+                lt(clip.createdAt, boundary),
+                and(eq(clip.createdAt, boundary), lt(clip.id, idTiebreak))
               )
-            : sql`${clip.createdAt} < ${new Date(cursor.t)}`
+            : lt(clip.createdAt, boundary)
         )
       : visible;
 
@@ -760,15 +775,52 @@ export class DrizzleDataStore implements DataStore {
         providerVideoId: input.videoId,
         contributorId: attributedId,
       })
-      // Idempotent on the (topic, provider, provider_video_id) unique identity (AC5):
-      // re-dismissing the same candidate is a no-op, not a duplicate-key error.
-      .onConflictDoNothing({
+      // One record per candidate, whoever dismisses it and however often (AC5). A second person's dismissal
+      // makes the record nobody's own, so that neither of them can take back what the other hid too.
+      .onConflictDoUpdate({
         target: [
           dismissedCandidate.topicId,
           dismissedCandidate.provider,
           dismissedCandidate.providerVideoId,
         ],
+        set: { contributorId: null },
+        setWhere:
+          attributedId === null
+            ? undefined
+            : ne(dismissedCandidate.contributorId, attributedId),
       });
+  }
+
+  async undoDismissal(
+    input: {
+      topicQid: string;
+      platform: string;
+      videoId: string;
+    },
+    contributorId?: number
+  ): Promise<boolean> {
+    const topicId = await this.topicIdForQid(input.topicQid);
+    if (topicId === null) return true; // an unknown topic hides nothing
+    const ownerId = contributorId ?? (await getStubContributorId(this.db));
+    if (ownerId === null) {
+      throw new Error("undoDismissal: no contributor to match the record to.");
+    }
+    const thisCandidate = and(
+      eq(dismissedCandidate.topicId, topicId),
+      eq(dismissedCandidate.provider, input.platform),
+      eq(dismissedCandidate.providerVideoId, input.videoId)
+    );
+    // The ownership check is part of the delete, so there is no gap between checking and deleting.
+    await this.db
+      .delete(dismissedCandidate)
+      .where(and(thisCandidate, eq(dismissedCandidate.contributorId, ownerId)));
+    // A record that survives isn't this person's own, and the candidate stays hidden.
+    const remaining = await this.db
+      .select({ id: dismissedCandidate.id })
+      .from(dismissedCandidate)
+      .where(thisCandidate)
+      .limit(1);
+    return remaining.length === 0;
   }
 
   async dismissedKeys(topicQid: string): Promise<string[]> {

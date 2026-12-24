@@ -189,8 +189,8 @@ test.describe("#144 — md–lg search · wordmark · cue · auth are non-overla
       // The four header regions' boxes. At md–lg the search slot is the INLINE field (a combobox,
       // not the < md magnifier button); the wordmark is the left-anchored flat lockup home link; the
       // auth is the single right-anchored "Log in with Wikipedia" button (logged-out, the governing
-      // wider case). The title-cue is gated ≥ lg, so at md–lg it must be absent (its presence would
-      // be the second overlap) — we assert it is not rendered below lg.
+      // wider case). The title-cue is gated ≥ lg, so at md–lg it must not show (showing it would be
+      // the second overlap) — we assert it is hidden below lg.
       const boxes = async () =>
         page.evaluate(() => {
           const r = (el: Element | null) => {
@@ -210,7 +210,6 @@ test.describe("#144 — md–lg search · wordmark · cue · auth are non-overla
                 'header.header-shared [aria-label="Log in with Wikipedia"]'
               )
             ),
-            cue: r(document.querySelector('[data-testid="slim-title-cue"]')),
           };
         });
       const overlaps = (
@@ -233,9 +232,12 @@ test.describe("#144 — md–lg search · wordmark · cue · auth are non-overla
         expect(overlaps(bx.search, bx.mark)).toBe(false);
         expect(overlaps(bx.search, bx.auth)).toBe(false);
         expect(overlaps(bx.mark, bx.auth)).toBe(false);
-        // The title-cue is gated ≥ lg, so below 1024 it must NOT render (the second overlap is gone).
+        // The title-cue is gated ≥ lg, so below 1024 it must not show (the second overlap is gone).
         if (width < 1024) {
-          expect(bx.cue, "the title-cue is dropped below lg (§3.3)").toBeNull();
+          await expect(
+            page.getByTestId("slim-title-cue"),
+            "the title-cue is dropped below lg (§3.3)"
+          ).toBeHidden();
         }
       };
 

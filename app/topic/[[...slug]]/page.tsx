@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { TopicView } from "../TopicView";
+import { TopicLoading } from "@/components/topic/TopicLoading";
 import { staticTopicParams } from "@/lib/data/seed";
+import { slugToTitle } from "@/lib/wiki/topicRoute";
 
 // Canonical Topic route is title-based: `/topic/<Title>`, paralleling Wikipedia's
 // `/wiki/<Title>` (owner directive D1; AC5/AC23; ARCHITECTURE "Internal-link
@@ -17,7 +20,7 @@ import { staticTopicParams } from "@/lib/data/seed";
 // by the running server (`dynamicParams = true`). The old static export needed
 // `dynamicParams = false` + a `404.html`-as-SPA-shell trick for unseeded titles; with a
 // server that trick is gone — an unknown `/topic/<Title>/` is just served here, then
-// `TopicView` resolves it client-side exactly as before (the server never talks to
+// `TopicView` resolves it client-side exactly as before (rendering a page never talks to
 // Wikipedia; title→QID, the article body, and candidate search stay client-side).
 export function generateStaticParams(): { slug?: string[] }[] {
   // Still earns its keep: pre-render the bare `/topic` shell (slug omitted) + one page
@@ -33,9 +36,26 @@ export function generateStaticParams(): { slug?: string[] }[] {
 // constraint.
 export const dynamicParams = true;
 
+// The page's title and link-preview description come from the ADDRESS alone (the slug decodes to the
+// title), so naming the page costs the read path no Wikipedia call and no database read. Once the
+// article loads, TopicView refines the tab to the article's display title.
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug?: string[] }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  if (!slug || slug.length === 0) return {};
+  const title = slugToTitle(slug.join("/"));
+  return {
+    title,
+    description: `The Wikipedia article on ${title}, with short videos chosen and explained by curators.`,
+  };
+}
+
 export default function TopicPage() {
   return (
-    <Suspense fallback={<p className="text-sm text-ink-plus/50">Loading…</p>}>
+    <Suspense fallback={<TopicLoading />}>
       <TopicView />
     </Suspense>
   );

@@ -1,14 +1,16 @@
 "use client";
 
+import { LoadFailure } from "@/components/chrome/LoadFailure";
 import type { TopicStats } from "@/lib/data/types";
+import { whileSaving } from "@/lib/ui/whileSaving";
 import { Stat } from "./Stat";
 
-// ＋plus overview panel (design docs/design/plus-overview-redesign.md — Direction A).
+// The wiki+ panel (docs/TOPIC_PAGE_DESIGN.md, "Two infoboxes"): a thin indigo cap, then a section for each
+// thing it has to show. Counts come first, then Watch, then the curator's mark-complete control.
 //
-// The panel leads with a state-variant counts/volume block and a primary Browse/Jump
-// scroll action. It is useful to a non-curator.
-//
-// Three derived states share ONE structure (§6), reshaping only the counts/volume block:
+// The derived states share ONE structure (§6), reshaping only the counts/volume block:
+//   - none           (0 curated, 0 suggestions, → no counts block. The General strip says the topic has
+//                     nothing on its way)          no videos; a "0" here would only say it again.
 //   - empty          (0 curated, ≥1 suggestion) → dashed bg2 panel: the suggestion numeral
 //                                                  + "uncurated videos".
 //   - mixed          (≥1 curated, ≥1 sugg.)     → the 3-up Videos/Creators/Curators grid
@@ -16,7 +18,8 @@ import { Stat } from "./Stat";
 //                                                  two-count line.
 //   - fully-curated  (≥1 curated, 0 sugg.)      → the 3-up grid only (no suggestion count,
 //                                                  no unvetted line).
-// Plus the §6.5 ERROR floor: header + an honest one-line, no counts/buttons.
+// Plus the §6.5 ERROR floor: header + an honest line + "Try again", no counts. This card is the page's one
+// place for that message: it is near the top at every width.
 //
 // The unvetted meaning is carried in TEXT ("suggested" / "uncurated"), never by
 // color or border alone (§9). Gold is not used.
@@ -40,6 +43,8 @@ export function Infobox({
   stats,
   suggestionCount,
   storeError = false,
+  retrying = false,
+  onRetry = () => {},
   candidatesLoading = false,
   signedIn = false,
   closedToSuggestions = false,
@@ -54,11 +59,15 @@ export function Infobox({
   stats: TopicStats;
   /** Remaining, deduped suggestions (`liveCandidates.length`) — `{M}` in mixed / the empty numeral. */
   suggestionCount: number;
-  /** Store-read failure floor (§6.5): render the cap + an honest line, no counts/buttons. */
+  /** Store-read failure floor (§6.5): render the cap + an honest line + "Try again", no counts. */
   storeError?: boolean;
-  /** The live candidate search is still in flight (topic-loading-states §4 row 4). While it is —
-   *  on an uncurated topic whose suggestion count has not settled — the empty volume block shows a
-   *  projector-scan loading treatment instead of a (misleading) "0 uncurated videos" numeral. */
+  /** The read is being tried again. */
+  retrying?: boolean;
+  /** Read the topic's videos again. */
+  onRetry?: () => void;
+  /** Suggestions may still arrive (topic-loading-states §4 row 4). While they may — on an uncurated
+   *  topic with none found yet — the volume block shows a projector-scan loading treatment, so the card
+   *  never asserts a count it doesn't have. */
   candidatesLoading?: boolean;
   /**
    * Is the viewer signed in — the AFFORDANCE gate for the curator mark/un-mark control (the foot
@@ -70,8 +79,8 @@ export function Infobox({
   /** Is the topic marked complete (`closed_to_suggestions`). Drives the curator control's label
    *  (Mark complete ⇄ Reopen) and, with zero curated videos, the dialed-down card (no counts). */
   closedToSuggestions?: boolean;
-  /** A mark/un-mark write is in flight → the foot button shows a busy word and is disabled to block
-   *  a double-submit (the visual flip is optimistic, so the busy word is brief). */
+  /** A mark/un-mark write is in flight → the foot button shows a busy word (Marking…/Reopening…), which
+   *  is then its name, and ignores a press. It keeps the focus (`whileSaving`). */
   marking?: boolean;
   /** Activate the curator mark/un-mark toggle (host's optimistic-with-rollback). */
   onToggleComplete?: () => void;
@@ -80,8 +89,8 @@ export function Infobox({
    *  `votedClipIds` posture). Drives the watch button's label/treatment (＋ Watch topic ⇄ ✓ Watching).
    *  Always `false` for a logged-out (or not-yet-hydrated) render — the button then invites login. */
   watching?: boolean;
-  /** A watch/un-watch write is in flight → the button shows a busy word (Adding…/Removing…) and is
-   *  disabled to block a double-submit (the visual flip is optimistic, so the busy word is brief). */
+  /** A watch/un-watch write is in flight → the button shows a busy word (Adding…/Removing…), which is
+   *  then its name, and ignores a press. It keeps the focus (`whileSaving`). */
   watchInFlight?: boolean;
   /** Activate the watch toggle (host's login-gate-on-click + optimistic-with-rollback). Rendered for
    *  EVERY viewer when provided (discoverable; the flywheel) — a logged-out tap opens the login gate.
@@ -94,17 +103,19 @@ export function Infobox({
   // trustworthy, so show the volume block as loading rather than asserting a count (AC1).
   const isEmptyLoading = isEmpty && candidatesLoading && suggestionCount === 0;
 
-  // On a COMPLETE topic with zero curated videos the card dials down — it omits the counts/volume
-  // block (overview-card-cleanup §3.4): a "0 videos" grid or a dashed suggestion-volume block would
-  // read as broken / would point at suppressed suggestions. On a complete topic WITH curated videos
-  // the numeral grid stays (curated content is never suppressed).
-  const completeZeroVideo = closedToSuggestions && isEmpty;
+  // The counts block shows what there is. It is left out when there is nothing to count:
+  //   - on a COMPLETE topic with zero curated videos (overview-card-cleanup §3.4), where a "0 videos"
+  //     grid or a dashed suggestion-volume block would read as broken / would point at suppressed
+  //     suggestions; and
+  //   - on a topic with no videos and no suggestions, which the General strip already says in words.
+  // Curated counts always show (curated content is never suppressed).
+  const showCounts =
+    hasCurated ||
+    (!closedToSuggestions && (isEmptyLoading || suggestionCount > 0));
 
   // Empty-body guard (overview-card-cleanup §3.5): the card renders only when it has body content —
-  // the store-error line, a counts block (present whenever NOT complete+zero-video), or the signed-in
-  // curator mark/reopen control. At complete + zero-video with neither an error nor the curator
-  // control (i.e. a logged-out reader), the body would be just the cap, so render nothing — the
-  // strip's minimal band + the article carry that state.
+  // the store-error line, a counts block, the watch control, or the signed-in curator mark/reopen
+  // control. Otherwise the body would be just the cap, so render nothing.
   // The watch control (issue #162) renders for EVERY viewer when provided, but NOT under a store
   // error (a write surface is meaningless when reads are failing — the mark-complete reasoning). It
   // adds body, so a complete + zero-video topic that would otherwise be empty still shows the panel
@@ -112,7 +123,7 @@ export function Infobox({
   const showWatch = !!onToggleWatch && !storeError;
   const hasBody =
     storeError ||
-    !completeZeroVideo ||
+    showCounts ||
     (signedIn && !!onToggleComplete) ||
     showWatch;
   if (!hasBody) return null;
@@ -125,23 +136,22 @@ export function Infobox({
       <div className="h-2.5 border-b-2 border-hardbox bg-brand" aria-hidden />
 
       {storeError ? (
-        // §6.5 read-failure floor: an honest line in place of the counts block. No numerals,
-        // no buttons (a write surface is meaningless when reads are failing). On a read failure the
-        // curator mark/reopen control is also absent (the flag lives on `topic`, and a write surface
-        // is meaningless when reads fail): a read failure is not a complete-topic state.
-        <div className="px-4 pb-4 pt-3">
-          <p className="plus-body text-[12px] leading-snug text-ink2">
-            Couldn&apos;t load this topic&apos;s video stats. The article is unaffected.
-          </p>
+        // §6.5 read-failure floor: an honest line and the way to try again, in place of the counts
+        // block. No numerals. The watch and curator mark/reopen controls are absent too (the flags live
+        // on data that didn't load, and a write surface is meaningless when reads fail).
+        <div className="p-4">
+          <LoadFailure
+            message="Couldn't load curated videos. The article is unaffected."
+            retrying={retrying ? "Loading curated videos…" : null}
+            onRetry={onRetry}
+          />
         </div>
       ) : (
-        <>
-          {/* Counts / volume block — the single state-variant region. OMITTED on a complete +
-              zero-video topic (overview-card-cleanup §3.4): no honest numeral exists and a dashed
-              suggestion-volume / "0 videos" grid would mislead. Curated counts still show on a
-              complete topic with curated videos (curated content is never suppressed). */}
-          {!completeZeroVideo && (
-            <div className="px-4 pt-3">
+        // One rule between sections, and the same space above and below each one's content.
+        <div className="divide-y-2 divide-hardbox">
+          {/* Counts / volume block — the single state-variant region (see `showCounts`). */}
+          {showCounts && (
+            <div className="p-4">
               {isEmptyLoading ? (
                 // Empty + candidates still loading (topic-loading-states §4 row 4): hold the volume
                 // block in the projector-scan loading treatment rather than asserting "0 uncurated
@@ -166,7 +176,7 @@ export function Infobox({
                   </p>
                   <div className="leading-tight">
                     <p className="plus-sans text-[12px] font-bold text-ink-plus">
-                      uncurated videos
+                      {suggestionCount === 1 ? "uncurated video" : "uncurated videos"}
                     </p>
                   </div>
                 </div>
@@ -200,24 +210,26 @@ export function Infobox({
               action). The WORD states the action + state (no `aria-pressed` — a labeled action button
               is the clearer model, matching mark-complete); the ＋/✓ glyphs are decorative reinforcement
               (never color/glyph alone — §4). Optimistic-with-rollback lives in the host; here it shows
-              the busy word + disabled while `watchInFlight`. The helper line sits under the
+              the busy word while `watchInFlight`. The helper line sits under the
               not-watching button; once watching the state is self-evident so the line is omitted. */}
           {showWatch && (
-            <div className="border-t-2 border-hardbox px-4 pb-4 pt-3">
+            <div className="p-4">
               <button
                 type="button"
                 onClick={onToggleWatch}
-                disabled={watchInFlight}
                 aria-label={
-                  watching
-                    ? "Watching this topic — tap to remove from your watchlist"
-                    : "Watch this topic — follow it in your watchlist"
+                  watchInFlight
+                    ? undefined
+                    : watching
+                      ? "Watching this topic — tap to remove from your watchlist"
+                      : "Watch topic — follow it in your watchlist"
                 }
-                className={`block w-full border-2 border-hardbox px-3 py-2 text-center plus-sans text-[13px] font-bold transition disabled:cursor-default disabled:opacity-60 ${
+                className={`block w-full border-2 border-hardbox px-3 py-2 text-center plus-sans text-[13px] font-bold transition aria-disabled:cursor-default aria-disabled:opacity-60 ${
                   watching
                     ? "bg-brand text-white hover:bg-brand/90"
                     : "bg-surface-raised text-ink-plus hover:bg-surface-2"
                 }`}
+                {...whileSaving(watchInFlight)}
               >
                 {watchInFlight ? (
                   watching ? (
@@ -247,27 +259,30 @@ export function Infobox({
               gate; the role-gated Server Action is the security control). A quiet, deliberate
               plus-side action: a secondary raised/white toggle. The WORD states what tapping does (no
               `aria-pressed`/`role=switch` — a labeled action button is the clearer model).
-              Optimistic-with-rollback lives in the host; here it shows the busy word + disabled while
+              Optimistic-with-rollback lives in the host; here it shows the busy word while
               `marking`. The helper line sits under the not-complete button; when already complete the
               line is omitted (the strip's trailing toggle carries the reader-facing explanation). */}
           {signedIn && onToggleComplete && (
-            <div className="border-t-2 border-hardbox px-4 pb-4 pt-3">
+            <div className="p-4">
               <button
                 type="button"
                 onClick={onToggleComplete}
-                disabled={marking}
                 aria-label={
-                  closedToSuggestions
-                    ? "Reopen this topic to suggestions — un-mark complete"
-                    : "Mark this topic complete — close it to suggestions"
+                  marking
+                    ? undefined
+                    : closedToSuggestions
+                      ? "Reopen to suggestions — un-mark this topic complete"
+                      : "Mark topic complete — close it to suggestions"
                 }
-                className="block w-full border-2 border-hardbox bg-surface-raised px-3 py-2 text-center plus-sans text-[13px] font-bold text-ink-plus transition hover:bg-surface-2 disabled:cursor-default disabled:opacity-60"
+                className="block w-full border-2 border-hardbox bg-surface-raised px-3 py-2 text-center plus-sans text-[13px] font-bold text-ink-plus transition hover:bg-surface-2 aria-disabled:cursor-default aria-disabled:opacity-60"
+                {...whileSaving(marking)}
               >
                 {marking ? (
+                  // The flag already has its new value, so it says what is being saved.
                   closedToSuggestions ? (
-                    "Reopening…"
-                  ) : (
                     "Marking…"
+                  ) : (
+                    "Reopening…"
                   )
                 ) : closedToSuggestions ? (
                   "Reopen to suggestions"
@@ -284,7 +299,7 @@ export function Infobox({
               )}
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   );

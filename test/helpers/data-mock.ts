@@ -17,7 +17,7 @@ import type { Candidate, Clip, TopicStats } from "@/lib/data/types";
 // (the component's state machine is what these tests exercise; the data backend is incidental).
 //
 // This keeps the SAME observable seam surface the rewired call sites use: `store.*`,
-// `deriveStats`, `curatedVideoKeys`, `dismissedVideoKeys`, plus a `seedIfEmpty` the tests call.
+// `deriveStats`, `curatedVideoKeys`, plus a `seedIfEmpty` the tests call.
 
 const local = new LocalStorageDataStore();
 
@@ -73,10 +73,6 @@ function curatedVideoKeys(clips: Clip[]): Set<string> {
   return keys;
 }
 
-async function dismissedVideoKeys(topicQid: string): Promise<Set<string>> {
-  return new Set(await local.dismissedKeys(topicQid));
-}
-
 function deriveStats(clips: Clip[]): TopicStats {
   const creators = new Set(clips.map((c) => c.creator.handle));
   const curators = new Set(
@@ -108,6 +104,7 @@ export function buildDataMock() {
     // Issue #159: set/clear the "marked complete" flag (reference impl over localStorage).
     setTopicClosedToSuggestions: (qid: string, closed: boolean) =>
       local.setTopicClosedToSuggestions(qid, closed),
+    getTopicPage: (qid: string) => local.getTopicPage(qid),
     listClips: (qid: string) => local.listClips(qid),
     listCandidates: (qid: string) => local.listCandidates(qid),
     suggestCandidates: (input: Parameters<typeof runCandidatePipeline>[0]) =>
@@ -120,13 +117,14 @@ export function buildDataMock() {
     deleteClip: (id: string) => local.deleteClip(id),
     recordDismissal: (input: Parameters<typeof local.recordDismissal>[0]) =>
       local.recordDismissal(input),
+    undoDismissal: (input: Parameters<typeof local.undoDismissal>[0]) =>
+      local.undoDismissal(input),
     dismissedKeys: (qid: string) => local.dismissedKeys(qid),
   };
   return {
     store,
     seedIfEmpty,
     curatedVideoKeys,
-    dismissedVideoKeys,
     deriveStats,
     PHOTOSYNTHESIS_QID,
     UNCURATED_DEMO_QID,

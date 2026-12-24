@@ -40,7 +40,7 @@ export function CompleteToggleCard({
         aria-label={
           overridden
             ? "Hide suggestions again — return to the complete view"
-            : "Show suggestions for this topic in this session"
+            : "Show suggestions anyway — for this topic, in this session"
         }
         className={
           overridden

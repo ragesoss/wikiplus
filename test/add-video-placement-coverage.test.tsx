@@ -6,7 +6,7 @@ import type { Candidate, Clip } from "@/lib/data/types";
 // ── QA coverage companion to add-video-placement.test.tsx. Locks the requirement edges the
 // authored suite leaves open: the controls FOLLOW the curated tiles in the scroll row (the videos
 // lead, the tools trail — leading only in the empty state as the discovery aid), the
-// empty-with-only-controls render (the `showCuratorTools` term in the <ul> gate), and the
+// nothing-here render (the controls are the one next step, with no empty scroll row), and the
 // group label travels inside the row item (a11y). ────────────────────────────────────────────────
 
 function makeClip(over: Partial<Clip> = {}): Clip {
@@ -69,19 +69,21 @@ describe("GeneralStrip — ＋ Add video placement (QA coverage edges)", () => {
     ).toBeTruthy();
   });
 
-  it("Req3/empty: signed-in empty band with NO suggestions still renders the <ul> with ONLY the controls (the showCuratorTools gate term)", () => {
-    // 0 curated, 0 candidates, not loading, signed in → the band's zero face. The scroll <ul> must
-    // still render (so the controls are reachable) and carry the controls as its sole item.
+  it("Req3/empty: signed-in band with nothing in it keeps every control, after the line that says so", () => {
+    // 0 curated, 0 candidates, not loading, signed in. The controls are the reader's one next step, so
+    // they follow the honest heading (no error UI), and there is no empty list for a screen reader to enter.
     renderStrip({ generalClips: [], generalCandidates: [] });
-    const addBtn = screen.getByRole("button", { name: /Add video/i });
-    const ul = addBtn.closest("ul[role='list']");
-    expect(ul).not.toBeNull();
-    // No curated/suggestion tile exists, so the controls' <li> is the only list item in the row.
-    expect(ul!.querySelectorAll(":scope > li").length).toBe(1);
-    // The honest zero line is still shown alongside (no error UI).
-    expect(
-      screen.getByText(/No videos found for this topic yet/i)
-    ).toBeInTheDocument();
+    const line = screen.getByRole("heading", { name: "＋ No videos yet" });
+    const controls = [
+      screen.getByRole("link", { name: /Search TikTok/ }),
+      screen.getByRole("link", { name: /Search YouTube/ }),
+      screen.getByRole("button", { name: /Add video/i }),
+    ];
+    for (const control of controls)
+      expect(
+        line.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+    expect(screen.queryByRole("list")).toBeNull();
   });
 
   it("a11y: the controls keep their group label inside the row item, and it is INSIDE the <ul>", () => {
@@ -93,9 +95,9 @@ describe("GeneralStrip — ＋ Add video placement (QA coverage edges)", () => {
     expect(group.closest("li")).not.toBeNull();
   });
 
-  it("a11y: the signed-in zero line no longer says a stale directional 'below'", () => {
+  it("a11y: the signed-in line names the ways to add a video, not where on screen they are", () => {
     renderStrip({ generalClips: [], generalCandidates: [] });
-    const line = screen.getByText(/No videos found for this topic yet/i);
+    const line = screen.getByText("Search a platform, or add one by link.");
     expect(line.textContent).not.toMatch(/below/i);
   });
 

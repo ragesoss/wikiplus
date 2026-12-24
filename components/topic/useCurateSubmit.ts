@@ -2,32 +2,37 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-// Shared submit state machine for the Promote (CurateModal) and Add (AddModal) flows
-// (issue #52 / D1, design §§5–6). Both modals run the SAME real submit lifecycle —
+// Shared submit state machine for the three windows that hold a note: Curate, Add, and Edit
+// (issue #52 / D1, design §§5–6). They run the SAME real submit lifecycle —
 // preconditions → pending → success/error → idle — so it lives here once.
 //
-// The host (TopicView) owns the write + the clip-state update + the expired-session gate
-// (it holds `useRequireLogin`), so it supplies a `submit` callback that:
+// One rule covers every way a save can fail: the window STAYS OPEN with the note + fields intact, and
+// says what happened. Closing it would throw the note away.
+//
+// The host (TopicView, ProfileView) owns the write + the clip-state update, so it supplies a `submit`
+// callback that:
 //   - RESOLVES `{ outcome: "added" }`   → the write succeeded; the modal closes (host already
 //                                           added the clip / deduped the candidate).
-//   - RESOLVES `{ outcome: "expired" }` → an AuthRequiredError; the host has shown the
-//                                           expired-session gate; the modal closes WITHOUT an
-//                                           in-modal error (design §7.2 / AC9).
+//   - RESOLVES `{ outcome: "expired" }` → an AuthRequiredError; the login ran out. The modal
+//                                           offers a way to log in from a new tab, and publish
+//                                           returns to idle: the same submit works after that.
 //   - RESOLVES `{ outcome: "limited" }` → a RateLimitedError (issue #57 / D5a, design §5.1); the
 //                                           per-identity write cap was hit. The modal STAYS OPEN
 //                                           with the note + fields intact and shows the CALM,
 //                                           NON-RED limit notice; publish returns to idle so the
 //                                           curator can wait a moment and retry. Distinct from the
-//                                           generic-error path (red `role="alert"`) and the
-//                                           expired-session close-to-gate path.
+//                                           generic-error path (red `role="alert"`).
 //   - REJECTS (any other error)         → a server/boundary failure; the modal STAYS OPEN with
 //                                           the note + fields intact and shows the §6 RED alert
 //                                           (AC11). Pending returns to idle so the curator can
 //                                           retry; the agreement stays checked.
 export type SubmitOutcome = { outcome: "added" | "expired" | "limited" };
 
-/** Which in-modal notice is showing (issue #57 / D5a): none, the generic red error, or the calm limit. */
-export type SubmitErrorKind = "none" | "generic" | "limited";
+/**
+ * Which in-modal notice is showing (issue #57 / D5a): none, the generic red error, the calm limit, or
+ * the offer to log in again.
+ */
+export type SubmitErrorKind = "none" | "generic" | "limited" | "expired";
 
 export interface CurateSubmitState {
   /** Non-empty trimmed note present (design §3.3 / AC10). */
@@ -41,15 +46,9 @@ export interface CurateSubmitState {
    * chip/section-only edit save without re-agreeing (AC10) while a note rewrite must (AC9).
    */
   materialNote: boolean;
-  /** A write is in flight (publish disabled + busy label; no double-submit — §5/AC11). */
+  /** A write is in flight (busy label, presses ignored; no double-submit — §5/AC11). */
   pending: boolean;
-  /** A notice is showing (generic OR limit). Kept as a boolean for `ModalActionRow`'s `error` prop. */
-  error: boolean;
-  /**
-   * Which notice it is (issue #57 / D5a): "generic" (the D1 red failure) or "limited" (the calm
-   * rate-limit notice). The modal threads this to `ModalActionRow`'s `variant` so the same slot
-   * renders the right copy + treatment. "none" while there is no notice.
-   */
+  /** Which notice is showing. `ModalActionRow` renders the words and the treatment for each. */
   errorKind: SubmitErrorKind;
   setPreconditions: (s: {
     hasNote: boolean;
@@ -109,21 +108,18 @@ export function useCurateSubmit(): CurateSubmitState {
       try {
         const res = await submit();
         if (!alive.current) return; // cancelled mid-flight — ignore the late resolve (§5)
-        if (res.outcome === "added" || res.outcome === "expired") {
-          // Both success and the expired-session route close the modal; the host has already
-          // either added the clip (added) or shown the expired gate (expired).
-          onClose();
+        if (res.outcome === "added") {
+          onClose(); // the host has already put the clip on the page
         } else {
-          // res.outcome === "limited" (issue #57 / D5a, design §5.1): the per-identity write cap
-          // was hit. KEEP the modal open with the note + fields intact, return publish to idle,
-          // and surface the CALM limit notice — distinct from the generic error and the gate close.
+          // "limited" (issue #57 / D5a, design §5.1) or "expired": KEEP the modal open with the note +
+          // fields intact, return publish to idle, and show that outcome's own calm notice.
           setPending(false);
-          setErrorKind("limited");
+          setErrorKind(res.outcome);
         }
       } catch {
-        // Generic server/boundary error (NOT auth — the host converts that to "expired"; NOT the
-        // rate limit — the host resolves that to "limited"): keep the modal open, surface the RED
-        // alert, return publish to idle (AC11).
+        // Generic server/boundary error (the host resolves an expired login and the rate limit to
+        // outcomes of their own): keep the modal open, surface the RED alert, return publish to idle
+        // (AC11).
         if (!alive.current) return;
         setPending(false);
         setErrorKind("generic");
@@ -139,7 +135,6 @@ export function useCurateSubmit(): CurateSubmitState {
     agreed,
     materialNote,
     pending,
-    error: errorKind !== "none",
     errorKind,
     setPreconditions,
     run,

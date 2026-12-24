@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ProfileView } from "../ProfileView";
+import { PageLoading } from "@/components/chrome/PageLoading";
+import { slugToTitle } from "@/lib/wiki/topicRoute";
 
 // The public contributor profile route (issue #54 / D3, AC1–AC4). Lives at
 // `/contributor/<username>`, paralleling the title-based Topic catch-all
@@ -16,9 +19,18 @@ import { ProfileView } from "../ProfileView";
 // state (populated / empty / not-found), so a not-found never flashes during the read (AC3/AC4).
 export const dynamicParams = true;
 
+// Named from the address alone, so the title costs no read.
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ username: string }>;
+}): Promise<Metadata> {
+  return { title: slugToTitle((await params).username) };
+}
+
 export default function ContributorPage() {
   return (
-    <Suspense fallback={<p className="px-5 py-10 text-sm text-ink-plus/50">Loading…</p>}>
+    <Suspense fallback={<PageLoading />}>
       <ProfileView />
     </Suspense>
   );

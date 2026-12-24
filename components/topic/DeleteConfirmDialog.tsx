@@ -3,6 +3,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { Clip } from "@/lib/data/types";
 import { AUTH_COPY } from "@/lib/auth/microcopy";
+import { whileSaving } from "@/lib/ui/whileSaving";
+import { ModalHeader } from "./ModalHeader";
 import { ModalShell } from "./ModalShell";
 import type { SubmitOutcome } from "./useCurateSubmit";
 
@@ -28,7 +30,7 @@ export function DeleteConfirmDialog({
   onConfirm,
 }: {
   clip: Clip;
-  /** Cancel / close (no delete). Focus returns to the Delete trigger (ModalShell prevActive). */
+  /** Cancel / close (no delete). Focus returns to the Delete trigger (ModalShell). */
   onClose: () => void;
   /**
    * Run the delete (host owns the write + removal + focus). Resolves `{ outcome: "added" }` on
@@ -97,19 +99,7 @@ export function DeleteConfirmDialog({
       initialFocusSelector="button[data-delete-cancel]"
     >
       <div className="plus-card">
-        <div className="flex items-center justify-between border-b-2 border-hardbox bg-brand px-3 py-2 text-white">
-          <h2 id={titleId} className="plus-disp text-lg font-bold">
-            Delete this curation?
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cancel"
-            className="text-lg font-bold"
-          >
-            ✕
-          </button>
-        </div>
+        <ModalHeader titleId={titleId} title="Delete this curation?" onClose={onClose} />
         <div className="space-y-4 p-4">
           <p className="text-[12px] font-bold text-ink-plus">{clip.caption}</p>
           <p className="text-[13px] leading-snug text-ink2">
@@ -121,7 +111,7 @@ export function DeleteConfirmDialog({
               ref={alertRef}
               role="alert"
               tabIndex={-1}
-              className="border-2 border-accred bg-[#FDEDED] px-3 py-2 text-[12px] font-semibold text-accred"
+              className="border-2 border-accred bg-danger-wash px-3 py-2 text-[12px] font-semibold text-accred"
             >
               Couldn&apos;t delete — please try again.
             </div>
@@ -150,9 +140,9 @@ export function DeleteConfirmDialog({
             <button
               type="button"
               onClick={() => void confirm()}
-              disabled={pending}
               style={{ backgroundColor: DESTRUCTIVE_RED }}
-              className="border-2 border-hardbox px-3 py-2 text-sm font-bold text-white hover:shadow-[2px_2px_0_var(--color-hardbox-offset)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:shadow-none"
+              className="border-2 border-hardbox px-3 py-2 text-sm font-bold text-white hover:shadow-[2px_2px_0_var(--color-hardbox-offset)] aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:shadow-none"
+              {...whileSaving(pending)}
             >
               {pending ? "Deleting…" : "Delete clip"}
             </button>

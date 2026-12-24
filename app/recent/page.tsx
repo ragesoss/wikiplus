@@ -1,4 +1,6 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
+import { FeedShell, FeedSkeleton } from "@/components/recent/FeedShell";
 import { RecentFeedView } from "./RecentFeedView";
 
 // The recent-curations feed route (`/recent`, issue #160). The cross-topic feed of the clips most
@@ -15,10 +17,16 @@ import { RecentFeedView } from "./RecentFeedView";
 // lever" — speculative caching infra is intentionally not built now.
 export const dynamic = "force-dynamic";
 
+export const metadata: Metadata = { title: "Recent curations" };
+
 export default function RecentPage() {
   return (
     <Suspense
-      fallback={<p className="px-5 py-10 text-sm text-ink-plus/50">Loading…</p>}
+      fallback={
+        <FeedShell current="recent">
+          <FeedSkeleton label="Loading recent curations…" />
+        </FeedShell>
+      }
     >
       <RecentFeedView />
     </Suspense>

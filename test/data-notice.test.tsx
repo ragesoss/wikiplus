@@ -77,12 +77,13 @@ describe("the /about/data persistent notice page", () => {
     render(<AboutDataPage />);
     const h2s = screen.getAllByRole("heading", { level: 2 });
     expect(h2s.map((h) => h.textContent)).toEqual([
-      "Reading is anonymous",
+      "Reading needs no account",
+      "What stays in your browser",
       "What logging in and contributing stores",
       "What's public, and what's never shown",
     ]);
     // (The intro paragraph carries the "not a legal policy" framing before the first h2 — AC6.)
-    expect(h2s).toHaveLength(3);
+    expect(h2s).toHaveLength(4);
   });
 
   it("states the email-never-shown positive promise (AC4)", () => {
@@ -105,16 +106,48 @@ describe("the /about/data persistent notice page", () => {
     expect(screen.queryByRole("button", { name: /delete|export/i })).toBeNull();
   });
 
-  it("names the three stored categories in plain language, no table names (AC3)", () => {
+  it("names the four stored categories in plain language, no table names (AC3)", () => {
     render(<AboutDataPage />);
-    const list = screen.getByRole("list");
+    const [, list] = within(screen.getByRole("main")).getAllByRole("list");
     const items = within(list).getAllByRole("listitem");
-    expect(items).toHaveLength(3);
+    expect(items).toHaveLength(4);
     expect(within(list).getByText(/A link to your Wikimedia account/i)).toBeInTheDocument();
     expect(within(list).getByText(/A session cookie/i)).toBeInTheDocument();
     expect(within(list).getByText(/Your curation contributions/i)).toBeInTheDocument();
+    expect(
+      within(list).getByText(/Your watchlist and your choice of light or dark/i)
+    ).toBeInTheDocument();
     // No internal table/column names leak into the user-facing prose.
-    expect(screen.queryByText(/clip_vote|dismissed_candidate|write_event|providerAccountId/i)).toBeNull();
+    expect(
+      screen.queryByText(
+        /clip_vote|dismissed_candidate|write_event|providerAccountId|skin_preference/i
+      )
+    ).toBeNull();
+  });
+
+  it.each([
+    "Your browser gets articles and search results straight from Wikipedia and its sister sites, and videos, their pictures, and suggested videos straight from YouTube, TikTok, or Instagram. As with any site you visit, they see your IP address and what you open or search for.",
+    "ours writes a log of the pages it sends. For each, that includes the address of the page, the time, your IP address, and which browser you use.",
+    "Logged in or not, your own browser keeps a few things for wiki+:",
+    "What you were doing — such as your place on a page, or a clip you haven't added yet. It goes when you close the tab.",
+    "Suggested videos — the ones found for each topic you open, so they aren't looked up every time. They stay until you clear your browser's data for this site.",
+    "Your choice of light or dark — for a year.",
+    "Cookies from the login software — they are set even if you never log in, and they don't say who you are. They go when you close the browser.",
+    "the curation actions you take (such as upvotes and ruled-out suggestions), the time of each, and any reviewer role",
+    "and the look you picked while logged in.",
+  ])("says: %s", (words) => {
+    render(<AboutDataPage />);
+    expect(screen.getByRole("main")).toHaveTextContent(words);
+  });
+
+  it("says that watched topics are stored, for how long, and that nobody else sees them", () => {
+    render(<AboutDataPage />);
+    const main = screen.getByRole("main");
+    expect(main).toHaveTextContent(/or to keep a watchlist of topics\./);
+    expect(main).toHaveTextContent(/the topics you watch, until you stop watching them,/);
+    expect(main).toHaveTextContent(
+      /which topics you watch, and any reviewer role you hold, are not shown on your public page/
+    );
   });
 
   it("offers a back-link home to / (AC2 reachability)", () => {

@@ -39,6 +39,8 @@
   --color-hardbox-offset: #2c2c2c; /* the solid OFFSET shadow (light = --color-ink; spec §4.2 splits
      this from the border on dark — a light border + a near-black offset on the dark field) */
   --color-emptyrule: #d9d9d9; /* the soft dashed rule on the empty-state overview panel */
+  --color-danger-wash: #fdeded; /* the fill of an error box (accred border + accred words on top) */
+  --color-selected-wash: #eef0fb; /* the active option in the search list, beside its brand rule */
 
   /* Accent ROLES (spec §4.3). Light = the existing brand hues; the dark skin lifts them so they
      stay AA as text/glyph on a dark field. `--color-accent-brand-fill` is the indigo FILL used by
@@ -51,6 +53,7 @@
   --color-accent-violet: #5248af; /* deep-violet (light = --color-violet) */
   --color-accent-red: #b0353b; /* AA-safe red as text/glyph (light = --color-accred) */
   --color-focus-ring: #676eb4; /* the global :focus-visible ring (light = --color-brand) */
+  --color-focus-line: #ffffff; /* the line between a control and its ring: it shows on the indigo band */
 
   /* Hatch stripe colour for the candidate thumbnail overlay (.candthumb) — a translucent INK so the
      hatch reads on the candidate image on either skin (spec §7.1: light-ink stripe on dark). */
@@ -169,10 +172,22 @@
   --color-prose-warm: #5f5a52; /* warm body prose on the §A card (AA on #faf8f1 ≈ 6.4:1) */
 }
 
+/* One long word (a web address in a note, a file name as a title) can be wider than its card. It breaks
+   there, and never pushes the page sideways (docs/TOPIC_PAGE_DESIGN.md, "Long words and names"). */
 body {
   @apply bg-surface text-ink-plus antialiased;
+  overflow-wrap: break-word;
+  /* So the page's last lines can be scrolled clear of a status message. */
+  padding-bottom: var(--message-room, 0px);
   font-family: "Open Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
     Roboto, Helvetica, Arial, sans-serif;
+}
+/* No text ends in a line of one word, where the browser can help it. The article keeps Wikipedia's own line
+   breaks. Only the style of wrapping is set, because hidden text and names have to stay on one line. */
+@layer base {
+  :is(p, h1, h2, h3):not(.wiki-body *) {
+    text-wrap-style: pretty;
+  }
 }
 
 /* Scroll-aware headers (Topic + content pages, host="topic"/"page") collapse their sticky band
@@ -183,7 +198,7 @@ body {
    document scroller out of scroll anchoring on exactly those pages, so scrollY is the sole, stable
    input to the transition. The opt-out must sit on BOTH the root element AND `body`: for the
    document (root) scroller Chromium reads `overflow-anchor: none` off `body`, and the root element
-   alone does not stop the nudge. Home (a non-collapsing `div` header, not `header.header-shared`)
+   alone does not stop the nudge. Home (a header that does not collapse, without `.header-shared`)
    keeps anchoring. */
 html:has(header.header-shared),
 html:has(header.header-shared) body {
@@ -244,6 +259,14 @@ html:has(header.header-shared) body {
   .forced-colors-flat .tier-c {
     display: block !important;
   }
+  /* The scroll-aware hosts carry their own flat lockup INSIDE Tier A, and it is the page's home
+     link. Keep it (its lit layers are dropped below) instead of the unlinked Tier-C copy. */
+  .header-shared .forced-colors-flat .tier-a {
+    display: block !important;
+  }
+  .header-shared .forced-colors-flat .tier-c {
+    display: none !important;
+  }
 }
 
 /* ── Header layout: ONE ROW at every width (design §7 / §4.7 / §7.5). The beam stays
@@ -263,6 +286,54 @@ html:has(header.header-shared) body {
 }
 .projector-lockup-fit {
   transform: scale(1);
+}
+
+/* ── First paint: the wordmark's place before anything is measured (docs/design/ux-joy-pass.md §4.1).
+   The server can't know the window's width, so until HeaderProjector has measured the band these
+   rules put the aperture exactly where the measured layout will (lib/header/anchor.ts +
+   SiteHeader's constants). Keep the two in step: a mismatch shows up as a logo that jumps on load.
+   • Home and page hosts: 16px from the left below md, centered at md and up.
+   • Topic host: past the magnifier (64px) below md, past the inline search field (320px) at md–lg,
+     and with the seam on the column divider at lg and up. The divider is the 28px gutter's centre in
+     the `max-w-[1200px] px-5` / `1fr 360px` page grid: 394px (20 + 360 + 14) in from the content's
+     right edge, which is 206px right of centre once the window is wider than the grid.
+   The beam is drawn to the real width, so it waits for the measure and then lights up. */
+.projector-placed {
+  --projector-first-apex: calc(16px + var(--projector-aperture-x));
+}
+.header-topic .projector-placed {
+  --projector-first-apex: calc(64px + var(--projector-aperture-x));
+}
+@media (min-width: 768px) {
+  .projector-placed {
+    --projector-first-apex: 50%;
+  }
+  .header-topic .projector-placed {
+    --projector-first-apex: calc(320px + var(--projector-aperture-x));
+  }
+}
+@media (min-width: 1024px) {
+  .header-topic .projector-placed {
+    --projector-first-apex: calc(
+      min(50% + 206px, 100% - 394px) + var(--projector-seam-offset)
+    );
+  }
+}
+.projector-placed[data-measured="false"] [data-projector-beam] {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .projector-placed [data-projector-beam] {
+    transition: opacity 280ms ease-out;
+  }
+}
+/* On the narrowest phones a scroll-aware header swaps the full lockup for the "+" tile once it has
+   measured (SQUEEZE_BREAKPOINT). The full lockup doesn't fit beside the login there, so it isn't
+   shown in the meantime. */
+@media (max-width: 379.98px) {
+  .header-shared .projector-placed[data-measured="false"] .projector-lockup-fit {
+    visibility: hidden;
+  }
 }
 @media (max-width: 479px) {
   /* Smallest phones: the left lockup + the wide right auth button are tight on one row, so the
@@ -332,6 +403,10 @@ html:has(header.header-shared) body {
    wordmark at scroll-top always lands on a fully visible focus target (#96 §8 / AC13). */
 .header-shared .projector-flatlockup {
   opacity: 1;
+}
+/* While it has the keyboard focus it comes out from under the glow, so its ring shows all around. */
+.header-shared .projector-flatlockup:focus-visible {
+  z-index: 3 !important;
 }
 
 /* The bottom chrome rule — a defined edge over the scrolling article. It FADES IN continuously with
@@ -448,6 +523,71 @@ html:has(header.header-shared) body {
   background-size: 100% var(--topic-illum-falloff);
 }
 
+/* ── A curation feed's item (docs/design/ux-joy-pass.md §3.4; components/recent). ──────────────────
+   One item fills the feed's track. On an upright phone the video sits above its note; in a window clearly
+   wider than tall, and on a phone turned sideways, they sit side by side. A video is never cropped, and its
+   title, the note's first line, and the row with "Next" are never pushed out of the window: the frame takes the
+   largest box of the video's shape that leaves room for them. So the box it is measured against is a size container: the
+   whole item when it is stacked, the stage when it is side by side. e2e/feed-fit.spec.ts checks all of this. */
+.feed-item {
+  display: flex;
+  flex-direction: column;
+  container-type: size;
+  height: 100%;
+  min-height: 0;
+  /* The row with "Next" is 62px tall. The rest of the panel scrolls, and has at least this much under a video of
+     each shape. */
+  --below-landscape: calc(62px + 184px);
+  --below-vertical: calc(62px + 120px);
+}
+.feed-stage {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+}
+.feed-panel {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.feed-frame-landscape {
+  width: min(
+    100%,
+    max(120px, 100cqh - var(--below-landscape)) * 16 / 9
+  );
+  aspect-ratio: 16 / 9;
+}
+.feed-frame-vertical {
+  height: min(48vh, 420px, max(120px, 100cqh - var(--below-vertical)));
+  aspect-ratio: 9 / 16;
+}
+@media (min-width: 1024px), (min-aspect-ratio: 5/4),
+  (orientation: landscape) and (max-height: 540px) {
+  .feed-item {
+    flex-direction: row;
+  }
+  .feed-stage {
+    flex: 1 1 0;
+    min-width: 0;
+    container-type: size;
+  }
+  .feed-panel {
+    flex: none;
+    width: min(380px, 46vw);
+    border-left: 2px solid var(--color-hardbox);
+  }
+  .feed-frame-landscape {
+    width: min(100cqw, calc(100cqh * 16 / 9));
+  }
+  .feed-frame-vertical {
+    height: min(100cqh, 760px, calc(100cqw * 16 / 9));
+  }
+}
+
 /* ── Hardbox language (design §5): white fill, 2px ink border, solid offset. ── */
 .plus-card {
   background: var(--color-surface-raised);
@@ -501,11 +641,25 @@ html:has(header.header-shared) body {
    horizontal scrollbar sits flush at the band's bottom (no bottom padding, no indigo strip beneath it),
    styled on-brand (white thumb + 2px ink border, a darker-indigo track). */
 .general-scroller {
+  --strip-edge: max(1.25rem, calc((100% - 1200px) / 2 + 1.25rem));
   padding-top: 1rem;
   padding-right: 1.25rem;
   padding-bottom: 0;
-  padding-left: max(1.25rem, calc((100% - 1200px) / 2 + 1.25rem));
+  padding-left: var(--strip-edge);
   scrollbar-color: #fff var(--color-brand);
+  /* A swipe, a wheel, or a button press comes to rest with a card at the content edge. "proximity"
+     leaves a deliberate stop between two cards alone. Every item is a resting place, not only the cards:
+     the first one can be the search buttons, and the row has to open at its beginning. */
+  scroll-snap-type: x proximity;
+  scroll-padding-left: var(--strip-edge);
+}
+.general-scroller > li,
+.general-scroller [data-card] {
+  scroll-snap-align: start;
+}
+/* A video card brought into view clears the sticky header, like a section (.sec). */
+[data-card] {
+  scroll-margin-top: 80px;
 }
 .general-scroller::-webkit-scrollbar {
   height: 12px;
@@ -516,6 +670,38 @@ html:has(header.header-shared) body {
 }
 .general-scroller::-webkit-scrollbar-track {
   background: color-mix(in srgb, var(--color-brand), #000 12%);
+}
+
+/* The buttons at the ends of the strip (components/topic/StripRow.tsx). They are for a mouse, which has
+   no sideways scroll: a finger swipes the row, and Tab brings each card into view (StripRow). The
+   top centers them on the thumbnails: the row's 1rem of padding, the card's 2px border, and half of a 3:2
+   frame in a 288px card, less half the button. */
+.strip-step {
+  display: none;
+}
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .strip-step {
+    position: absolute;
+    top: calc(1rem + 2px + 95px - 22px);
+    z-index: 11; /* over a card's curator badge */
+    display: flex;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+    padding-bottom: 4px; /* the glyphs sit low in their box */
+    border: 2px solid var(--color-hardbox);
+    background: var(--color-surface-raised);
+    color: var(--color-ink-plus);
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1;
+    box-shadow: 3px 3px 0 var(--color-hardbox-offset);
+  }
+  .strip-step:hover {
+    background: var(--color-brand);
+    color: #fff;
+  }
 }
 
 /* One-time "unvetted set" header that introduces the rail candidate list (#14, design
@@ -1163,10 +1349,123 @@ figure.wikifig .credit {
   }
 }
 
-/* ── Accessibility: visible focus everywhere (design §11.2 / AC21). ── */
-:focus-visible {
+/* ── Keyboard focus (docs/TOPIC_PAGE_DESIGN.md, "Keyboard focus"). ─────────────────────────────────
+   One ring for every control: indigo, with a thin line in the page's own color between the two. On the page
+   and on cards the line blends in and the ring shows; on the indigo band or a dark bar the line shows.
+   These rules are outside the layers, so they win over utilities: a component never styles a ring of its
+   own. Where a ring around it would be cut off, or fall on two surfaces, it takes one of the two classes
+   below instead. */
+:focus-visible:not(
+    :where(
+        .focus-inside,
+        .focus-on-picture,
+        :is(main, section, h1, h2, h3, h4)[tabindex="-1"]
+      )
+  ) {
   outline: 3px solid var(--color-focus-ring);
   outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--color-focus-line);
+}
+/* Inside the control, in the color of its own text, which stands out from its own background. */
+.focus-inside:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: -6px;
+}
+/* Inside a picture or the logo. Any color can be behind it, so a white and an ink line lie side by side. A
+   layer of its own keeps it above what is drawn on the picture. The control has to be positioned. */
+.focus-on-picture:focus-visible {
+  outline: none;
+}
+.focus-on-picture:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 3px solid #fff;
+  box-shadow: inset 0 0 0 3px #1f1f1f;
+  pointer-events: none;
+  forced-color-adjust: none;
+}
+/* A heading or region that a SCRIPT moves focus to (the not-found headline, the band heading after a
+   card is removed, <main> after the skip link) is a landing spot for a screen reader, not a control:
+   it takes focus without a box around it. Anything a person can operate keeps the ring above. */
+:is(main, section, h1, h2, h3, h4)[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+/* Tab and Shift+Tab bring a control into full view: clear of the sticky header, of a docked player (TopicView
+   says how much of the window it covers), and of a status message (which says how tall it is). The header's own
+   controls are in neither <main> nor <footer>. */
+:root:has(.status-message) {
+  --message-room: calc(
+    var(--message-height) + 32px + env(safe-area-inset-bottom)
+  );
+}
+:is(main, footer) :is(a, button, input, select, textarea, [tabindex="0"]) {
+  --room-above: max(72px, calc(var(--covered-top, 0px) + 12px));
+  --room-below: calc(var(--covered-bottom, 0px) + var(--message-room, 12px));
+  scroll-margin-top: var(--room-above);
+  /* A short window can have less room than all of that together. The control comes first then: with more than
+     this, the browser would push it out at the top. */
+  scroll-margin-bottom: min(
+    var(--room-below),
+    calc(100dvh - var(--room-above) - var(--control, 48px))
+  );
+}
+/* A feed begins below the header and ends above the message, so nothing covers what is in it. */
+.feed-item :is(a, button) {
+  scroll-margin-block: 12px;
+}
+main a {
+  --control: 28px;
+}
+main textarea {
+  --control: 120px;
+}
+main .focus-on-picture {
+  --control: 200px;
+}
+@media (min-width: 1024px) {
+  /* The player sits at the left and the message at the right, so the taller one counts. */
+  :is(main, footer) :is(a, button, input, select, textarea, [tabindex="0"]) {
+    --room-below: max(
+      calc(var(--covered-bottom, 0px) + 12px),
+      var(--message-room, 12px)
+    );
+  }
+  /* The contents list stays beside the article while the page scrolls, so scrolling can't lift its last lines
+     clear of anything: asking for room below them would only move the article. */
+  main .sticky-column :is(a, button, input) {
+    scroll-margin-bottom: 0;
+  }
+}
+
+/* ── The skip link (docs/design/ux-joy-pass.md §3.2): the first Tab stop on every page, off-screen
+   until it has focus, then a hardbox button at the top left, above the sticky header. ── */
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 60;
+  padding: 10px 16px;
+  border: 2px solid var(--color-hardbox);
+  background: var(--color-surface-raised);
+  color: var(--color-ink-plus);
+  box-shadow: 2px 2px 0 var(--color-hardbox-offset);
+  font-size: 0.875rem;
+  font-weight: 700;
+  transform: translateY(-200%);
+}
+.skip-link:focus {
+  transform: none;
+}
+/* While a video fills a phone's window (TopicView), there is no content to skip to. */
+:root:has(main[inert]) .skip-link {
+  display: none;
+}
+/* The full-height sticky header: 104px and its 2px line. A jump to the content never tucks its first line
+   under, and moving the focus there (the router does, after a link) never nudges the page. */
+#main-content {
+  scroll-margin-top: 106px;
 }
 
 /* The navbar search field takes its focus cue from Wikipedia's own search (Codex):
@@ -1188,6 +1487,7 @@ figure.wikifig .credit {
 .search-field input:focus,
 .search-field input:focus-visible {
   outline: none;
+  box-shadow: none;
 }
 
 /* The signed-in account menu trigger (AuthControl, all variants). The site-wide 3px brand
@@ -1195,14 +1495,16 @@ figure.wikifig .credit {
    light home header — and on the topic ＋plus block it's indigo-on-indigo (invisible), so the
    cue is both ugly in one place and missing in another. Replace it with a SUBTLE,
    surface-adaptive, KEYBOARD-ONLY cue: `currentColor` is ink on light headers and white on the
-   indigo block, at low opacity; plain mouse :focus shows nothing. Unlayered so it governs the
-   layered Tailwind utilities + the global :focus-visible (same pattern as the search field). */
+   indigo block, thinned to about 4:1, still above the 3:1 a focus cue needs; plain mouse :focus shows
+   nothing. Unlayered so it governs the layered Tailwind utilities + the global :focus-visible (same
+   pattern as the search field). */
 .auth-account-trigger {
   border-radius: 4px;
 }
 .auth-account-trigger:focus-visible {
-  outline: 2px solid color-mix(in srgb, currentColor 45%, transparent);
+  outline: 2px solid color-mix(in srgb, currentColor 60%, transparent);
   outline-offset: 2px;
+  box-shadow: none;
 }
 .auth-account-trigger:focus:not(:focus-visible) {
   outline: none;
@@ -1292,6 +1594,17 @@ figure.wikifig .credit {
 }
 .pinned-dock-in {
   animation: wikiplus-dock-in 0.18s ease-out;
+}
+
+/* The Topic page's status message arrives with a short rise. Under reduced motion it just appears. */
+@keyframes wikiplus-status-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.status-message {
+  animation: wikiplus-status-in 0.16s ease-out;
 }
 
 /* Issue #60 §6 (optional fade): a light opacity fade-in on curated General tiles when a
@@ -1413,6 +1726,9 @@ figure.wikifig .credit {
   .pinned-dock-in {
     animation: none;
   }
+  .status-message {
+    animation: none;
+  }
   .gs-fade-in {
     animation: none;
   }
@@ -1485,6 +1801,7 @@ figure.wikifig .credit {
 .about-title-input:focus,
 .about-title-input:focus-visible {
   outline: none; /* the ring lives on the wrapper (.about-title-block), not the borderless input */
+  box-shadow: none;
 }
 
 /* ── About-page centerpiece stage scaling (docs/design/about-page.md §2.6). ──
@@ -1629,9 +1946,10 @@ figure.wikifig .credit {
 }
 
 /* The projector power control (§6) — a real <button> wrapping the decorative SVG. Transparent at rest
-   so the projector still reads as the committed poster (AC2); brand focus-visible ring (the app
-   convention), offset so it never crops the bloom; no ring on pointer focus. */
+   so the projector still reads as the committed poster (AC2). It fills the scene's lower edge, so its focus
+   ring is drawn inside it (`focus-on-picture`). */
 .about-projector-power {
+  position: relative;
   display: block;
   width: 100%;
   margin: 0;
@@ -1640,13 +1958,6 @@ figure.wikifig .credit {
   background: none;
   cursor: pointer;
   border-radius: 6px;
-}
-.about-projector-power:focus {
-  outline: none;
-}
-.about-projector-power:focus-visible {
-  outline: 3px solid var(--color-brand);
-  outline-offset: 4px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1872,6 +2183,9 @@ figure.wikifig .credit {
    OWN dark mode (faithful, not an inverted zine; media left untouched — spec §5/§5.1). All
    foreground/background pairings are AA-checked; ratios are in the spec. */
 [data-skin="zine-dark"] {
+  /* Native controls, scrollbars, and the canvas behind the page follow the skin. */
+  color-scheme: dark;
+
   /* Plus surfaces (spec §4.1) + the light-ink hardbox (spec §4.2). */
   --color-surface: #16161d; /* plus page field */
   --color-surface-2: #1e1e27; /* recessed panels / secondary fills */
@@ -1883,6 +2197,8 @@ figure.wikifig .credit {
   --color-hardbox-offset: #0b0b10; /* the OFFSET shadow — a near-black, a touch darker than the
      #16161D page, so the hardbox still reads as a lifted drawn block (a light offset would glow). */
   --color-emptyrule: #4a4a55; /* the soft dashed rule, a dim light line on the dark panel */
+  --color-danger-wash: #3a1f22; /* error-box fill (the lifted red reads at 4.6:1 on it) */
+  --color-selected-wash: #2b2d45; /* the active search option (both its inks stay above 7:1) */
 
   /* The two existing plus-ink aliases the article-chrome rules read (.wiki-cite-close, infobox
      sub-rows, hatnotes, the "Scroll table →" hint) are kept byte-stable on the light skin by leaving
@@ -1898,9 +2214,10 @@ figure.wikifig .credit {
   --color-accent-brand-fill: #676eb4; /* indigo FILL — unchanged (active-glow, stance chip, +plus) */
   --color-accent-sprout: #3fb39a; /* teal as text/glyph (≈6.6:1 on --surface, AA) */
   --color-accent-action: #4fa6ce; /* action blue as text/glyph (≈6.9:1 on --surface, AA) */
-  --color-accent-violet: #7e76c9; /* lifted deep-violet */
+  --color-accent-violet: #928bd8; /* lifted deep-violet (≥5.1:1 on every plus surface, AA) */
   --color-accent-red: #e0696e; /* AA-safe red as text/glyph (≈5.5:1 on --surface, AA) */
   --color-focus-ring: #9097d8; /* the lifted brand indigo — a clear keyboard cue on dark (≈6.0:1) */
+  --color-focus-line: #16161d; /* the page's own dark: 3.8:1 on the indigo band, unseen on the page */
 
   /* The in-chrome interactive link-green affordance (search reveal, footer/text links) becomes the
      lifted teal so it clears AA on the dark chrome (spec §6.1). */

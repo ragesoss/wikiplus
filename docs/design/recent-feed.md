@@ -73,22 +73,29 @@ and side-by-side on wide viewports (§9):
 
 - **The video stage** (the hero): a poster/thumbnail with a play affordance; on play it becomes the
   embedded player in place (§3.2). Embed-never-host: a click-to-load iframe facade.
-- **The curation panel**: the shared **`CurationBlock`** (creator credit → held marking → stance +
-  accuracy chips → full context note → "context by @curator"), plus a **jump-to-topic** affordance.
+- **The curation panel**: the **curation card** (held marking → full context note → "context by
+  @curator" → stance + accuracy chips → creator credit), plus a **jump-to-topic** affordance.
 
-### 2.1 Reuse `CurationBlock` — do NOT redesign it
+### 2.1 The curation card — the shared parts, note first
 
-The curation panel **is** the existing shared `components/topic/CurationBlock.tsx`, rendered with
-`signedIn` and **no `onJoin`** (see §6.4 — the feed shows no join nudge inside the block). This is
-the single source of truth for the note / chips / creator credit / "context by" and must not be
-re-typed or restyled. It already renders on a light card (white fill, 2px ink border) in the
-Indigo-Press register; the feed places that card in the curation region of the item.
+The card is put together from the parts that `components/topic/CurationBlock.tsx` exports (the note,
+"context by", the chips), with `CreatorCredit` and `HeldMarking`. These are the single source of truth
+for what they show and must not be re-typed or restyled. They stand on the same light card as on the
+topic page (white fill, 2px ink border). So a clip a reader met in the feed carries the **same** trust
+layer, in the same words, if they later open it on its topic page.
 
-The block renders identically to the Topic page's `PlayerModal` and `MobilePlayerDock` — so a clip a
-reader met in the feed carries the **same** trust layer if they later open it on its topic page. That
-parity is the point.
+**The order is the feed's own.** A feed puts a video in front of somebody who didn't choose it, and the
+note says what it is worth. A phone has room for the title and a few lines, so those lines are the note.
+On the topic page the reader has picked the video, and `PlayerModal` and `MobilePlayerDock` keep creator →
+held marking → chips → note.
 
-What the feed **adds around** the block (not inside it):
+- "Context by" follows the note directly, because it names who wrote it. The chips are that person's
+  judgment too.
+- The creator comes last, below a hairline: what is above it is the curator's, and what is below it
+  belongs to the video. That keeps the two names apart (CURATION §5.4).
+- The held marking comes before the note, because it says how to take it.
+
+What the feed **adds around** the card (not inside it):
 
 - **The video stage** above/beside the block (§3.2).
 - **A jump-to-topic affordance** (§2.4) — the feed's one feed-specific control.
@@ -100,15 +107,15 @@ Top-to-bottom (mobile) / the equivalent reading order (wide, §9):
 
 1. **Video stage** — poster + play button, or the playing iframe.
 2. **Caption** — the clip's `caption`, bold, ≤2 lines (`line-clamp-2`). The caption sits with the
-   curation panel (it is the clip's own title, distinct from `CurationBlock`'s creator credit). It
+   curation panel (it is the clip's own title, distinct from the card's creator credit). It
    is the item's accessible label anchor (§8.2).
-3. **`CurationBlock`** — creator credit · held marking (only if held) · stance + accuracy chips ·
-   full context note · "context by @curator." Rendered whole, unmodified.
+3. **The curation card** — held marking (only if held) · full context note · "context by @curator" ·
+   stance + accuracy chips · creator credit (§2.1). The note is never cut.
 4. **Jump-to-topic** affordance — "Curated on **{Topic}** →" (§2.4).
 5. **Upvote count** — read-only social proof when the count > 0 (§6.2); a `count === 0` clip shows
    no figure.
 
-The caption + jump-to-topic + count are the feed's wrapper; (3) is the shared block verbatim.
+The caption + jump-to-topic + count are the feed's wrapper; (3) is the shared parts in the feed's order.
 
 ### 2.3 Vertical (9:16) vs. landscape (16:9) — the letterbox
 
@@ -140,7 +147,7 @@ Each item carries **one** link to the clip's parent topic page — the feed's fl
 - **Href:** the canonical title-based topic route, `/topic/{topicTitle}/` (the same canonical
   `/topic/<Title>/` form the contributor profile's "On {Topic}" link builds — reuse that helper;
   underscores/encoding handled there).
-- **Placement:** directly **below the `CurationBlock`** in the curation panel, as a distinct row so
+- **Placement:** directly **below the curation card** in the curation panel, as a distinct row so
   it reads as "this curation lives here, go see it." Indigo-Press treatment: a text-forward link in
   the `action`-blue link tone (`text-link`) on the light panel, with the project's visible focus
   ring; **not** a heavy button (it competes with nothing — it is the one navigational control).
@@ -397,8 +404,8 @@ controls — upvote/curate/dismiss live on the topic page, not the feed").
 - **No upvote toggle**, no curate button, no dismiss, no owner/reviewer manage rows in a feed item —
   for **any** viewer. The feed item is a read/watch surface. Participation is one jump-to-topic away
   (§2.4), where every control already lives.
-- `CurationBlock` is rendered **without** `onJoin` (§6.4), so even the modal's logged-out join nudge
-  does not appear here — the feed's "join" path is the jump-to-topic link + the header auth.
+- The card has **no** join nudge (§6.4), not even the modal's logged-out one — the feed's "join" path is
+  the jump-to-topic link + the header auth.
 
 ### 6.2 Upvote count as read-only social proof
 
@@ -422,12 +429,10 @@ do **not** light up upvote/curate inside the feed when signed in — keeping the
 surface and the topic page the single home for participation (it also keeps the cached read path
 free of per-user work, consistent with the project's read-path principle).
 
-### 6.4 `CurationBlock` props in the feed
+### 6.4 No join nudge in the card
 
-Render `<CurationBlock clip={clip} signedIn={signedIn} />` with **no `onJoin`**. Passing `signedIn`
-keeps the block honest about state, but with `onJoin` absent the block renders no join nudge (its
-nudge is gated on `!signedIn && onJoin`). The block's creator credit, chips, note, and "context by"
-are exactly as on the topic page.
+The curation card looks the same signed in and logged out. Its note, chips, creator credit, and "context
+by" are exactly as on the topic page, in the feed's order (§2.1).
 
 ---
 
@@ -435,7 +440,7 @@ are exactly as on the topic page.
 
 - The **video stage** is black (`bg-black`) with the letterboxed frame (§2.3) — a clean picture, the
   one dark surface per item.
-- The **curation panel** is the Indigo-Press light register: the `CurationBlock`'s own white card
+- The **curation panel** is the Indigo-Press light register: the curation card's white fill
   (2px ink border) for the note/chips, on the page surface; the caption above it bold ink, the
   jump-to-topic link in `text-link` (action blue), the upvote-count label muted ink. **No gold** —
   gold is reserved for the wordmark only (palette rule).
@@ -468,8 +473,8 @@ keyboard and screen reader, AA-contrast throughout, with every signal text-label
 
 ### 8.2 Focus order within an item
 
-Per item, tab order is: **play affordance** (the stage button/link) → any focusable inside
-`CurationBlock` (the creator credit link out, the "context by" curator link in) → **jump-to-topic
+Per item, tab order is: **play affordance** (the stage button/link) → the links inside the curation
+card (the "context by" curator link in, then the creator credit link out) → **jump-to-topic
 link**. The read-only upvote count is **not** focusable (§6.2). Source order equals visual order
 equals tab order (the `MobilePlayerDock` DOM-order-equals-tab-order discipline).
 
@@ -494,7 +499,7 @@ equals tab order (the `MobilePlayerDock` DOM-order-equals-tab-order discipline).
 
 - White-on-black on the video stage chrome (the play glyph + the link-out pill) ≥ AA; the link-out
   pill carries the **word** `{platformLabel}` (never the `↗` glyph alone).
-- The curation panel is the `CurationBlock`'s AA-verified light register; chips are AA-safe by their
+- The curation panel is the curation card's AA-verified light register; chips are AA-safe by their
   own fills.
 - Every signal is a word: "Play: {caption}", "Watch on {platformLabel} ↗", "Curated on {Topic} →",
   "{n} upvotes", "Loading more curations…", "You're all caught up." Color and glyphs are never the
@@ -522,8 +527,9 @@ arrangement** changes by breakpoint.
   letterboxed L/R if needed; 16:9 fills the stage width, centered, letterboxed T/B. Cap a 9:16 frame
   so it doesn't consume the whole item and leave no room for the panel (reuse the
   `min(…vh, …px)`-style cap mechanic from `MobilePlayerDock`/`PinnedPlayer`).
-- **Curation panel:** the remaining height; the `CurationBlock` note **scrolls internally** if it
-  overflows (the item's sole internal scroll region — the stage stays put). Caption + jump-to-topic +
+- **Curation panel:** the remaining height; it **scrolls internally** if the card overflows
+  (the item's sole internal scroll region — the stage stays put). The note's first line is in view without
+  scrolling (`ux-joy-pass.md` §3.4). Caption + jump-to-topic +
   count fit in the panel; a very long note scrolls.
 - Snap is most valuable here — one curation per swipe.
 
@@ -542,7 +548,7 @@ arrangement** changes by breakpoint.
   fixed-ish reading column (echoing the topic page's `1fr / 360px` rhythm — the panel a comfortable
   reading width, ~360–420px). The item still snaps as one full-viewport unit.
 - The stage centers its letterboxed frame on black; a 16:9 clip is large and clean; a 9:16 clip
-  letterboxes L/R within the stage column. The panel holds caption · `CurationBlock` · jump-to-topic
+  letterboxes L/R within the stage column. The panel holds caption · curation card · jump-to-topic
   · count, top-aligned, scrolling internally only if a very long note demands it.
 - **Max width:** cap the item content at the standard `max-w-[1200px]` content width (the page chrome
   width) and center it, so the feed doesn't sprawl edge-to-edge on ultrawide; black stage backing can
@@ -602,7 +608,7 @@ silently; the evaluation then judges against this spec + the geometry the code e
    cross-topic public feed, should held-but-not-yet-vouched clips appear? **Design recommendation:**
    **exclude held clips from `/recent`** — the feed is the site's public "best recent curations"
    shopfront and should show **vouched** clips only; a held clip is not yet the site's vouch. (The
-   `CurationBlock` still renders `held` correctly if Dev/Product decide to include them, but the
+   curation card still renders `held` correctly if Dev/Product decide to include them, but the
    recommendation is to filter `held` out at the query.) Product to confirm.
 3. **Header entry-point timing** (§5.2): ship the universal-header "Recent" link in this issue, or
    land `/recent` + the home-page link now and add the masthead link as a fast-follow? The feed is
@@ -620,5 +626,5 @@ silently; the evaluation then judges against this spec + the geometry the code e
 - **Filtering / sorting** beyond newest-first; **personalization / "for you"** ranking.
 - **Write actions from inside the feed** — no upvote toggle, curate, dismiss, edit, hold, approve, or
   remove in a feed item; all participation is on the topic page (§6).
-- **Redesigning `CurationBlock`** — reuse it verbatim (§2.1).
+- **Redesigning the parts of the curation card** — reuse them (§2.1).
 - **Curator-profile feed / per-curator feeds** — `/recent` is the whole-site feed only.

@@ -83,29 +83,31 @@ describe("AC4 — full-bleed `.general-scroller` is a sibling of the centered he
     const ul = container.querySelector("ul.general-scroller");
     expect(ul).not.toBeNull();
     // It must NOT be nested inside the centered `max-w-[1200px]` header container — that nesting is
-    // exactly what would re-confine the scroll to the content column (AC4 regression). It is a direct
-    // child of the band <section>.
+    // exactly what would re-confine the scroll to the content column (AC4 regression). Its wrapper, which
+    // holds the row's scroll buttons, is a direct child of the band <section> and sets no width.
     const centered = container.querySelector("div.max-w-\\[1200px\\]");
     expect(centered).not.toBeNull();
     expect(centered?.contains(ul as Node)).toBe(false);
     const section = container.querySelector("section#general-band");
-    expect(ul?.parentElement).toBe(section);
+    expect(ul?.parentElement?.className).toBe("relative");
+    expect(ul?.parentElement?.parentElement).toBe(section);
   });
 
-  it("renders the scroller (controls-only) for a signed-in zero-results band, with the zero line", () => {
-    // Empty (0 curated, 0 suggestions, not loading) + signed-in → the find-more controls lead a
-    // scroller AND the honest zero line shows. The scroller must still render so the actions are
-    // reachable.
+  it("has no scroller when there is nothing to scroll; a curator's controls sit under the line instead", () => {
     const { container } = renderStrip({ generalClips: [], signedIn: true });
-    expect(container.querySelector("ul.general-scroller")).not.toBeNull();
-    expect(screen.getByText(/No videos found for this topic yet/)).toBeInTheDocument();
+    expect(container.querySelector("ul.general-scroller")).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "＋ No videos yet" })
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "＋ Add video" })).toBeInTheDocument();
   });
 
   it("omits the scroller entirely for a logged-out zero-results band (nothing to show)", () => {
     const { container } = renderStrip({ generalClips: [], signedIn: false });
     expect(container.querySelector("ul.general-scroller")).toBeNull();
-    expect(screen.getByText(/check back as people curate this topic/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "＋ No videos yet" })
+    ).toBeInTheDocument();
   });
 });
 

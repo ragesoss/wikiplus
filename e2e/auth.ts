@@ -37,8 +37,10 @@ function readUser(): E2EUser {
  * Mint a valid Auth.js session JWT for the seeded e2e contributor. 30-day expiry (Auth.js's
  * default) keeps it valid for the whole run.
  */
-async function mintSessionToken(): Promise<string> {
-  const { contributorId, handle } = readUser();
+async function mintSessionToken(username?: string, id?: number): Promise<string> {
+  const user = readUser();
+  const contributorId = id ?? user.contributorId;
+  const handle = username ?? user.handle;
   return encode({
     salt: E2E_SESSION_COOKIE,
     secret: E2E_AUTH_SECRET,
@@ -58,9 +60,16 @@ async function mintSessionToken(): Promise<string> {
  * Sign the page's browser context in as the seeded e2e contributor by setting the session cookie
  * on the test origin. Call once per test (e.g. in a `beforeEach`) BEFORE `page.goto`. After this,
  * `useSession()` resolves to "authenticated" and the gated contribute actions run for real.
+ * `username` is what the header shows, for a test of the header; the account stays the seeded one, unless
+ * `contributorId` names another.
  */
-export async function signIn(page: Page, baseURL?: string): Promise<void> {
-  const token = await mintSessionToken();
+export async function signIn(
+  page: Page,
+  baseURL?: string,
+  username?: string,
+  contributorId?: number
+): Promise<void> {
+  const token = await mintSessionToken(username, contributorId);
   // Tests always pass `baseURL` (Playwright `use.baseURL`); the fallback only matters off-harness.
   // Cookies are domain-scoped (not port-specific), so the port here is immaterial to the cookie, but
   // derive it from the per-run env for coherence with the dynamic ports (#182).

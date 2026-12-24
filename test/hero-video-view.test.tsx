@@ -105,11 +105,11 @@ describe("GeneralStrip — hero control gating (AC9 logged-out parity)", () => {
     renderStrip({ heroClipId: "hero1", signedIn: true, onSetHero: vi.fn(), onClearHero: vi.fn() });
     // The hero block carries the Unmark control.
     expect(
-      screen.getByRole("button", { name: /Unmark this video as the topic's hero/i })
+      screen.getByRole("button", { name: /Unmark hero/i })
     ).toBeInTheDocument();
     // The peer tile carries a Make-hero control.
     expect(
-      screen.getByRole("button", { name: /Mark as this topic's hero video: A peer clip/i })
+      screen.getByRole("button", { name: /Make hero: A peer clip/i })
     ).toBeInTheDocument();
   });
 
@@ -118,11 +118,11 @@ describe("GeneralStrip — hero control gating (AC9 logged-out parity)", () => {
     const onClearHero = vi.fn();
     renderStrip({ heroClipId: "hero1", signedIn: true, onSetHero, onClearHero });
     await userEvent.click(
-      screen.getByRole("button", { name: /Mark as this topic's hero video: A peer clip/i })
+      screen.getByRole("button", { name: /Make hero: A peer clip/i })
     );
     expect(onSetHero).toHaveBeenCalledWith(peer);
     await userEvent.click(
-      screen.getByRole("button", { name: /Unmark this video as the topic's hero/i })
+      screen.getByRole("button", { name: /Unmark hero/i })
     );
     expect(onClearHero).toHaveBeenCalledTimes(1);
   });
@@ -130,20 +130,30 @@ describe("GeneralStrip — hero control gating (AC9 logged-out parity)", () => {
   it("with no hero set, signed-in: every general tile offers 'Make hero'", () => {
     renderStrip({ heroClipId: undefined, signedIn: true, onSetHero: vi.fn() });
     expect(
-      screen.getAllByRole("button", { name: /Mark as this topic's hero video/i })
+      screen.getAllByRole("button", { name: /Make hero/i })
     ).toHaveLength(2);
   });
 
-  it("the controls are disabled while a hero write is in flight", () => {
-    renderStrip({
-      heroClipId: "hero1",
-      signedIn: true,
-      onSetHero: vi.fn(),
-      onClearHero: vi.fn(),
-      settingHero: true,
-    });
-    expect(
-      screen.getByRole("button", { name: /Unmark this video as the topic's hero/i })
-    ).toBeDisabled();
+  // docs/design/ux-joy-pass.md §5.4: only the video being saved says so, in the right words; no hero
+  // button can be pressed meanwhile, and each keeps the focus.
+  it.each([
+    ["set", "hero1", "Setting…"],
+    ["cleared", undefined, "Clearing…"],
+  ])("while a hero is being %s, only its own button says so", async (_what, heroClipId, word) => {
+    const onSetHero = vi.fn();
+    const onClearHero = vi.fn();
+    renderStrip({ heroClipId, signedIn: true, onSetHero, onClearHero, savingHeroId: "hero1" });
+    const buttons = screen.getAllByRole("button", { name: /hero|Setting|Clearing/i })
+      .filter((b) => b.hasAttribute("data-hero-button"));
+    expect(buttons).toHaveLength(2);
+    expect(buttons.map((b) => b.textContent)).toEqual([word, "★Make hero"]);
+    expect(screen.getByRole("button", { name: word })).toBe(buttons[0]);
+    for (const button of buttons) {
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      await userEvent.click(button);
+      expect(button).toHaveFocus();
+    }
+    expect(onSetHero).not.toHaveBeenCalled();
+    expect(onClearHero).not.toHaveBeenCalled();
   });
 });

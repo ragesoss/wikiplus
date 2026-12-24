@@ -1,23 +1,37 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useSession } from "next-auth/react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
-import { AuthControl } from "@/components/auth/AuthControl";
-import { SiteHeader } from "@/components/header/SiteHeader";
+import { focusMainContent } from "@/components/chrome/SkipLink";
+import {
+  FeedPanel,
+  FeedShell,
+  FeedSkeleton,
+  type FeedKey,
+} from "@/components/recent/FeedShell";
 import { RecentFeedItem } from "@/components/recent/RecentFeedItem";
 import { store } from "@/lib/data";
-import type { ContributorClip } from "@/lib/data/types";
+import { RECENT_PAGE_DEFAULT, type ContributorClip } from "@/lib/data/types";
+import { controlInUse } from "@/lib/ui/controlInUse";
+import { useReadingPlace } from "@/lib/ui/useReadingPlace";
+import { whileSaving } from "@/lib/ui/whileSaving";
 
 // The recent-curations feed view (`/recent`, issue #160 / design). The first NON-topic-centric
 // surface: a single full-viewport vertical snap-scroll of the clips most recently CURATED across the
 // whole site, newest first, click-to-play, paged by an opaque keyset cursor. It composes the
 // universal projector header (host="page") and is fully browsable LOGGED-OUT (§5/§6).
 //
-// SCROLL MODEL (§3.1): a vertical, mandatory-snap track; each item is one full-viewport snap stop
-// sized to `100dvh - SLIM_BAR_HEIGHT` so it clears the sticky header's collapsed slim bar and snap
-// stops land cleanly. Snap is a native SETTLING behavior layered on ordinary scrolling — we do NOT
-// hijack the wheel/keys; Tab/arrows/Page move normally and snap settles the result.
+// SCROLL MODEL (§3.1): a vertical, mandatory-snap track that fills the window below the header and the
+// feed's name row (FeedShell); each item is exactly one track tall, so a snap stop never cuts a video
+// or a note. Snap is a native SETTLING behavior layered on ordinary scrolling — we do NOT hijack the
+// wheel/keys; Tab/arrows/Page move normally and snap settles the result. Every item also has visible
+// Next / Previous buttons, for a reader who doesn't know the page scrolls.
 //
 // PLAYBACK (§3.2/§3.3): click-to-play embed facade with a SINGLE ACTIVE PLAYER (playing a second
 // clip stops the first) AND auto-pause on scroll-away (an IntersectionObserver tears a playing
@@ -25,12 +39,8 @@ import type { ContributorClip } from "@/lib/data/types";
 //
 // PAGINATION (§3.4): an IntersectionObserver SENTINEL a screenful before the end fetches the next
 // page; a keyboard/AT "Show more" button at the tail is the always-present fallback. Pages APPEND —
-// loaded items never reorder. `nextCursor === null` ⇒ the end-of-feed marker.
-
-// The collapsed slim-bar height (host="page"); items size to 100dvh minus this so the first item is
-// fully visible at scroll-top and after the beam collapses (mirrors SiteHeader's SLIM_BAR_HEIGHT).
-const SLIM_BAR_HEIGHT = 56;
-const ITEM_HEIGHT = `calc(100dvh - ${SLIM_BAR_HEIGHT}px)`;
+// loaded items never reorder. A reader who has reached the tail by then goes on to the first new item.
+// `nextCursor === null` ⇒ the end-of-feed marker.
 
 type FeedState = "loading" | "empty" | "error" | "populated";
 type TailState = "idle" | "loading" | "error" | "end";
@@ -48,8 +58,8 @@ export interface FeedPage {
   watchedTopicCount?: number;
 }
 export interface FeedScope {
-  /** The document's single (visually-hidden) <h1>. */
-  h1: string;
+  /** Which feed this is: its name in the name row, and the page's <h1> (FeedShell). */
+  feed: FeedKey;
   /** The initial-loading announcement + status copy. */
   loadingLabel: string;
   /** The initial-error panel heading + body. */
@@ -58,8 +68,8 @@ export interface FeedScope {
   /** The end-of-feed marker's two lines. */
   endPrimary: string;
   endSecondary: string;
-  /** Fetch the first page (newest first). */
-  loadInitial(): Promise<FeedPage>;
+  /** Fetch the first page (newest first), of `limit` items if it is given. */
+  loadInitial(limit?: number): Promise<FeedPage>;
   /** Fetch the page strictly older than `cursor`. */
   loadMore(cursor: string): Promise<FeedPage>;
   /** Render the zero-items empty panel — scope-specific (the initial page is passed so the watchlist
@@ -69,16 +79,26 @@ export interface FeedScope {
 
 /** The `/recent` scope (#160): the whole-site feed, the original copy + the global recent read. */
 export const recentScope: FeedScope = {
-  h1: "Recent curations",
+  feed: "recent",
   loadingLabel: "Loading recent curations…",
   errorHeading: "Couldn't load the feed",
   errorBody: "Something went wrong loading recent curations.",
   endPrimary: "You're all caught up.",
   endSecondary: "That's every curation, newest first.",
-  loadInitial: () => store.listRecentCurations({}),
+  loadInitial: (limit) => store.listRecentCurations({ limit }),
   loadMore: (cursor) => store.listRecentCurations({ cursor }),
   renderEmpty: () => <RecentEmptyPanel />,
 };
+
+/** Where the reader is in a feed: the item in the window, and how many were above it. */
+interface FeedPlace {
+  item: string;
+  above: number;
+}
+
+/** The first thing to press at a snap stop: an item's play button, or the tail's button. */
+const firstControl = (stop: HTMLElement) =>
+  stop.querySelector<HTMLElement>("button, a[href]");
 
 /** Mount-time reduced-motion signal (the SiteHeader/useIsPhone matchMedia pattern). Default false
  *  for SSR; refines after mount. Gates any PROGRAMMATIC smooth scroll (§3.1/§8.5). */
@@ -100,10 +120,6 @@ function useReducedMotion(): boolean {
 }
 
 export function RecentFeedView({ scope = recentScope }: { scope?: FeedScope }) {
-  // The signed-in viewer (already-authenticated client session — no read-path cost). Used ONLY to
-  // pass `signedIn` to the CurationBlock (it renders the same feed either way — §6.3); never a gate.
-  const { data: session } = useSession();
-  const signedIn = typeof session?.user?.contributorId === "number";
   const reduced = useReducedMotion();
 
   const [feedState, setFeedState] = useState<FeedState>("loading");
@@ -118,11 +134,31 @@ export function RecentFeedView({ scope = recentScope }: { scope?: FeedScope }) {
 
   const trackRef = useRef<HTMLOListElement>(null);
   const sentinelRef = useRef<HTMLLIElement>(null);
-  const firstStageRef = useRef<HTMLElement | null>(null);
   // Per-item stage elements, so the auto-pause observer can map an intersection back to an id.
   const stageEls = useRef<Map<string, HTMLElement>>(new Map());
   // A loading guard so the sentinel + the "Show more" button can't double-fetch the same page.
   const loadingRef = useRef(false);
+  /** The item to show when the ones on their way are in: for a reader who is already waiting for them at the
+   *  tail, or who is coming back to the feed. */
+  const arriving = useRef<{ index: number; focus: boolean } | null>(null);
+
+  // ── Back to the same video (docs/TOPIC_PAGE_DESIGN.md, "Back to the same spot"). ──
+  const returning = useRef<FeedPlace | null>(null);
+  useReadingPlace<FeedPlace>({
+    describe: () => {
+      const track = trackRef.current;
+      if (!track) return null;
+      // Every item is one track tall, and so is the tail after the last one.
+      const above = Math.min(
+        Math.round(track.scrollTop / (track.clientHeight || 1)),
+        items.length - 1,
+      );
+      return { item: items[above].id, above };
+    },
+    onReturn: (place) => {
+      returning.current = place;
+    },
+  });
 
   // ── The initial load (the first page). Honest states: error > loading > empty > populated
   //    (§4.5). A read failure shows the error panel rather than hanging on "Loading…" forever. ──
@@ -131,7 +167,14 @@ export function RecentFeedView({ scope = recentScope }: { scope?: FeedScope }) {
     setFeedState("loading");
     setTailState("idle");
     try {
-      const page = await scope.loadInitial();
+      // A reader who is coming back needs everything down to their video, and a page more.
+      const back = returning.current;
+      const page = await scope.loadInitial(
+        back ? back.above + RECENT_PAGE_DEFAULT : undefined,
+      );
+      const index = page.items.findIndex((clip) => clip.id === back?.item);
+      if (index > 0) arriving.current = { index, focus: false };
+      returning.current = null;
       setInitialPage(page);
       setItems(page.items);
       setCursor(page.nextCursor);
@@ -160,6 +203,16 @@ export function RecentFeedView({ scope = recentScope }: { scope?: FeedScope }) {
     setTailState("loading");
     try {
       const page = await scope.loadMore(cursor);
+      const track = trackRef.current;
+      const tail = sentinelRef.current;
+      if (track && tail && page.items.length > 0) {
+        const focus = tail.contains(controlInUse());
+        const inView =
+          track.scrollTop + track.clientHeight / 2 > tail.offsetTop;
+        // The first new item takes the tail's place in the track.
+        if (focus || inView)
+          arriving.current = { index: track.children.length - 1, focus };
+      }
       setItems((prev) => [...prev, ...page.items]);
       setCursor(page.nextCursor);
       setTailState(page.nextCursor ? "idle" : "end");
@@ -169,6 +222,19 @@ export function RecentFeedView({ scope = recentScope }: { scope?: FeedScope }) {
       loadingRef.current = false;
     }
   }, [cursor, scope]);
+
+  // The items are in: show the one the reader is waiting for. Someone at the tail goes on to the first new
+  // item, and so does the focus if it was on the tail's button. Left alone, the browser keeps the tail in
+  // view, which would load every page there is.
+  useLayoutEffect(() => {
+    const next = arriving.current;
+    arriving.current = null;
+    const track = trackRef.current;
+    if (!next || !track) return;
+    const stop = track.children[next.index] as HTMLElement;
+    track.scrollTop = stop.offsetTop;
+    if (next.focus) firstControl(stop)?.focus({ preventScroll: true });
+  }, [items]);
 
   // ── The infinite-scroll sentinel (§3.4): when it scrolls into view, fetch the next page. The
   //    keyboard/AT "Show more" button (rendered in the tail) is the always-present fallback for a
@@ -183,7 +249,7 @@ export function RecentFeedView({ scope = recentScope }: { scope?: FeedScope }) {
         if (entries.some((e) => e.isIntersecting)) void loadMore();
       },
       // A screenful of root margin so the next page is fetched BEFORE the reader hits the end.
-      { root: trackRef.current, rootMargin: "100% 0px" }
+      { root: trackRef.current, rootMargin: "100% 0px" },
     );
     io.observe(el);
     return () => io.disconnect();
@@ -207,87 +273,90 @@ export function RecentFeedView({ scope = recentScope }: { scope?: FeedScope }) {
           }
         }
       },
-      { root: trackRef.current, threshold: [0, 0.5, 1] }
+      { root: trackRef.current, threshold: [0, 0.5, 1] },
     );
     io.observe(el);
     return () => io.disconnect();
   }, [playingId]);
 
-  // "Back to top" (the end marker, §4.4): scroll the track to the first item and move focus to its
-  // play affordance, so a keyboard user is returned to the top, not dropped to <body>. Programmatic
-  // scroll respects reduced motion (jump, not animate — §8.5).
-  const backToTop = useCallback(() => {
-    const track = trackRef.current;
-    track?.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
-    const stage = firstStageRef.current;
-    // The stage is the wrapper; focus its inner play affordance (the button/link).
-    const playable = stage?.querySelector<HTMLElement>("button, a[href]");
-    playable?.focus({ preventScroll: true });
-  }, [reduced]);
-
-  const header = <SiteHeader host="page" auth={<AuthControl variant="home" />} />;
+  // Move to one snap stop — an item, or the tail after the last one — and put focus on the first thing
+  // to press there (an item's play affordance; the tail's button), so a keyboard user travels with the
+  // page. Drives Next / Previous and the end marker's "Back to top" (§4.4). A programmatic scroll
+  // respects reduced motion (jump, not animate — §8.5).
+  const goToStop = useCallback(
+    (index: number) => {
+      const track = trackRef.current;
+      const stop = track?.children[index] as HTMLElement | undefined;
+      if (!track || !stop) return;
+      track.scrollTo({
+        top: stop.offsetTop,
+        behavior: reduced ? "auto" : "smooth",
+      });
+      firstControl(stop)?.focus({ preventScroll: true });
+    },
+    [reduced],
+  );
 
   // ── State precedence (§4.5): error > loading > empty > populated. The header always renders. ──
   if (feedState === "loading") {
     return (
-      <Shell header={header} h1={scope.h1}>
-        <InitialLoading label={scope.loadingLabel} />
-      </Shell>
+      <FeedShell current={scope.feed}>
+        <FeedSkeleton label={scope.loadingLabel} />
+      </FeedShell>
     );
   }
   if (feedState === "error") {
     return (
-      <Shell header={header} h1={scope.h1}>
-        <InitialError
-          heading={scope.errorHeading}
-          body={scope.errorBody}
-          onRetry={() => void loadInitial()}
-        />
-      </Shell>
+      <FeedShell current={scope.feed}>
+        <FeedPanel>
+          <InitialError
+            heading={scope.errorHeading}
+            body={scope.errorBody}
+            onRetry={() => {
+              focusMainContent();
+              void loadInitial();
+            }}
+          />
+        </FeedPanel>
+      </FeedShell>
     );
   }
   if (feedState === "empty") {
     return (
-      <Shell header={header} h1={scope.h1}>
-        {scope.renderEmpty(initialPage ?? { items: [], nextCursor: null })}
-      </Shell>
+      <FeedShell current={scope.feed}>
+        <FeedPanel>
+          {scope.renderEmpty(initialPage ?? { items: [], nextCursor: null })}
+        </FeedPanel>
+      </FeedShell>
     );
   }
 
   // ── Populated (§4.4). The snap track: one full-viewport item per curation, then the tail (the
   //    sentinel + the load-more / end-of-feed region). ──
   return (
-    <main>
-      {header}
-      {/* The document's single top-level heading, visually hidden (§8.1) — like the home page. */}
-      <h1 className="sr-only">{scope.h1}</h1>
+    <FeedShell current={scope.feed}>
       <ol
         ref={trackRef}
         role="list"
-        // Mandatory vertical snap (§3.1); the track is the scroll container sized to the usable
-        // viewport below the slim header. `overflow-y-auto` + `h-[calc(100dvh-56px)]` makes IT the
-        // scroller (not the window), so the sticky header stays put and the IntersectionObservers
-        // can use it as their root.
-        className="snap-y snap-mandatory overflow-y-auto overflow-x-hidden"
-        style={{ height: ITEM_HEIGHT }}
+        // Mandatory vertical snap (§3.1). The track takes all the height the shell has left and is the
+        // scroller (not the window), so the header and the name row stay put and the
+        // IntersectionObservers can use it as their root. `relative` makes it the items' offset
+        // parent, which `goToStop` measures against.
+        className="relative min-h-0 flex-1 snap-y snap-mandatory overflow-y-auto overflow-x-hidden"
       >
         {items.map((clip, i) => (
-          <li
-            key={clip.id}
-            className="snap-start"
-            style={{ height: ITEM_HEIGHT }}
-          >
+          <li key={clip.id} className="h-full snap-start">
             <RecentFeedItem
               clip={clip}
-              signedIn={signedIn}
               index={i + 1}
               total={items.length}
               isPlaying={playingId === clip.id}
               onPlay={() => setPlayingId(clip.id)}
+              onNext={() => goToStop(i + 1)}
+              onPrevious={i > 0 ? () => goToStop(i - 1) : undefined}
               registerStage={(el) => {
                 if (el) stageEls.current.set(clip.id, el);
                 else stageEls.current.delete(clip.id);
-                if (i === 0) firstStageRef.current = el;
               }}
             />
           </li>
@@ -297,73 +366,18 @@ export function RecentFeedView({ scope = recentScope }: { scope?: FeedScope }) {
             full snap stop so the reader settles on it and the end marker / "Show more" is reachable. */}
         <li
           ref={sentinelRef}
-          className="flex snap-start items-center justify-center bg-[var(--color-content-white)] px-5"
-          style={{ height: ITEM_HEIGHT }}
+          className="flex h-full snap-start items-center justify-center bg-[var(--color-content-white)] px-5"
         >
           <Tail
             state={tailState}
             endPrimary={scope.endPrimary}
             endSecondary={scope.endSecondary}
             onMore={() => void loadMore()}
-            onRetry={() => void loadMore()}
-            onBackToTop={backToTop}
+            onBackToTop={() => goToStop(0)}
           />
         </li>
       </ol>
-    </main>
-  );
-}
-
-// ── The non-populated shell: the header + a centred full-viewport panel (loading / empty / error).
-//    The track height keeps the panel centred in the usable viewport below the slim header. ──
-function Shell({
-  header,
-  h1,
-  children,
-}: {
-  header: React.ReactNode;
-  h1: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <main>
-      {header}
-      <h1 className="sr-only">{h1}</h1>
-      <div
-        className="flex items-center justify-center bg-[var(--color-content-white)] px-5"
-        style={{ minHeight: ITEM_HEIGHT }}
-      >
-        {children}
-      </div>
-    </main>
-  );
-}
-
-// ── Loading (initial, §4.1). A polite announcement + 2 skeleton item placeholders (a black stage box
-//    + a light note-card silhouette) so the layout reads as the feed, not a blank page. Static under
-//    reduced motion (no pulse) — handled by the global .animate-pulse reduced-motion suppression. ──
-function InitialLoading({ label }: { label: string }) {
-  return (
-    <div
-      aria-busy="true"
-      className="w-full max-w-[760px]"
-    >
-      <p className="sr-only" role="status" aria-live="polite">
-        {label}
-      </p>
-      <div className="space-y-6">
-        {[0, 1].map((i) => (
-          <div key={i} aria-hidden className="overflow-hidden">
-            <div className="aspect-video w-full animate-pulse bg-black/80" />
-            <div className="mt-3 border-2 border-hardbox bg-surface-raised p-4">
-              <div className="h-4 w-1/2 animate-pulse rounded bg-hardbox/10" />
-              <div className="mt-3 h-3 w-1/3 animate-pulse rounded bg-hardbox/10" />
-              <div className="mt-3 h-12 w-full animate-pulse rounded bg-hardbox/10" />
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
+    </FeedShell>
   );
 }
 
@@ -373,14 +387,16 @@ function InitialLoading({ label }: { label: string }) {
 function RecentEmptyPanel() {
   return (
     <div className="w-full max-w-[460px] border-2 border-hardbox bg-surface-raised p-6 text-center shadow-[4px_4px_0_var(--color-hardbox-offset)]">
-      <h2 className="plus-disp text-xl font-bold text-ink-plus">No curations yet</h2>
+      <h2 className="plus-disp text-xl font-bold text-ink-plus">
+        No curations yet
+      </h2>
       <p className="mt-2 text-sm leading-relaxed text-ink2">
-        The recent feed shows videos as people curate them onto topics across wiki+. Be the first —
-        find a topic and add a video with a context note.
+        The recent feed shows videos as people curate them onto topics across
+        wiki+. Be the first — find a topic and add a video with a context note.
       </p>
       <Link
         href="/"
-        className="mt-5 inline-flex min-h-[48px] items-center gap-2 border-2 border-hardbox bg-brand px-5 py-2.5 text-base font-bold text-white shadow-[4px_4px_0_var(--color-hardbox-offset)] transition hover:translate-x-1 hover:translate-y-1 hover:shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hardbox"
+        className="mt-5 inline-flex min-h-[48px] items-center gap-2 border-2 border-hardbox bg-brand px-5 py-2.5 text-base font-bold text-white shadow-[4px_4px_0_var(--color-hardbox-offset)] transition hover:translate-x-1 hover:translate-y-1 hover:shadow-none"
       >
         Find a topic <span aria-hidden>→</span>
       </Link>
@@ -389,7 +405,7 @@ function RecentEmptyPanel() {
 }
 
 // ── Error (initial read failed, §4.3): an honest line + a Try-again button (one keyboard action),
-//    never a spinner-forever. The header still renders (the Shell provides it). ──
+//    never a spinner-forever. The header still renders (FeedShell provides it). ──
 function InitialError({
   heading,
   body,
@@ -406,7 +422,7 @@ function InitialError({
       <button
         type="button"
         onClick={onRetry}
-        className="mt-5 inline-flex min-h-[48px] items-center border-2 border-hardbox bg-surface-raised px-5 py-2.5 text-base font-bold text-ink-plus shadow-[4px_4px_0_var(--color-hardbox-offset)] transition hover:translate-x-1 hover:translate-y-1 hover:shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hardbox"
+        className="mt-5 inline-flex min-h-[48px] items-center border-2 border-hardbox bg-surface-raised px-5 py-2.5 text-base font-bold text-ink-plus shadow-[4px_4px_0_var(--color-hardbox-offset)] transition hover:translate-x-1 hover:translate-y-1 hover:shadow-none"
       >
         Try again
       </button>
@@ -415,25 +431,31 @@ function InitialError({
 }
 
 // ── The tail region (§3.5 / §4.4) — the load-more status that doubles as the keyboard fallback. It
-//    is an aria-live polite region. Four states:
-//      idle    → the always-present "Show more curations" button (keyboard/AT + stalled-observer
-//                fallback; the invisible sentinel drives normal scroll).
-//      loading → "Loading more curations…" (aria-busy), the button disabled.
-//      error   → "Couldn't load more — Try again" (a real button; loaded items stay).
-//      end     → the end-of-feed marker + a "Back to top" button.
+//    is an aria-live polite region. It is one button whose words change, so it keeps the focus from one
+//    state to the next:
+//      idle    → "Show more curations" (keyboard/AT + stalled-observer fallback; the invisible sentinel
+//                drives normal scroll).
+//      loading → "Loading more curations…" (aria-busy), and pressing it does nothing.
+//      error   → "Couldn't load more curations." with "Try again" (loaded items stay).
+//      end     → the end-of-feed marker + "Back to top".
+const TAIL_BUTTON: Record<TailState, string> = {
+  idle: "Show more curations",
+  loading: "Loading more curations…",
+  error: "Try again",
+  end: "Back to top",
+};
+
 function Tail({
   state,
   endPrimary,
   endSecondary,
   onMore,
-  onRetry,
   onBackToTop,
 }: {
   state: TailState;
   endPrimary: string;
   endSecondary: string;
   onMore: () => void;
-  onRetry: () => void;
   onBackToTop: () => void;
 }) {
   return (
@@ -442,40 +464,27 @@ function Tail({
       aria-busy={state === "loading"}
       className="w-full max-w-[460px] text-center"
     >
-      {state === "end" ? (
-        <>
-          <p className="plus-disp text-lg font-bold text-ink-plus">{endPrimary}</p>
+      {state === "end" && (
+        <div className="mb-5">
+          <p className="plus-disp text-lg font-bold text-ink-plus">
+            {endPrimary}
+          </p>
           <p className="mt-1 text-sm text-ink2">{endSecondary}</p>
-          <button
-            type="button"
-            onClick={onBackToTop}
-            className="mt-5 inline-flex min-h-[44px] items-center border-2 border-hardbox bg-surface-raised px-4 py-2 text-sm font-bold text-ink-plus shadow-[3px_3px_0_var(--color-hardbox-offset)] transition hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hardbox"
-          >
-            Back to top
-          </button>
-        </>
-      ) : state === "error" ? (
-        <p className="text-sm font-bold text-ink-plus">
-          Couldn&apos;t load more —{" "}
-          <button
-            type="button"
-            onClick={onRetry}
-            className="text-link underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
-          >
-            Try again
-          </button>
-        </p>
-      ) : state === "loading" ? (
-        <p className="text-sm font-semibold text-ink2">Loading more curations…</p>
-      ) : (
-        <button
-          type="button"
-          onClick={onMore}
-          className="inline-flex min-h-[44px] w-full items-center justify-center border-2 border-hardbox bg-surface-raised px-4 py-2 text-sm font-bold text-ink-plus shadow-[3px_3px_0_var(--color-hardbox-offset)] transition hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hardbox"
-        >
-          Show more curations
-        </button>
+        </div>
       )}
+      {state === "error" && (
+        <p className="mb-3 text-sm font-bold text-ink-plus">
+          Couldn&apos;t load more curations.
+        </p>
+      )}
+      <button
+        type="button"
+        onClick={state === "end" ? onBackToTop : onMore}
+        className={`inline-flex min-h-[44px] items-center justify-center border-2 border-hardbox bg-surface-raised px-4 py-2 text-sm font-bold text-ink-plus shadow-[3px_3px_0_var(--color-hardbox-offset)] transition hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none aria-disabled:cursor-default aria-disabled:border-transparent aria-disabled:bg-transparent aria-disabled:font-semibold aria-disabled:text-ink2 aria-disabled:shadow-none aria-disabled:hover:translate-x-0 aria-disabled:hover:translate-y-0 ${state === "end" ? "" : "w-full"}`}
+        {...whileSaving(state === "loading")}
+      >
+        {TAIL_BUTTON[state]}
+      </button>
     </div>
   );
 }

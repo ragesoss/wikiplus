@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { Clip } from "@/lib/data/types";
 import { AUTH_COPY } from "@/lib/auth/microcopy";
+import { whileSaving } from "@/lib/ui/whileSaving";
 import {
   REMOVAL_NOTE_MAXLENGTH,
   REMOVAL_REASON_LABELS,
@@ -11,6 +12,7 @@ import {
   composeRemovalReason,
   type RemovalReasonCategory,
 } from "@/lib/curation/removal-reason";
+import { ModalHeader } from "./ModalHeader";
 import { ModalShell } from "./ModalShell";
 import type { SubmitOutcome } from "./useCurateSubmit";
 
@@ -45,7 +47,7 @@ export function RemoveConfirmDialog({
   onConfirm,
 }: {
   clip: Clip;
-  /** Cancel / close (no removal). Focus returns to the Remove trigger (ModalShell prevActive). */
+  /** Cancel / close (no removal). Focus returns to the Remove trigger (ModalShell). */
   onClose: () => void;
   /**
    * Run the removal (host owns the write + removal + focus). Receives the OPTIONAL composed reason
@@ -121,19 +123,7 @@ export function RemoveConfirmDialog({
       initialFocusSelector="button[data-remove-cancel]"
     >
       <div className="plus-card">
-        <div className="flex items-center justify-between border-b-2 border-hardbox bg-brand px-3 py-2 text-white">
-          <h2 id={titleId} className="plus-disp text-lg font-bold">
-            Remove this clip?
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cancel"
-            className="text-lg font-bold"
-          >
-            ✕
-          </button>
-        </div>
+        <ModalHeader titleId={titleId} title="Remove this clip?" onClose={onClose} />
         <div className="space-y-4 p-4">
           <p className="text-[12px] font-bold text-ink-plus">{clip.caption}</p>
           {/* The SOFT/REVERSIBLE framing (§5.1, verbatim) — the deliberate contrast with D2's
@@ -200,7 +190,7 @@ export function RemoveConfirmDialog({
               ref={alertRef}
               role="alert"
               tabIndex={-1}
-              className="border-2 border-accred bg-[#FDEDED] px-3 py-2 text-[12px] font-semibold text-accred"
+              className="border-2 border-accred bg-danger-wash px-3 py-2 text-[12px] font-semibold text-accred"
             >
               Couldn&apos;t remove — please try again.
             </div>
@@ -229,9 +219,9 @@ export function RemoveConfirmDialog({
             <button
               type="button"
               onClick={() => void confirm()}
-              disabled={pending}
               style={{ backgroundColor: DESTRUCTIVE_RED }}
-              className="border-2 border-hardbox px-3 py-2 text-sm font-bold text-white hover:shadow-[2px_2px_0_var(--color-hardbox-offset)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:shadow-none"
+              className="border-2 border-hardbox px-3 py-2 text-sm font-bold text-white hover:shadow-[2px_2px_0_var(--color-hardbox-offset)] aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:shadow-none"
+              {...whileSaving(pending)}
             >
               {pending ? "Removing…" : "Remove clip"}
             </button>

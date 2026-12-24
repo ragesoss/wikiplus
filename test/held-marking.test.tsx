@@ -110,11 +110,14 @@ describe("ClipCard — reviewer Hold/Approve affordances (design §4.1 matrix)",
     expect(onApprove).toHaveBeenCalledWith(expect.objectContaining({ id: "c1" }));
   });
 
-  it("in flight shows the busy WORD and disables the control (no double-submit)", () => {
-    renderCard({ held: undefined }, { canHold: true, reviewInFlight: true });
-    const btn = screen.getByRole("button", { name: /Hold for review/ });
-    expect(btn).toHaveTextContent("Holding…");
-    expect(btn).toBeDisabled();
+  it("in flight shows the busy WORD, ignores a press, and keeps the focus (no double-submit)", async () => {
+    const onHold = vi.fn();
+    renderCard({ held: undefined }, { canHold: true, reviewInFlight: true, onHold });
+    const btn = screen.getByRole("button", { name: "Holding…" });
+    expect(btn).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(btn);
+    expect(onHold).not.toHaveBeenCalled();
+    expect(btn).toHaveFocus();
   });
 
   it("the reviewer row is a DISTINCT group from the D2 owner row", () => {
