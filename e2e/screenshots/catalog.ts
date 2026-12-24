@@ -274,10 +274,10 @@ export async function applyStub(page: Page, profile: StubProfile): Promise<void>
         qid: "Q189603",
         title: "Cellular respiration",
         article: SUGGESTION_ARTICLE_HTML,
-        // Append one PORTRAIT (9:16) candidate so the PinnedPlayer's narrowed vertical dock + its
-        // action row can be captured at the stressing width (issue #123 §6).
+        // The fifth and last one the page shows is PORTRAIT (9:16), so the PinnedPlayer's narrowed
+        // vertical dock + its action row can be captured at the stressing width (issue #123 §6).
         youtube: () => [
-          ...RESP_YT_ITEMS,
+          ...RESP_YT_ITEMS.slice(0, 4),
           {
             videoId: "resp006",
             title: PINNED_VERTICAL_CAPTION,
@@ -589,7 +589,7 @@ async function openPinnedPlayer(page: Page): Promise<void> {
   await page.waitForTimeout(200);
 }
 
-/** The caption of the portrait (9:16) candidate appended to the `suggestions` YouTube stub (above)
+/** The caption of the portrait (9:16) candidate in the `suggestions` YouTube stub (above), there
  *  so the PinnedPlayer's narrowed VERTICAL dock + its action row can be captured (issue #123 §6). */
 const PINNED_VERTICAL_CAPTION = "Cellular respiration in 60 seconds";
 
@@ -1422,7 +1422,7 @@ export const SCENES: Scene[] = [
     setup: freshSuggestions,
     ready: topicReady,
     prepare: dismissFromPinnedPlayer,
-    clip: "fullPage",
+    clip: "viewport",
   },
 
   // ── Unified SLIM mobile player (mobile-player-slim.md) — all mobile-only states ──

@@ -48,7 +48,20 @@ async function capture(page: Page, path: string, clip: Clip, viewportWidth: numb
   } else if (clip === "viewport") {
     await page.screenshot({ path });
   } else if (typeof clip === "string") {
-    await page.locator(clip).first().screenshot({ path });
+    // Cut out of the whole page, so that nothing scrolls: the header would collapse, which moves the page
+    // under the frame, and it would cover the top of a tall element.
+    const box = await page.locator(clip).first().evaluate((element) => {
+      const { left, top, right, bottom } = element.getBoundingClientRect();
+      const x = Math.floor(left + window.scrollX);
+      const y = Math.floor(top + window.scrollY);
+      return {
+        x,
+        y,
+        width: Math.ceil(right + window.scrollX) - x,
+        height: Math.ceil(bottom + window.scrollY) - y,
+      };
+    });
+    await page.screenshot({ path, fullPage: true, clip: box });
   } else {
     await page.screenshot({
       path,
