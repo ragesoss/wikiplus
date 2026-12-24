@@ -391,6 +391,11 @@ describe("AC23 — /contribute", () => {
       expect.objectContaining({
         topicQid: "Q146",
         contextNote: "Mostly fact.",
+        // No creator was given, and nothing pretends otherwise.
+        creator: expect.objectContaining({
+          handle: "",
+          name: "Creator not resolved",
+        }),
       }),
     );
     expect(

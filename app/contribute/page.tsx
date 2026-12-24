@@ -169,8 +169,9 @@ export default function ContributePage() {
         thumbnailUrl: parsed.thumbnailUrl,
         caption: contextNote.trim().slice(0, 80),
         creator: {
-          handle: handle.trim() || "@unknown",
-          name: handle.trim() || "Unknown creator",
+          // Left empty, the credit says so. It must never read like a real person (CURATION §5.5).
+          handle: handle.trim(),
+          name: handle.trim() || "Creator not resolved",
           platform: parsed.platform,
         },
         contextNote: contextNote.trim(),
