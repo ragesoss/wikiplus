@@ -89,8 +89,8 @@ export function FeedPanel({ children }: { children: ReactNode }) {
   );
 }
 
-/** The feed before its first page arrives: one item's own stage and panel, in grey, so the video and
- *  the note land exactly where their placeholders were. */
+/** The feed before its first page arrives: one item in grey, in the order of `RecentFeedItem` (title, note,
+ *  chips, creator) and with its spacing, so the words land where their placeholders were. */
 export function FeedSkeleton({ label }: { label: string }) {
   return (
     <div aria-busy="true" className="min-h-0 flex-1">
@@ -101,12 +101,12 @@ export function FeedSkeleton({ label }: { label: string }) {
         <div className="feed-stage">
           <div className="feed-frame-landscape animate-pulse bg-neutral-800" />
         </div>
-        <div className="feed-panel bg-[var(--color-content-white)] px-5 py-4">
-          <div className="h-4 w-3/4 animate-pulse rounded bg-hardbox/10" />
-          <div className="mt-3 border-2 border-hardbox/20 bg-surface-raised p-4">
-            <div className="h-7 w-1/2 animate-pulse rounded bg-hardbox/10" />
+        <div className="feed-panel bg-[var(--color-content-white)] px-5 py-3">
+          <div className="h-5 w-3/4 animate-pulse rounded bg-hardbox/10" />
+          <div className="mt-2 border-2 border-hardbox/20 bg-surface-raised p-3">
+            <div className="h-20 w-full animate-pulse rounded bg-hardbox/10" />
             <div className="mt-3 h-5 w-2/3 animate-pulse rounded bg-hardbox/10" />
-            <div className="mt-3 h-20 w-full animate-pulse rounded bg-hardbox/10" />
+            <div className="mt-3 h-7 w-1/2 animate-pulse rounded bg-hardbox/10" />
           </div>
         </div>
       </div>

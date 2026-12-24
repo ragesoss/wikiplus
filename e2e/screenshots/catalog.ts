@@ -1677,7 +1677,7 @@ export const SCENES: Scene[] = [
     focus: true,
     group: "Recent feed",
     label: "Recent feed — populated (top of feed)",
-    note: "The normal feed: a full-viewport item with the video stage + the reused CurationBlock trust layer, jump-to-topic link, and read-only upvote count. Logged-out AND logged-in (the same feed; only the header auth differs).",
+    note: "The normal feed: a full-viewport item with the video stage, the curation card with the note first, the jump-to-topic link, and the read-only upvote count. Logged-out AND logged-in (the same feed; only the header auth differs).",
     route: "/recent",
     stub: "curated",
     ready: recentPopulatedReady,

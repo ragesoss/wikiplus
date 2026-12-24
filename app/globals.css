@@ -526,8 +526,8 @@ html:has(header.header-shared) body {
 /* ── A curation feed's item (docs/design/ux-joy-pass.md §3.4; components/recent). ──────────────────
    One item fills the feed's track. On an upright phone the video sits above its note; in a window clearly
    wider than tall, and on a phone turned sideways, they sit side by side. A video is never cropped, and its
-   title, its creator, and the row with "Next" are never pushed out of the window: the frame takes the largest box
-   of the video's shape that leaves room for them. So the box it is measured against is a size container: the
+   title, the note's first line, and the row with "Next" are never pushed out of the window: the frame takes the
+   largest box of the video's shape that leaves room for them. So the box it is measured against is a size container: the
    whole item when it is stacked, the stage when it is side by side. e2e/feed-fit.spec.ts checks all of this. */
 .feed-item {
   display: flex;
