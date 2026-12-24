@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { RESP_YT_ITEMS, stubCommon, type YouTubeItemStub } from "../fixtures";
+import { RESP_YT_ITEMS, stubCommon, youtubeBody, type YouTubeItemStub } from "../fixtures";
 import { signIn } from "../auth";
 
 // ── wiki+ screenshot scene catalog ──────────────────────────────────────────────────────────────
@@ -738,6 +738,99 @@ async function openMobileDockTopParked(page: Page): Promise<void> {
   await page.waitForTimeout(150);
 }
 
+// ── Status message, windows, and what the page says when a read fails (design ux-joy-pass.md) ──
+
+/** Setup — give every capture its own video ids. A dismissal is shared and saved by video id, and the
+ *  seeded DB isn't reset between captures, so hiding a suggestion here would hide it in the next one. */
+async function freshSuggestions(page: Page): Promise<void> {
+  const run = Date.now().toString(36);
+  await page.route("**/youtube/v3/search**", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: youtubeBody(RESP_YT_ITEMS.map((v) => ({ ...v, videoId: `${v.videoId}-${run}` }))),
+    })
+  );
+}
+
+/** Hide the first suggestion and wait for the message that offers to undo it. */
+async function hideSuggestion(page: Page): Promise<void> {
+  await page.getByRole("button", { name: /^Dismiss as not relevant:/ }).first().click();
+  await page.getByRole("button", { name: "Undo" }).waitFor();
+  await page.waitForTimeout(250);
+}
+
+/** Lose the connection, then vote: the vote is rolled back and the message says so. */
+async function failVote(page: Page): Promise<void> {
+  await failTopicReads(page);
+  await page.getByRole("button", { name: /^Upvote this clip/ }).first().click();
+  await page.getByRole("region", { name: "Status message" }).waitFor();
+  await page.waitForTimeout(250);
+}
+
+/** Abort every Server Action of the Topic page (its reads and its writes are POSTs to its own route). */
+async function failTopicReads(page: Page): Promise<void> {
+  await page.route("**/topic/**", (route) =>
+    route.request().method() === "POST" ? route.abort() : route.continue()
+  );
+}
+
+/** Abort the title lookup, so nobody knows which article the address means. */
+async function failTopicLookup(page: Page): Promise<void> {
+  await page.route("**/w/api.php**", (route) => route.abort());
+}
+
+/** Answer the title lookup with an article that has no Wikidata ID. */
+async function noWikidataEntry(page: Page): Promise<void> {
+  await page.route("**/w/api.php**", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        query: { pages: { "1": { pageid: 1, ns: 0, title: "Quokka", displaytitle: "Quokka" } } },
+      }),
+    })
+  );
+}
+
+/** Wait for a failed read's "Try again". */
+async function tryAgainReady(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Try again" }).first().waitFor({ timeout: 8000 });
+  await page.waitForTimeout(300);
+}
+
+/** Open the contents list on a phone. */
+async function openContents(page: Page): Promise<void> {
+  await page.getByRole("button", { name: /^Contents/ }).click();
+  await page.waitForTimeout(150);
+}
+
+/** Open the Curate window on the first suggestion. */
+async function openCurateWindow(page: Page): Promise<void> {
+  await page.getByRole("button", { name: /^Curate this clip/ }).first().click();
+  await page.getByRole("dialog").waitFor();
+  await page.waitForTimeout(200);
+}
+
+/** Start a note, then press Esc: the window asks before it throws the note away. */
+async function leaveUnsavedNote(page: Page): Promise<void> {
+  await openCurateWindow(page);
+  await page.locator('[name="note"]').fill("A clear walk through the steps, with one");
+  await page.keyboard.press("Escape");
+  await page.getByRole("alertdialog").waitFor();
+  await page.waitForTimeout(150);
+}
+
+/** Publish with a login that has run out: the window stays open, with the note in it. */
+async function publishAfterLoginEnded(page: Page): Promise<void> {
+  await openCurateWindow(page);
+  const window = page.getByRole("dialog");
+  await window.locator('[name="note"]').fill("A clear walk through the steps, with one simplification.");
+  await window.getByRole("checkbox").first().check();
+  await page.context().clearCookies();
+  await window.getByRole("button", { name: /Publish/ }).click();
+  await window.getByRole("link", { name: /Log in from a new tab/ }).waitFor();
+  await page.waitForTimeout(150);
+}
+
 /** Reveal the mobile header search (icon → expanded field). */
 async function revealMobileSearch(page: Page): Promise<void> {
   await page.locator("header.header-shared").waitFor();
@@ -765,7 +858,7 @@ export const SCENES: Scene[] = [
     skins: ["light", "zine-dark"],
     group: "Home",
     label: "Home — landing page",
-    note: "Daylight Projector header + Find-a-topic search + the 'Recently curated' topic list.",
+    note: "Daylight Projector header + Find-a-topic search beside the latest curation + the 'Recently curated' topic list.",
     route: "/",
     stub: "plain",
     ready: homeReady,
@@ -991,6 +1084,21 @@ export const SCENES: Scene[] = [
     clip: SEL_TOC,
   },
 
+  {
+    id: "topic-toc-mobile",
+    skins: ["light", "zine-dark"],
+    group: "Topic · overview & TOC",
+    label: "Table of contents — opened on a phone",
+    note: "Below 1024px the contents are a closed bar that opens in place, so the first video isn't a screen further down.",
+    route: "/topic/Photosynthesis/",
+    stub: "curated",
+    ready: topicReady,
+    prepare: openContents,
+    viewports: ["mobile"],
+    auth: ["out"],
+    clip: SEL_TOC,
+  },
+
   // ── General Strip — the three states ──
   {
     id: "general-curated",
@@ -1019,7 +1127,7 @@ export const SCENES: Scene[] = [
     skins: ["light", "zine-dark"],
     group: "General Strip",
     label: "General Strip — empty",
-    note: "Uncurated topic with no candidates yet.",
+    note: "No videos and no suggestions: one line and one next step. Logged out it invites the reader to log in; signed in it offers the two searches and ＋ Add video.",
     route: "/topic/Cat/",
     stub: "empty",
     ready: topicReady,
@@ -1120,7 +1228,7 @@ export const SCENES: Scene[] = [
     id: "topic-settled-empty",
     group: "Topic · loading & states",
     label: "Topic — settled, genuinely empty (legitimate bootstrap)",
-    note: "A real topic that settled with 0 curated and 0 suggestions: the legitimate empty/weigh-in copy. Distinct from loading and from error.",
+    note: "A real topic that settled with 0 curated and 0 suggestions: the band says 'No videos yet' once, the overview card shows no 0, and there is no side column. Distinct from loading and from error.",
     route: "/topic/Cat/",
     stub: "empty",
     ready: topicReady,
@@ -1136,6 +1244,120 @@ export const SCENES: Scene[] = [
     setup: failTopicArticle,
     ready: topicErrorReady,
     clip: "fullPage",
+  },
+
+  {
+    id: "topic-videos-error",
+    group: "Topic · loading & states",
+    label: "Topic — videos failed to load (Try again in the overview card)",
+    note: "The article is fine and the topic's videos couldn't be read. The overview card says so once, near the top at every width; no band and no side column show with it.",
+    route: "/topic/Photosynthesis/",
+    stub: "curated",
+    setup: failTopicReads,
+    ready: tryAgainReady,
+    viewports: ["desktop", "mobile"],
+    auth: ["out"],
+    clip: "viewport",
+  },
+  {
+    id: "topic-lookup-error",
+    group: "Topic · loading & states",
+    label: "Topic — Wikipedia can't be reached (Try again)",
+    note: "The title lookup didn't get through, which says nothing about whether the article exists: the title from the address, the error card, and no plus side.",
+    route: "/topic/Quokka/",
+    stub: "plain",
+    setup: failTopicLookup,
+    ready: tryAgainReady,
+    viewports: ["desktop", "mobile"],
+    auth: ["out"],
+    clip: "viewport",
+  },
+  {
+    id: "topic-not-in-wikidata",
+    group: "Topic · loading & states",
+    label: "Topic — the article isn't in Wikidata",
+    note: "The article loads, and the band gives the reason there is nothing to attach a video to. No buttons and no Watch.",
+    route: "/topic/Quokka/",
+    stub: "suggestions",
+    setup: noWikidataEntry,
+    ready: topicReady,
+    viewports: ["desktop"],
+    auth: ["in"],
+    clip: "viewport",
+  },
+
+  // ── Topic — the status message ──
+  // One floating message says what just happened. It is fixed to the window, so these are viewport shots.
+  {
+    id: "status-undo",
+    skins: ["light", "zine-dark"],
+    group: "Topic · status message",
+    label: "Status message — hidden, with Undo",
+    note: "After '✕ Not relevant' on a card: the next card has the focus and the message offers Undo until it is used or closed.",
+    route: "/topic/Cellular_respiration/",
+    stub: "suggestions",
+    setup: freshSuggestions,
+    ready: topicReady,
+    prepare: hideSuggestion,
+    viewports: ["desktop", "mobile"],
+    auth: ["in"],
+    clip: "viewport",
+  },
+  {
+    id: "status-problem",
+    group: "Topic · status message",
+    label: "Status message — it didn't work",
+    note: "A vote with no connection: the count is rolled back and the message says so. The glyph and a word carry the type, not the color.",
+    route: "/topic/Photosynthesis/",
+    stub: "curated",
+    ready: topicReady,
+    prepare: failVote,
+    viewports: ["desktop", "mobile"],
+    auth: ["in"],
+    clip: "viewport",
+  },
+
+  // ── Windows that hold a note ──
+  {
+    id: "window-curate",
+    skins: ["light", "zine-dark"],
+    group: "Windows",
+    label: "Curate this clip",
+    note: "The window a suggestion is curated in, as it opens.",
+    route: "/topic/Cellular_respiration/",
+    stub: "suggestions",
+    ready: topicReady,
+    prepare: openCurateWindow,
+    viewports: ["desktop", "mobile"],
+    auth: ["in"],
+    clip: "viewport",
+  },
+  {
+    id: "window-discard-note",
+    skins: ["light", "zine-dark"],
+    group: "Windows",
+    label: "Leaving a half-written note",
+    note: "Esc, a click outside, ✕, Cancel, and Back ask first. The note stays in view and 'Keep writing' has the focus.",
+    route: "/topic/Cellular_respiration/",
+    stub: "suggestions",
+    ready: topicReady,
+    prepare: leaveUnsavedNote,
+    viewports: ["desktop", "mobile"],
+    auth: ["in"],
+    clip: "viewport",
+  },
+  {
+    id: "window-login-ended",
+    group: "Windows",
+    label: "The login ran out while writing",
+    note: "The window stays open with everything in it and offers a login in a new tab. Nothing is lost.",
+    route: "/topic/Cellular_respiration/",
+    stub: "suggestions",
+    ready: topicReady,
+    prepare: publishAfterLoginEnded,
+    viewports: ["desktop", "mobile"],
+    auth: ["in"],
+    clip: "viewport",
   },
 
   // ── Players ──
@@ -1180,12 +1402,13 @@ export const SCENES: Scene[] = [
   {
     id: "pinned-player-post-dismiss",
     group: "Players",
-    label: "PinnedPlayer — post-dismiss (dock closed, focus to band)",
+    label: "PinnedPlayer — post-dismiss (dock closed, focus to band, Undo offered)",
     note: "After ✦ Not relevant from the dock (issue #123 State L): the playing candidate is optimistically hidden, the dock + iframe tear down, and focus returns to the General band heading — the watch→decide→back-to-the-list loop, no autoplay of an unrequested clip. Signed-in only (the Not-relevant button is gated, not shown, logged out).",
     route: "/topic/Cellular_respiration/",
     stub: "suggestions",
     viewports: ["desktop"],
     auth: ["in"],
+    setup: freshSuggestions,
     ready: topicReady,
     prepare: dismissFromPinnedPlayer,
     clip: "fullPage",
@@ -1244,6 +1467,20 @@ export const SCENES: Scene[] = [
     stub: "suggestions",
     viewports: ["mobile"],
     auth: ["out"],
+    ready: topicReady,
+    prepare: openMobileDockCurate,
+    clip: "viewport",
+  },
+  {
+    id: "mobile-player-vote",
+    skins: ["light", "zine-dark"],
+    group: "Players · mobile unified",
+    label: "Mobile dock — Curate reveal on a curated clip (signed in)",
+    note: "The Curate inline expander open on a curated clip, signed in: 'Found this useful?' and the upvote at finger size, in step with the card's own.",
+    route: "/topic/Photosynthesis/",
+    stub: "curated",
+    viewports: ["mobile"],
+    auth: ["in"],
     ready: topicReady,
     prepare: openMobileDockCurate,
     clip: "viewport",
