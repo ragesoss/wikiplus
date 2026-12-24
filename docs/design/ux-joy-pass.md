@@ -176,6 +176,9 @@ nor the side column has a video. When every video belongs to a section, the band
 - **Suggestion:** the title is plain text under the thumbnail. Below it, only the creator's name and
   platform link out.
 - Section links on cards get a 24 px tall target.
+- **Every other place that credits a creator** follows the same rules. The strip, the hero card, and both
+  players show "@handle · YouTube" on one line. Where the handle isn't known, the creator's name takes its
+  place. The profile uses the side card's credit, so a creator without an address isn't a link there either.
 
 ### 4.6 Overview card (AC10)
 
