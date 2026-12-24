@@ -313,6 +313,9 @@ because the button itself shows the result.
 - **A video that becomes the hero takes the focus along**, to its "Unmark hero" button. Clearing it takes
   the focus back to its "Make hero" button in the row, and so does a save that fails.
 - **Tab stays inside an open window**, also when nothing in the window has the focus.
+- **The phone search takes the focus within the tap that opens it**, and gives it back to the magnifier
+  within the tap or key press that closes it. iOS brings up its keyboard only when the focus moves during
+  the tap itself, and a key pressed in between must land on something.
 - None of these scroll the page. The one exception: if the card that gets the focus is out of view, the
   page moves just enough to show it.
 
