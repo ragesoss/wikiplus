@@ -100,6 +100,66 @@
     "focus": true
   },
   {
+    "id": "topic-article-wikitable",
+    "group": "Topic · article tables",
+    "label": "Floated wikitable — right float, centered header cells",
+    "viewport": "desktop",
+    "auth": "out",
+    "skin": "light",
+    "file": "topic-article-wikitable-desktop-logged-out.png",
+    "focus": true
+  },
+  {
+    "id": "topic-article-wikitable",
+    "group": "Topic · article tables",
+    "label": "Floated wikitable — right float, centered header cells",
+    "viewport": "desktop",
+    "auth": "out",
+    "skin": "zine-dark",
+    "file": "topic-article-wikitable-desktop-logged-out-zine-dark.png",
+    "focus": true
+  },
+  {
+    "id": "topic-article-wikitable",
+    "group": "Topic · article tables",
+    "label": "Floated wikitable — right float, centered header cells",
+    "viewport": "tablet",
+    "auth": "out",
+    "skin": "light",
+    "file": "topic-article-wikitable-tablet-logged-out.png",
+    "focus": true
+  },
+  {
+    "id": "topic-article-wikitable",
+    "group": "Topic · article tables",
+    "label": "Floated wikitable — right float, centered header cells",
+    "viewport": "tablet",
+    "auth": "out",
+    "skin": "zine-dark",
+    "file": "topic-article-wikitable-tablet-logged-out-zine-dark.png",
+    "focus": true
+  },
+  {
+    "id": "topic-article-wikitable",
+    "group": "Topic · article tables",
+    "label": "Floated wikitable — right float, centered header cells",
+    "viewport": "mobile",
+    "auth": "out",
+    "skin": "light",
+    "file": "topic-article-wikitable-mobile-logged-out.png",
+    "focus": true
+  },
+  {
+    "id": "topic-article-wikitable",
+    "group": "Topic · article tables",
+    "label": "Floated wikitable — right float, centered header cells",
+    "viewport": "mobile",
+    "auth": "out",
+    "skin": "zine-dark",
+    "file": "topic-article-wikitable-mobile-logged-out-zine-dark.png",
+    "focus": true
+  },
+  {
     "id": "topic-complete-overview",
     "group": "Topic · marked complete",
     "label": "＋plus card — marked complete (thin cap + counts + Reopen)",
@@ -257,6 +317,36 @@
     "auth": "in",
     "skin": "light",
     "file": "recent-feed-populated-desktop-logged-in.png",
+    "focus": true
+  },
+  {
+    "id": "watchlist-populated",
+    "group": "Watchlist",
+    "label": "Watchlist feed — populated (signed-in)",
+    "viewport": "mobile",
+    "auth": "in",
+    "skin": "light",
+    "file": "watchlist-populated-mobile-logged-in.png",
+    "focus": true
+  },
+  {
+    "id": "watchlist-populated",
+    "group": "Watchlist",
+    "label": "Watchlist feed — populated (signed-in)",
+    "viewport": "tablet",
+    "auth": "in",
+    "skin": "light",
+    "file": "watchlist-populated-tablet-logged-in.png",
+    "focus": true
+  },
+  {
+    "id": "watchlist-populated",
+    "group": "Watchlist",
+    "label": "Watchlist feed — populated (signed-in)",
+    "viewport": "desktop",
+    "auth": "in",
+    "skin": "light",
+    "file": "watchlist-populated-desktop-logged-in.png",
     "focus": true
   },
   {
@@ -1120,6 +1210,26 @@
     "focus": false
   },
   {
+    "id": "topic-toc-mobile",
+    "group": "Topic · overview & TOC",
+    "label": "Table of contents — opened on a phone",
+    "viewport": "mobile",
+    "auth": "out",
+    "skin": "light",
+    "file": "topic-toc-mobile-mobile-logged-out.png",
+    "focus": false
+  },
+  {
+    "id": "topic-toc-mobile",
+    "group": "Topic · overview & TOC",
+    "label": "Table of contents — opened on a phone",
+    "viewport": "mobile",
+    "auth": "out",
+    "skin": "zine-dark",
+    "file": "topic-toc-mobile-mobile-logged-out-zine-dark.png",
+    "focus": false
+  },
+  {
     "id": "general-curated",
     "group": "General Strip",
     "label": "General Strip — curated",
@@ -1720,6 +1830,216 @@
     "focus": false
   },
   {
+    "id": "topic-videos-error",
+    "group": "Topic · loading & states",
+    "label": "Topic — videos failed to load (Try again in the overview card)",
+    "viewport": "desktop",
+    "auth": "out",
+    "skin": "light",
+    "file": "topic-videos-error-desktop-logged-out.png",
+    "focus": false
+  },
+  {
+    "id": "topic-videos-error",
+    "group": "Topic · loading & states",
+    "label": "Topic — videos failed to load (Try again in the overview card)",
+    "viewport": "mobile",
+    "auth": "out",
+    "skin": "light",
+    "file": "topic-videos-error-mobile-logged-out.png",
+    "focus": false
+  },
+  {
+    "id": "topic-lookup-error",
+    "group": "Topic · loading & states",
+    "label": "Topic — Wikipedia can't be reached (Try again)",
+    "viewport": "desktop",
+    "auth": "out",
+    "skin": "light",
+    "file": "topic-lookup-error-desktop-logged-out.png",
+    "focus": false
+  },
+  {
+    "id": "topic-lookup-error",
+    "group": "Topic · loading & states",
+    "label": "Topic — Wikipedia can't be reached (Try again)",
+    "viewport": "mobile",
+    "auth": "out",
+    "skin": "light",
+    "file": "topic-lookup-error-mobile-logged-out.png",
+    "focus": false
+  },
+  {
+    "id": "topic-not-in-wikidata",
+    "group": "Topic · loading & states",
+    "label": "Topic — the article isn't in Wikidata",
+    "viewport": "desktop",
+    "auth": "in",
+    "skin": "light",
+    "file": "topic-not-in-wikidata-desktop-logged-in.png",
+    "focus": false
+  },
+  {
+    "id": "status-undo",
+    "group": "Topic · status message",
+    "label": "Status message — hidden, with Undo",
+    "viewport": "desktop",
+    "auth": "in",
+    "skin": "light",
+    "file": "status-undo-desktop-logged-in.png",
+    "focus": false
+  },
+  {
+    "id": "status-undo",
+    "group": "Topic · status message",
+    "label": "Status message — hidden, with Undo",
+    "viewport": "desktop",
+    "auth": "in",
+    "skin": "zine-dark",
+    "file": "status-undo-desktop-logged-in-zine-dark.png",
+    "focus": false
+  },
+  {
+    "id": "status-undo",
+    "group": "Topic · status message",
+    "label": "Status message — hidden, with Undo",
+    "viewport": "mobile",
+    "auth": "in",
+    "skin": "light",
+    "file": "status-undo-mobile-logged-in.png",
+    "focus": false
+  },
+  {
+    "id": "status-undo",
+    "group": "Topic · status message",
+    "label": "Status message — hidden, with Undo",
+    "viewport": "mobile",
+    "auth": "in",
+    "skin": "zine-dark",
+    "file": "status-undo-mobile-logged-in-zine-dark.png",
+    "focus": false
+  },
+  {
+    "id": "status-problem",
+    "group": "Topic · status message",
+    "label": "Status message — it didn't work",
+    "viewport": "desktop",
+    "auth": "in",
+    "skin": "light",
+    "file": "status-problem-desktop-logged-in.png",
+    "focus": false
+  },
+  {
+    "id": "status-problem",
+    "group": "Topic · status message",
+    "label": "Status message — it didn't work",
+    "viewport": "mobile",
+    "auth": "in",
+    "skin": "light",
+    "file": "status-problem-mobile-logged-in.png",
+    "focus": false
+  },
+  {
+    "id": "window-curate",
+    "group": "Windows",
+    "label": "Curate this clip",
+    "viewport": "desktop",
+    "auth": "in",
+    "skin": "light",
+    "file": "window-curate-desktop-logged-in.png",
+    "focus": false
+  },
+  {
+    "id": "window-curate",
+    "group": "Windows",
+    "label": "Curate this clip",
+    "viewport": "desktop",
+    "auth": "in",
+    "skin": "zine-dark",
+    "file": "window-curate-desktop-logged-in-zine-dark.png",
+    "focus": false
+  },
+  {
+    "id": "window-curate",
+    "group": "Windows",
+    "label": "Curate this clip",
+    "viewport": "mobile",
+    "auth": "in",
+    "skin": "light",
+    "file": "window-curate-mobile-logged-in.png",
+    "focus": false
+  },
+  {
+    "id": "window-curate",
+    "group": "Windows",
+    "label": "Curate this clip",
+    "viewport": "mobile",
+    "auth": "in",
+    "skin": "zine-dark",
+    "file": "window-curate-mobile-logged-in-zine-dark.png",
+    "focus": false
+  },
+  {
+    "id": "window-discard-note",
+    "group": "Windows",
+    "label": "Leaving a half-written note",
+    "viewport": "desktop",
+    "auth": "in",
+    "skin": "light",
+    "file": "window-discard-note-desktop-logged-in.png",
+    "focus": false
+  },
+  {
+    "id": "window-discard-note",
+    "group": "Windows",
+    "label": "Leaving a half-written note",
+    "viewport": "desktop",
+    "auth": "in",
+    "skin": "zine-dark",
+    "file": "window-discard-note-desktop-logged-in-zine-dark.png",
+    "focus": false
+  },
+  {
+    "id": "window-discard-note",
+    "group": "Windows",
+    "label": "Leaving a half-written note",
+    "viewport": "mobile",
+    "auth": "in",
+    "skin": "light",
+    "file": "window-discard-note-mobile-logged-in.png",
+    "focus": false
+  },
+  {
+    "id": "window-discard-note",
+    "group": "Windows",
+    "label": "Leaving a half-written note",
+    "viewport": "mobile",
+    "auth": "in",
+    "skin": "zine-dark",
+    "file": "window-discard-note-mobile-logged-in-zine-dark.png",
+    "focus": false
+  },
+  {
+    "id": "window-login-ended",
+    "group": "Windows",
+    "label": "The login ran out while writing",
+    "viewport": "desktop",
+    "auth": "in",
+    "skin": "light",
+    "file": "window-login-ended-desktop-logged-in.png",
+    "focus": false
+  },
+  {
+    "id": "window-login-ended",
+    "group": "Windows",
+    "label": "The login ran out while writing",
+    "viewport": "mobile",
+    "auth": "in",
+    "skin": "light",
+    "file": "window-login-ended-mobile-logged-in.png",
+    "focus": false
+  },
+  {
     "id": "player-modal",
     "group": "Players",
     "label": "PlayerModal — curated clip (blocking, desktop)",
@@ -1800,6 +2120,36 @@
     "focus": false
   },
   {
+    "id": "pinned-player-vertical",
+    "group": "Players",
+    "label": "PinnedPlayer — vertical 9:16 dock, action row (desktop)",
+    "viewport": "desktop",
+    "auth": "out",
+    "skin": "light",
+    "file": "pinned-player-vertical-desktop-logged-out.png",
+    "focus": false
+  },
+  {
+    "id": "pinned-player-vertical",
+    "group": "Players",
+    "label": "PinnedPlayer — vertical 9:16 dock, action row (desktop)",
+    "viewport": "desktop",
+    "auth": "in",
+    "skin": "light",
+    "file": "pinned-player-vertical-desktop-logged-in.png",
+    "focus": false
+  },
+  {
+    "id": "pinned-player-post-dismiss",
+    "group": "Players",
+    "label": "PinnedPlayer — post-dismiss (dock closed, focus to band, Undo offered)",
+    "viewport": "desktop",
+    "auth": "in",
+    "skin": "light",
+    "file": "pinned-player-post-dismiss-desktop-logged-in.png",
+    "focus": false
+  },
+  {
     "id": "mobile-player-slim-default",
     "group": "Players · mobile unified",
     "label": "Mobile dock — slim default (bottom-parked)",
@@ -1867,6 +2217,26 @@
     "auth": "out",
     "skin": "light",
     "file": "mobile-player-curate-loggedout-mobile-logged-out.png",
+    "focus": false
+  },
+  {
+    "id": "mobile-player-vote",
+    "group": "Players · mobile unified",
+    "label": "Mobile dock — Curate reveal on a curated clip (signed in)",
+    "viewport": "mobile",
+    "auth": "in",
+    "skin": "light",
+    "file": "mobile-player-vote-mobile-logged-in.png",
+    "focus": false
+  },
+  {
+    "id": "mobile-player-vote",
+    "group": "Players · mobile unified",
+    "label": "Mobile dock — Curate reveal on a curated clip (signed in)",
+    "viewport": "mobile",
+    "auth": "in",
+    "skin": "zine-dark",
+    "file": "mobile-player-vote-mobile-logged-in-zine-dark.png",
     "focus": false
   },
   {
@@ -2827,6 +3197,96 @@
     "auth": "in",
     "skin": "light",
     "file": "recent-feed-end-desktop-logged-in.png",
+    "focus": false
+  },
+  {
+    "id": "watchlist-gate",
+    "group": "Watchlist",
+    "label": "Watchlist — login gate (logged-out)",
+    "viewport": "mobile",
+    "auth": "out",
+    "skin": "light",
+    "file": "watchlist-gate-mobile-logged-out.png",
+    "focus": false
+  },
+  {
+    "id": "watchlist-gate",
+    "group": "Watchlist",
+    "label": "Watchlist — login gate (logged-out)",
+    "viewport": "tablet",
+    "auth": "out",
+    "skin": "light",
+    "file": "watchlist-gate-tablet-logged-out.png",
+    "focus": false
+  },
+  {
+    "id": "watchlist-gate",
+    "group": "Watchlist",
+    "label": "Watchlist — login gate (logged-out)",
+    "viewport": "desktop",
+    "auth": "out",
+    "skin": "light",
+    "file": "watchlist-gate-desktop-logged-out.png",
+    "focus": false
+  },
+  {
+    "id": "topic-watch-control",
+    "group": "Watchlist",
+    "label": "Topic watch control (overview panel foot)",
+    "viewport": "mobile",
+    "auth": "out",
+    "skin": "light",
+    "file": "topic-watch-control-mobile-logged-out.png",
+    "focus": false
+  },
+  {
+    "id": "topic-watch-control",
+    "group": "Watchlist",
+    "label": "Topic watch control (overview panel foot)",
+    "viewport": "mobile",
+    "auth": "in",
+    "skin": "light",
+    "file": "topic-watch-control-mobile-logged-in.png",
+    "focus": false
+  },
+  {
+    "id": "topic-watch-control",
+    "group": "Watchlist",
+    "label": "Topic watch control (overview panel foot)",
+    "viewport": "tablet",
+    "auth": "out",
+    "skin": "light",
+    "file": "topic-watch-control-tablet-logged-out.png",
+    "focus": false
+  },
+  {
+    "id": "topic-watch-control",
+    "group": "Watchlist",
+    "label": "Topic watch control (overview panel foot)",
+    "viewport": "tablet",
+    "auth": "in",
+    "skin": "light",
+    "file": "topic-watch-control-tablet-logged-in.png",
+    "focus": false
+  },
+  {
+    "id": "topic-watch-control",
+    "group": "Watchlist",
+    "label": "Topic watch control (overview panel foot)",
+    "viewport": "desktop",
+    "auth": "out",
+    "skin": "light",
+    "file": "topic-watch-control-desktop-logged-out.png",
+    "focus": false
+  },
+  {
+    "id": "topic-watch-control",
+    "group": "Watchlist",
+    "label": "Topic watch control (overview panel foot)",
+    "viewport": "desktop",
+    "auth": "in",
+    "skin": "light",
+    "file": "topic-watch-control-desktop-logged-in.png",
     "focus": false
   }
 ]
