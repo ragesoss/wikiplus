@@ -2,7 +2,7 @@
 
 - **Role:** UX / Design · **Status:** design contract, committed before any code · **Slug:**
   `ux-joy-pass`
-- **Designs against:** `docs/specs/ux-joy-pass.md` (AC1–AC24)
+- **Designs against:** `docs/specs/ux-joy-pass.md` (AC1–AC33)
 - **Stays inside:** the Indigo Press identity, the faithful Wikipedia article column, the
   `SiteHeader` hosts, and the owner decisions listed in §1.
 
@@ -214,6 +214,20 @@ on a weak connection.
 - `/contribute` says "Couldn't reach Wikipedia to look up that topic" when Wikidata doesn't answer, and
   "No Wikipedia article matches that QID" only when it did.
 
+### 4.10 Looking isn't editing (AC32)
+
+wiki+ keeps a small record of each topic: its title, its short description, and what curators set. Hiding
+a suggestion, watching, "Mark topic complete", and "Make hero" all hang on that record.
+
+- Somebody signed in who opens a topic creates the record if there is none. If the record's title or short
+  description differs from the article's, it is brought up to date. Otherwise nothing is saved.
+- It waits for both the article and the topic's own data, so it knows what is already there. A signed-out
+  reader saves nothing and asks for nothing.
+- Without a short description in the article, the one on record stays.
+- The page uses the record it just made, so every button works right away.
+- The home page's "Recently curated" is ordered by each topic's newest video, then by title. It agrees with
+  "Latest curation" beside the intro: that video's topic comes first.
+
 ## 5. Knowing what happened
 
 ### 5.1 One message, always in view (AC11, AC12)
@@ -391,12 +405,26 @@ contributor" is only for a name that was looked up and not found. Your own empty
 | Band sub-line (AC19) | 3.65:1 | solid white, 4.7:1 |
 | Violet labels, dark skin (AC19) | 4.0–4.2:1 | a lighter violet, at least 4.5:1 on every surface it sits on |
 | Loading and empty lines on home, feeds, and profile (AC19) | about 2.9:1 | secondary ink |
-| Upvotes, card section links, footer links, "See all recent curations", "Curated on …" (AC20) | 17–23 px | at least 24 px |
+| Upvotes, card section links, footer links, "See all recent curations", "Curated on …", login prompt links (AC20) | 17–23 px | at least 24 px |
 | Dark home header (AC21) | logo left and low | centered at 768 px and up, left below that, on the login button's line |
 | Script-focused headings (AC22) | thick box | none |
 | Header after the window's width changes (AC31) | kept the small mark, or the old beam width, until a reload | measured again whichever form it is in |
 | Form controls and scrollbars, dark skin | light | dark, through `color-scheme` |
 | Error boxes and the active search result, dark skin | fixed light fills | skin tokens |
+
+**Names contain the words shown (AC33).** Someone who says "click Watch topic" needs a control with that
+name.
+
+| Shows | Is named |
+|---|---|
+| ＋ Watch topic | Watch topic — follow it in your watchlist |
+| ✓ Mark topic complete | Mark topic complete — close it to suggestions |
+| ★ Make hero | Make hero: *title of the video* |
+| Unmark hero | Unmark hero: *title of the video* |
+| Curated on Photosynthesis → | Curated on Photosynthesis |
+
+**High contrast (AC33).** A play sign made of borders turns into a square there, which means "stop". The
+sign is a drawn triangle that takes the text color, the same everywhere it appears.
 
 ## 11. Every state, at a glance
 
@@ -410,7 +438,9 @@ contributor" is only for a name that was looked up and not found. Your own empty
 
 ## 12. How it will be checked
 
-- New gallery scenes: status message, undo, empty topic (signed in and out), contents open on a phone,
-  home with a curation, and the discard panel.
+- New gallery scenes: the status message (hidden with Undo, and a failed vote), contents open on a phone,
+  videos that failed to load, Wikipedia out of reach, an article that isn't in Wikidata, the vote in the
+  phone player, and the curate window as it opens, with a half-written note, and after the login ran out.
+  The home and empty-topic scenes show their new state.
 - The same 66 captures and the same contrast, target-size, and position measurements as the review,
   run before and after.

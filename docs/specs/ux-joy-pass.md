@@ -30,10 +30,12 @@ came for, which is the videos.
 | Some text is too faint. | The Wikipedia attribution on the dark skin is 2.5:1. The minimum is 4.5:1. |
 | The home page promises video and shows none. | "Wiki, plus video." sits beside an empty half page on desktop. |
 | Closing a video on a phone loses your place. | A video played 4,008 px down the page: closing it scrolled the page up to 610 px. |
-| Videos wait in a queue. | A topic makes four server requests, one after another, before its first video can show: 871 ms on a connection with a 150 ms round trip. |
+| Videos wait in a queue. | A topic makes four server requests, one after another, before its first video can show: about 770 ms on a connection with a 150 ms round trip. |
 | The article is rebuilt while you read it. | Scrolling a long article past 40 steps rebuilt 19,638 page elements. Selected text was lost, a wide table snapped back to its first column, and pressing Tab at the end of a section went back to the start of that section, so a keyboard reader could never leave it. |
 | A half-written note loses its cursor. | Start a note in "Add a video", look at the video in another tab, come back, and keep typing: the rest of the sentence goes into the link field. |
 | When a login runs out, the site gives the wrong advice. | Every action says "please try again", which can't work. The login prompt and the "too fast" notice written for these cases never appear in production, because the server's error arrives there without its name or text. |
+| Looking at a topic edits it. | Each time somebody signed in opens a topic, the page saves it again. That erases the description on its home page card, moves it to the front of "Recently curated", and uses one of the reader's 60 saves a minute. Adding a video to a topic doesn't move it. |
+| Two buttons do nothing on a new topic. | On a topic nobody had opened before, "Mark topic complete" and "Make hero" ignore the click until the page is reloaded. |
 
 ## 2. Who gains what
 
@@ -125,7 +127,7 @@ came for, which is the videos.
 - **AC19. Contrast.** The automated accessibility check reports no contrast failures on the reviewed
   pages in either skin, and the attribution line on the dark skin is at least 4.5:1.
 - **AC20. Target size.** Upvotes, section links on cards, footer links, "See all recent curations",
-  and "Curated on …" links are at least 24 px tall.
+  "Curated on …" links, and the links in the login prompt are at least 24 px tall.
 - **AC21. Dark home header.** On the dark skin the logo is centered as it is on the light skin and
   lines up with the login button.
 - **AC31. Turning the phone.** After a phone is turned, the header is drawn for the new width, also when
@@ -134,6 +136,14 @@ came for, which is the videos.
   keeps its visible keyboard focus.
 - **AC23. `/contribute`.** The page uses the site's button style, explains that adding from a topic
   page is easier, and offers a next step after a clip is added.
+
+### Found while checking the finished build
+- **AC32. Looking isn't editing.** Opening a topic saves it only when it is new to wiki+, or when its
+  title or short description differs from Wikipedia's. A save never erases a description. "Recently
+  curated" lists topics by their newest video. On a topic that is new to wiki+, "Mark topic complete" and
+  "Make hero" work without a reload.
+- **AC33. Names and signs.** The name a screen reader or voice control uses for a control contains the
+  words the control shows. In high-contrast mode the play sign is still a triangle.
 
 ### Safety
 - **AC24. Nothing else breaks.** Type check, unit tests, end-to-end tests, and the build pass. No new
@@ -162,6 +172,7 @@ There is no analytics yet, so this pass is judged by the same checks that found 
 | Failed actions whose message is off screen | all of them, once scrolled | none |
 | Pages with a title of their own | 2 of 9 | 9 of 9 |
 | Contrast failures in the automated check | present in both skins | 0 |
+| Time to the first video, 150 ms round trip | about 770 ms | under 550 ms |
 
 When analytics arrive, watch the share of topic visits that play a video, and how often Undo is used.
 
