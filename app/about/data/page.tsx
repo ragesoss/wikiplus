@@ -58,9 +58,9 @@ export default function AboutDataPage() {
           identity about you and sets no login cookie.
         </p>
         <p className="mt-3 text-[0.95rem] leading-relaxed text-ink2">
-          Your browser gets articles and search results straight from Wikipedia, and videos, their
-          pictures, and suggested videos straight from YouTube, TikTok, or Instagram. As with any site
-          you visit, they see your IP address and what you open or search for.
+          Your browser gets articles and search results straight from Wikipedia and its sister sites,
+          and videos, their pictures, and suggested videos straight from YouTube, TikTok, or Instagram.
+          As with any site you visit, they see your IP address and what you open or search for.
         </p>
         <p className="mt-3 text-[0.95rem] leading-relaxed text-ink2">
           As web servers usually do, ours writes a log of the pages it sends. For each, that includes the

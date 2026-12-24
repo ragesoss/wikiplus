@@ -585,8 +585,9 @@ the newest curation:
   would overwrite the title of a topic that already exists.) The server checks the title once more (§4.10). Some
   IDs belong to a title that only leads on to another article. They get the same words, because trying again
   wouldn't help.
-- When the clip is added, the page names and links the topic by the title it looked up. That one leads to the
-  article. The topic's record can still have the title from before a rename, which may be another article's by now.
+- When the clip is added, the page names and links the topic by the title it looked up. Wikidata usually follows a
+  rename right away. The topic's record waits until somebody opens the topic, and its title may be another article's
+  by then.
 - **What was typed stays (AC38).** The page sends readers to a topic page, so it has to survive the trip.
   Whatever differs from the form as it opened is kept for the tab, and is there again after a link, Back, or
   a reload. It goes when the clip is added or the tab is closed. It is kept per account: somebody else who

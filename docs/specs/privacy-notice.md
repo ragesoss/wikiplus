@@ -92,7 +92,8 @@ The visitor's own browser asks these, so each sees an IP address along with the 
 
 | Site | When | What it is asked |
 |---|---|---|
-| Wikipedia, Wikidata | A topic is opened, or somebody types in the search box — `lib/wiki/article.ts`, `lib/wiki/suggest.ts` | The article, or the words typed so far |
+| Wikipedia, and the pictures on `upload.wikimedia.org` | A topic is opened, or somebody types in the search box — `lib/wiki/article.ts`, `lib/wiki/suggest.ts` | The article, or the words typed so far |
+| Wikidata | A topic is opened by its ID, or a clip is added on `/contribute` — `lib/wiki/article.ts` | The ID |
 | YouTube's search | A topic is opened, unless its suggestions are still in the browser — `lib/candidates/youtube.ts` | The topic's title |
 | YouTube, TikTok, Instagram | A video's picture is shown, or a video is played — `lib/embed/` | That video |
 

@@ -39,7 +39,8 @@ test("a renamed article's topic gets the new title", async ({
   baseURL,
 }) => {
   const qid = "Q900000003";
-  await sql`INSERT INTO topic (wikidata_qid, title) VALUES (${qid}, 'Cell shrinking')`;
+  await sql`INSERT INTO topic (wikidata_qid, title) VALUES (${qid}, 'Cell shrinking')
+    ON CONFLICT (wikidata_qid) DO UPDATE SET title = EXCLUDED.title`;
   await signInAs("Renamer", page, baseURL);
   await openChanged(page, "Plasmolysis", qid);
   await expect

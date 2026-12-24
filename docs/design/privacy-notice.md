@@ -293,9 +293,9 @@ this exact order and text. (Inline links named below; the rest is plain prose.)
 > You can browse topics, read the Wikipedia articles, search, and watch the curated videos **without
 > logging in**. Reading stores no identity about you and sets no login cookie.
 >
-> Your browser gets articles and search results straight from Wikipedia, and videos, their pictures, and
-> suggested videos straight from YouTube, TikTok, or Instagram. As with any site you visit, they see your IP
-> address and what you open or search for.
+> Your browser gets articles and search results straight from Wikipedia and its sister sites, and videos,
+> their pictures, and suggested videos straight from YouTube, TikTok, or Instagram. As with any site you visit,
+> they see your IP address and what you open or search for.
 >
 > As web servers usually do, ours writes a log of the pages it sends. For each, that includes the address
 > of the page, the time, your IP address, and which browser you use.

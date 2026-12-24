@@ -138,8 +138,8 @@ async function addClip(
       accuracyFlag,
       general: true,
     });
-    // The title that was looked up leads to the article. The record's own can be from before a rename, and
-    // another article's by now.
+    // The title that was looked up. Wikidata usually follows a rename right away. The topic's record waits
+    // until somebody opens the topic, and its title can be another article's by then.
     return { savedTitle: title };
   } catch (err) {
     // A session that expired between render and submit is rejected at the auth-gated boundary (issue C,

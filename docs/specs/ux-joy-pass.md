@@ -235,7 +235,8 @@ When analytics arrive, watch the share of topic visits that play a video, and ho
   Wikipedia has the Wikidata ID, the title, and the short description, all as the topic page shows them. Wikidata can
   still link an article's old title after a rename, and it has a description of its own.
 - **What AC43 costs:** a topic that is new to wiki+ can be saved only while the server reaches Wikipedia, as it
-  already has to for a login.
+  already has to for a login. And where the article's page and Wikipedia's API disagree about the words of the short
+  description, the server asks each time somebody signed in opens the topic. Nothing is written then.
 - **Assumption (AC44):** the light or dark look, the browser's storage, and the server's log go in with the watched
   topics, because the page says it is the whole picture. The same goes for what other sites see. What it says of the log
   follows from `deploy/Caddyfile`, which leaves Caddy's own set of fields as it is. The heading "Reading is
