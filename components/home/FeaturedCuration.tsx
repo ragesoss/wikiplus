@@ -59,9 +59,9 @@ export function FeaturedCuration({ clip }: { clip: ContributorClip }) {
         <CurationContextBy clip={clip} />
         <Link
           href={topicHref(clip.topicTitle)}
-          className="mt-1 inline-flex min-h-[44px] items-center text-sm font-bold text-link hover:underline"
+          className="mt-1 inline-flex min-h-[44px] max-w-full items-center text-sm font-bold text-link hover:underline"
         >
-          <span>
+          <span className="min-w-0">
             See it on {clip.topicTitle} <span aria-hidden>→</span>
           </span>
         </Link>

@@ -67,7 +67,6 @@ export function AuthControl({
       <SignedIn
         username={session.user.username}
         onIndigo={onIndigo}
-        compact={compact}
         iconOnly={iconOnly}
       />
     );
@@ -132,12 +131,10 @@ export function AuthControl({
 function SignedIn({
   username,
   onIndigo,
-  compact,
   iconOnly,
 }: {
   username: string;
   onIndigo: boolean;
-  compact: boolean;
   iconOnly: boolean;
 }) {
   const router = useRouter();
@@ -161,14 +158,13 @@ function SignedIn({
           >
             {initial}
           </span>
-          {/* The username hides behind the avatar on the narrowest compact bar (`< sm`); and while
-              the narrow search disclosure is open it hides UNCONDITIONALLY up to `< md` (`iconOnly`,
-              §3.3) so it never re-appears in the 640–767px band and crowds the open field — the
-              avatar + ▾ + the aria-label still carry the account identity (AC7). The word is always
-              in the DOM, hidden via `hidden`, so the SSR/hydration markup is unchanged (no flash). */}
+          {/* On a phone the avatar stands for the name: most names are wider than the space beside the
+              logo. A very long one is cut short on wider windows too, and the menu shows it in full.
+              While the narrow search field is open the name stays hidden up to `md` (`iconOnly`), so it
+              doesn't crowd the field. The button's own label always says it. */}
           <span
             className={
-              iconOnly ? "hidden" : compact ? "hidden sm:inline" : "inline"
+              iconOnly ? "hidden" : "hidden max-w-32 truncate sm:inline"
             }
           >
             {username}
@@ -184,6 +180,9 @@ function SignedIn({
           sideOffset={6}
           className="z-50 min-w-[10rem] border-2 border-hardbox bg-surface-raised p-1 text-ink-plus shadow-[3px_3px_0_var(--color-hardbox-offset)]"
         >
+          <DropdownMenu.Label className="max-w-60 px-3 pb-1 pt-2 text-xs text-ink2">
+            {username}
+          </DropdownMenu.Label>
           {/* The signed-in reader's own places first, then the shared ones, then the exit
               (docs/design/ux-joy-pass.md §3.3). "My curations" is the viewer's OWN public profile,
               reached as the owner (`/contributor/<own-username>` resolves to one profile). Every item

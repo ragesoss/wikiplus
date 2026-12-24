@@ -139,7 +139,7 @@ export default function HomePage() {
           className={
             latest === null
               ? "mx-auto max-w-[640px] px-4 pb-14 pt-10 sm:pt-14"
-              : "mx-auto grid max-w-5xl gap-12 px-4 pb-14 pt-10 sm:pt-14 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-16"
+              : "mx-auto grid max-w-5xl grid-cols-1 gap-12 px-4 pb-14 pt-10 sm:pt-14 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-16"
           }
         >
           <section>
@@ -245,7 +245,7 @@ export default function HomePage() {
                 No topics curated yet — be the first by searching for one above.
               </p>
             ) : (
-              <ul className="grid gap-3 sm:grid-cols-2">
+              <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {topics.map((t) => (
                   <li key={t.qid}>
                     <TopicCard topic={t} />

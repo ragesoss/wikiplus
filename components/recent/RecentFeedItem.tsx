@@ -22,7 +22,7 @@ import { topicHref } from "@/lib/wiki/topicRoute";
 //     to the topic (§2.4) and the way to the next curation (docs/design/ux-joy-pass.md §3.4).
 
 const STEP_BUTTON =
-  "inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 border-2 border-hardbox bg-surface-raised px-3 text-sm font-bold text-ink-plus hover:shadow-[2px_2px_0_var(--color-hardbox-offset)]";
+  "inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1 border-2 border-hardbox bg-surface-raised px-3 text-sm font-bold text-ink-plus hover:shadow-[2px_2px_0_var(--color-hardbox-offset)]";
 
 export function RecentFeedItem({
   clip,

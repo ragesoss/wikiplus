@@ -194,7 +194,7 @@ export function StatusMessage({
         className="flex min-w-0 flex-1 items-center py-2.5 pr-3 text-sm font-semibold leading-snug text-ink-plus"
       >
         {type && message && (
-          <span key={message.id}>
+          <span key={message.id} className="min-w-0">
             <span className="sr-only">{type.word}: </span>
             {message.text}
           </span>

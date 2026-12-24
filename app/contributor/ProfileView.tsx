@@ -369,7 +369,7 @@ function IdentityHeader({
             Your public profile
           </p>
         )}
-        <h1 className="plus-disp truncate text-3xl font-bold text-ink-plus">
+        <h1 className="plus-disp text-3xl font-bold text-ink-plus">
           {profile.username}
         </h1>
         <p className="text-sm text-muted">Curator on wiki+</p>

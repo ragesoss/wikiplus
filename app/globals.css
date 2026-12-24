@@ -172,8 +172,11 @@
   --color-prose-warm: #5f5a52; /* warm body prose on the §A card (AA on #faf8f1 ≈ 6.4:1) */
 }
 
+/* One long word (a web address in a note, a file name as a title) can be wider than its card. It breaks
+   there, and never pushes the page sideways (docs/TOPIC_PAGE_DESIGN.md, "Long words and names"). */
 body {
   @apply bg-surface text-ink-plus antialiased;
+  overflow-wrap: break-word;
   font-family: "Open Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
     Roboto, Helvetica, Arial, sans-serif;
 }
