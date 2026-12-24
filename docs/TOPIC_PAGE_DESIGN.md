@@ -232,7 +232,9 @@ text is **never** placed directly on the bare indigo band. The curator badge ove
 lower-right border, and the note keeps enough space on its right that no words sit under it. The
 preview is a hook only: the **full, untruncated note lives in the opened player**, and the whole
 tile thumbnail is already the click-to-open affordance (no separate "read more" control). The caption is
-plain text on every card: only the creator's name and platform lead off the site. The curated
+plain text on every card: only the creator's name and platform lead off the site, and only when the
+creator's address is known. Where the handle isn't known, the creator's name takes its place, on the
+tiles and in the players (`lib/ui/creatorLine.ts`). The curated
 tile's thumbnail grows modestly with the band (the calm bar above); all of its trust signals stay.
 
 **Candidate-tile anatomy.** A suggested (candidate) General tile is deliberately the most minimal,
