@@ -9,7 +9,7 @@ import { applySkin } from "./screenshots/catalog";
 const TEXT =
   "Water moves through a membrane toward the side with more dissolved in it. ";
 const ARTICLE = `<!DOCTYPE html><html><body>
-  <section data-mw-section-id="0"><p><b>Osmosis</b> ${TEXT.repeat(6)}</p></section>
+  <section data-mw-section-id="0"><p><b>Tonicity</b> ${TEXT.repeat(6)}</p></section>
   ${Array.from(
     { length: 6 },
     (_, i) => `<section data-mw-section-id="${i + 1}">
@@ -19,12 +19,15 @@ const ARTICLE = `<!DOCTYPE html><html><body>
   ).join("\n")}
 </body></html>`;
 
-/** An uncurated topic with five suggestions, six sections, and a signed-in reader. */
+/**
+ * An uncurated topic with five suggestions, six sections, and a signed-in reader. No other test opens this topic:
+ * they share a database, and hiding one of its suggestions there would hide it here.
+ */
 async function openTopic(page: Page, baseURL?: string) {
   await signIn(page, baseURL);
   await stubCommon(page, {
     wikidata: {},
-    resolve: () => ({ title: "Osmosis", qid: "Q170165" }),
+    resolve: () => ({ title: "Tonicity", qid: "Q900000001" }),
     youtube: () => RESP_YT_ITEMS,
   });
   await page.route("**/api/rest_v1/page/html/**", (route) =>
@@ -36,7 +39,7 @@ async function openTopic(page: Page, baseURL?: string) {
       body: "<button>Play</button>",
     }),
   );
-  await page.goto("/topic/Osmosis/");
+  await page.goto("/topic/Tonicity/");
   await expect(page.getByRole("link", { name: /Search TikTok/ })).toBeVisible();
   await expect(play(page).nth(4)).toBeAttached();
 }
