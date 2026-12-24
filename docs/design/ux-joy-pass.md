@@ -283,8 +283,8 @@ scene itself keeps its geometry. The footer lines up with the header's width.
 ## 9a. Contributor profile
 
 A profile that couldn't be loaded says "Couldn't load this profile" with **Try again**. "No such
-contributor" is only for a name that was looked up and not found. Name badges show the first letter or
-number of a name, skipping "@".
+contributor" is only for a name that was looked up and not found. Your own empty profile links to
+"Find a topic to curate". Name badges show the first letter or number of a name, skipping "@".
 
 ## 10. Look and accessibility
 

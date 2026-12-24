@@ -203,12 +203,12 @@ export default function HomePage() {
           are removed. The grid follows the heading directly. The data path (store.listCuratedTopics
           — recency-ordered + filtered to videos ≥ 1 by one grouped aggregate, §4/§4.1) drives the
           redesigned TopicCard; the three section-level state strings are unchanged (§6.1). ── */}
-        <section className="mx-auto mt-4 max-w-5xl border-t border-hardbox/15 px-4 pb-12 pt-10 sm:pt-14">
+        <section className="mx-auto mt-4 max-w-5xl px-4 pb-12">
           {/* The section heading + the in-context bridge to the cross-topic /recent feed (issue #160,
             design §5.2 secondary entry): this section shows recently-curated TOPICS; the feed shows
             recently-curated CLIPS — complementary. A text-forward link in the action-blue link tone,
             the word carries the meaning (the → is decorative). */}
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-t border-hardbox/15 pt-10 sm:pt-14">
             <h2
               ref={listHeadingRef}
               tabIndex={-1}

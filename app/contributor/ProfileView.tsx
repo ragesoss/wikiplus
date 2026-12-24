@@ -241,11 +241,21 @@ export function ProfileView() {
               </span>
             </h2>
             {state === "empty" ? (
-              <p className="py-10 text-center text-sm text-ink2">
-                {isOwner
-                  ? "You haven't curated any clips yet."
-                  : `${profile.username} hasn't curated any clips yet.`}
-              </p>
+              <div className="py-10 text-center text-sm text-ink2">
+                <p>
+                  {isOwner
+                    ? "You haven't curated any clips yet."
+                    : `${profile.username} hasn't curated any clips yet.`}
+                </p>
+                {isOwner && (
+                  <Link
+                    href="/"
+                    className="mt-1 inline-flex min-h-[44px] items-center font-bold text-link hover:underline"
+                  >
+                    Find a topic to curate
+                  </Link>
+                )}
+              </div>
             ) : (
               <ul role="list" className="mt-4 space-y-4">
                 {clips.map((clip) => (

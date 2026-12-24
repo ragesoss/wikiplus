@@ -293,7 +293,7 @@ export default function ContributePage() {
           <Link href="/" className="text-link underline">
             Find a topic
           </Link>{" "}
-          and choose ＋ Add video.
+          and choose <span className="whitespace-nowrap">＋ Add video</span>.
         </p>
         <form onSubmit={onSubmit} className="mt-6 space-y-5">
           <Field label="Topic Wikidata QID">

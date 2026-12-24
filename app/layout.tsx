@@ -55,7 +55,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
+    // The script below sets `data-skin` on this element before React starts, so its attributes differ
+    // from the server's on purpose. This silences that one expected mismatch (this element only).
+    <html lang="en" suppressHydrationWarning>
       <head>
         {/* Pre-paint skin bootstrap (see the seam note above) — sets data-skin before first paint so
             the cached, skin-agnostic shell renders the selected skin with no flash. */}
