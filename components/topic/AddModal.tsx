@@ -7,10 +7,11 @@ import {
   isShortShareLink,
   linkProblem,
   parseVideoUrl,
+  PLATFORM_LABEL,
   type ParsedVideo,
 } from "@/lib/embed/facade";
 import { resolveOEmbedAction, type ResolvedMeta } from "@/lib/embed/oembed";
-import type { Clip, Platform } from "@/lib/data/types";
+import type { Clip } from "@/lib/data/types";
 import { whileSaving } from "@/lib/ui/whileSaving";
 import { CurateFields } from "./CurateForm";
 import { ModalActionRow } from "./ModalActionRow";
@@ -24,13 +25,6 @@ import {
   placeholderMediaSource,
   resolvedMediaSource,
 } from "./add-media";
-
-const PLATFORM_LABEL: Record<Platform, string> = {
-  youtube: "YouTube",
-  tiktok: "TikTok",
-  instagram: "Instagram",
-  other: "Link",
-};
 
 // "Add a video" by-link modal — the add-by-link metadata flow (issue #64, design
 // docs/design/add-link-metadata.md; spec docs/specs/add-link-metadata.md AC1–AC10).

@@ -6,13 +6,14 @@ import { useLayoutEffect, useRef } from "react";
  * Keeps a half-filled form for this tab, so it is still there after a link, Back, or a reload.
  *
  * `draft` is what the form holds now, or null while there is nothing worth keeping, which also forgets what
- * was kept. `restore` gets what was kept under `key`, once, when the form is empty. A null `key` means that
- * nobody knows yet whose form this is, so nothing is read or written.
+ * was kept. `restore` gets what was kept under `key`, once, when the form is empty. The browser holds it, so
+ * it can be anything, and `restore` has to check it. A null `key` means that nobody knows yet whose form
+ * this is, so nothing is read or written.
  */
-export function useDraft<T>(
+export function useDraft(
   key: string | null,
-  draft: T | null,
-  restore: (kept: T) => void,
+  draft: object | null,
+  restore: (kept: unknown) => void,
 ) {
   const lookedIn = useRef<string | null>(null);
   const json = draft === null ? null : JSON.stringify(draft);
@@ -24,7 +25,7 @@ export function useDraft<T>(
     lookedIn.current = key;
     try {
       const kept = isFirstLook ? sessionStorage.getItem(key) : null;
-      if (kept !== null && json === null) restore(JSON.parse(kept) as T);
+      if (kept !== null && json === null) restore(JSON.parse(kept));
       else if (json !== null) sessionStorage.setItem(key, json);
       else sessionStorage.removeItem(key);
     } catch {
@@ -33,4 +34,13 @@ export function useDraft<T>(
     // `restore` only sets state, so the newest one is as good as the first.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, json]);
+}
+
+/** For a form that has been sent: the page may be gone by then, and with it the `useDraft` that kept it. */
+export function forgetDraft(key: string) {
+  try {
+    sessionStorage.removeItem(key);
+  } catch {
+    // No storage, so nothing was kept.
+  }
 }

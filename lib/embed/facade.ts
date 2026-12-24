@@ -4,6 +4,14 @@ import type { Platform } from "@/lib/data/types";
 // click-to-load facade can build a thumbnail + embed without a server-side
 // oEmbed call. Embed by reference, never host.
 
+/** What each platform is called on the site. */
+export const PLATFORM_LABEL: Record<Platform, string> = {
+  youtube: "YouTube",
+  tiktok: "TikTok",
+  instagram: "Instagram",
+  other: "Link",
+};
+
 export interface ParsedVideo {
   platform: Platform;
   videoId: string;

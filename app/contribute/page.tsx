@@ -19,8 +19,14 @@ import {
   STANCE_ORDER,
 } from "@/lib/curation/labels";
 import type { AccuracyFlag, Stance } from "@/lib/data/types";
-import { fullLink, linkProblem, parseVideoUrl } from "@/lib/embed/facade";
-import { useDraft } from "@/lib/ui/useDraft";
+import {
+  fullLink,
+  linkProblem,
+  parseVideoUrl,
+  PLATFORM_LABEL,
+  type ParsedVideo,
+} from "@/lib/embed/facade";
+import { forgetDraft, useDraft } from "@/lib/ui/useDraft";
 import { useLeaveWarning } from "@/lib/ui/useLeaveWarning";
 import { useReadingHeight } from "@/lib/ui/useReadingPlace";
 import { whileSaving } from "@/lib/ui/whileSaving";
@@ -50,6 +56,93 @@ const EMPTY_FORM: ClipForm = {
   stance: "explainer",
   accuracyFlag: "accurate",
 };
+const FIELDS = Object.keys(EMPTY_FORM) as (keyof ClipForm)[];
+
+/** What was kept of a form, as far as it still fits. The browser holds it, so it can be anything. */
+function fitting(kept: unknown): Partial<ClipForm> {
+  const parts = Object(kept) as Record<string, unknown>;
+  const allowed: Partial<Record<keyof ClipForm, unknown[]>> = {
+    stance: STANCES,
+    accuracyFlag: ACCURACY,
+  };
+  return Object.fromEntries(
+    FIELDS.filter((field) =>
+      allowed[field]
+        ? allowed[field].includes(parts[field])
+        : typeof parts[field] === "string",
+    ).map((field) => [field, parts[field]]),
+  );
+}
+
+/** How adding a clip ended: on a topic, or not, and then what to say about it. */
+type Outcome =
+  | { savedTitle: string }
+  | { error: string }
+  // For a reason that is no failure: the login had run out, or this person is over the write limit. Each has
+  // its own calm words, apart from the red slot `error` fills.
+  | { refused: "expired" | "limited" };
+
+/**
+ * The clips being added, by the draft they come from. Leaving the page doesn't stop one, so somebody who
+ * comes back finds the form as they left it and sees how it ends, instead of adding the clip again.
+ */
+const underway = new Map<
+  string,
+  { form: ClipForm; outcome: Promise<Outcome> }
+>();
+
+async function addClip(
+  qid: string,
+  video: ParsedVideo,
+  watchUrl: string,
+  { handle, contextNote, stance, accuracyFlag }: ClipForm,
+): Promise<Outcome> {
+  // Look up the article's real title first. The topic is saved under it, and saving overwrites the title a
+  // topic already has, so an ID must never stand in for one.
+  let title: string | null;
+  try {
+    title = await qidToTitle(qid);
+  } catch {
+    return {
+      error:
+        "Couldn't reach Wikipedia to look up that topic — please try again.",
+    };
+  }
+  if (!title)
+    return {
+      error: "No Wikipedia article matches that QID — check it and try again.",
+    };
+  try {
+    await store.upsertTopic({ qid, title });
+    await store.addClip({
+      topicQid: qid,
+      platform: video.platform,
+      platformLabel: PLATFORM_LABEL[video.platform],
+      orientation: defaultOrientation(video.platform),
+      watchUrl: video.canonicalUrl ?? watchUrl,
+      embedUrl: video.embedUrl,
+      thumbnailUrl: video.thumbnailUrl,
+      caption: contextNote.trim().slice(0, 80),
+      creator: {
+        // Left empty, the credit says so. It must never read like a real person (CURATION §5.5).
+        handle: handle.trim(),
+        name: handle.trim() || "Creator not resolved",
+        platform: video.platform,
+      },
+      contextNote: contextNote.trim(),
+      stance,
+      accuracyFlag,
+      general: true,
+    });
+    return { savedTitle: title };
+  } catch (err) {
+    // A session that expired between render and submit is rejected at the auth-gated boundary (issue C,
+    // AC7): trying again can't help, so the notice offers the login instead.
+    if (isAuthRequired(err)) return { refused: "expired" };
+    if (isRateLimited(err)) return { refused: "limited" };
+    return { error: "Couldn't save your clip — please try again." };
+  }
+}
 
 // The page's reading column, shared by every state so nothing shifts between them.
 const MAIN_CLASS = "mx-auto max-w-xl px-4 py-8";
@@ -71,13 +164,13 @@ export default function ContributePage() {
   useReadingHeight(true);
   const { data: session, status } = useSession();
   const [form, setForm] = useState(EMPTY_FORM);
+  // The form as the page opened it: empty, except for a topic the address names.
+  const [opened, setOpened] = useState(EMPTY_FORM);
   const { qid, videoUrl, handle, contextNote, stance, accuracyFlag } = form;
   const update = (change: Partial<ClipForm>) =>
     setForm((prev) => ({ ...prev, ...change }));
   const videoRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
-  // The server refused the save for a reason that is no failure: the login had run out, or this person
-  // is over the write limit. Each has its own calm words, apart from the red slot `error` fills.
   const [refused, setRefused] = useState<"expired" | "limited" | null>(null);
   // The saved topic's article title — set only after the server confirms; it is the success view.
   const [savedTitle, setSavedTitle] = useState<string | null>(null);
@@ -99,8 +192,9 @@ export default function ContributePage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const p = params.get("qid");
-    if (p) update({ qid: p });
+    const atFirst = { ...EMPTY_FORM, qid: params.get("qid") ?? "" };
+    setOpened(atFirst);
+    setForm(atFirst);
     setCallbackUrl(`${window.location.pathname}${window.location.search}`);
     const err = params.get("error");
     if (err) {
@@ -116,13 +210,21 @@ export default function ContributePage() {
   useLeaveWarning(holdsNote && !submitting);
   // Kept per person and per address: the page is reached with a topic's ID filled in, too.
   const contributorId = session?.user?.contributorId;
-  useDraft(
+  const draftKey =
     contributorId !== undefined && callbackUrl
       ? `wikiplus.clip-draft.${contributorId}.${callbackUrl}`
-      : null,
-    holdsNote ? form : null,
-    (kept) => setForm({ ...EMPTY_FORM, ...kept }),
+      : null;
+  const isTouched = FIELDS.some((field) => form[field] !== opened[field]);
+  useDraft(draftKey, isTouched && !savedTitle ? form : null, (kept) =>
+    update(fitting(kept)),
   );
+  // Back while the clip is still being added: the form as it was sent, and then how it ends.
+  useEffect(() => {
+    const sent = draftKey && underway.get(draftKey);
+    if (!sent) return;
+    setForm(sent.form);
+    void follow(sent.outcome);
+  }, [draftKey]);
   // Once a note has been started, the form stays even if the login runs out and the note is cleared.
   const [started, setStarted] = useState(false);
   if (holdsNote && !started) setStarted(true);
@@ -164,82 +266,38 @@ export default function ContributePage() {
     if (!contextNote.trim())
       return setError("A context note is the point — please add one.");
 
-    const platformLabel =
-      parsed.platform === "youtube"
-        ? "YouTube"
-        : parsed.platform === "tiktok"
-          ? "TikTok"
-          : parsed.platform === "instagram"
-            ? "Instagram"
-            : "Video";
+    const outcome = addClip(id, parsed, link, form).then((result) => {
+      if (draftKey) {
+        underway.delete(draftKey);
+        if ("savedTitle" in result) forgetDraft(draftKey);
+      }
+      return result;
+    });
+    if (draftKey) underway.set(draftKey, { form, outcome });
+    await follow(outcome);
+  }
 
+  // Waits for a clip that is being added, and says how it ended. "Clip added." shows only after the server
+  // confirms. After anything else every typed field is still there. The login notice takes the focus itself,
+  // since the way forward is a link inside it. In the other cases the way forward is the submit button,
+  // which still has the focus.
+  async function follow(outcome: Promise<Outcome>) {
     setSubmitting(true);
     setAnnounce("Adding clip…");
-    // Look up the article's real title first. The topic is saved under it, and saving overwrites the
-    // title a topic already has, so an ID must never stand in for one.
-    let title: string | null = null;
-    try {
-      title = await qidToTitle(id);
-    } catch {
-      fail(
-        "Couldn't reach Wikipedia to look up that topic — please try again.",
-      );
-      return;
-    }
-    if (!title) {
-      fail("No Wikipedia article matches that QID — check it and try again.");
-      return;
-    }
-    try {
-      await store.upsertTopic({ qid: id, title });
-      await store.addClip({
-        topicQid: id,
-        platform: parsed.platform,
-        platformLabel,
-        orientation: defaultOrientation(parsed.platform),
-        watchUrl: parsed.canonicalUrl ?? link,
-        embedUrl: parsed.embedUrl,
-        thumbnailUrl: parsed.thumbnailUrl,
-        caption: contextNote.trim().slice(0, 80),
-        creator: {
-          // Left empty, the credit says so. It must never read like a real person (CURATION §5.5).
-          handle: handle.trim(),
-          name: handle.trim() || "Creator not resolved",
-          platform: parsed.platform,
-        },
-        contextNote: contextNote.trim(),
-        stance,
-        accuracyFlag,
-        general: true,
-      });
+    const result = await outcome;
+    setSubmitting(false);
+    if ("savedTitle" in result) {
       setAnnounce("Clip added.");
-      setSavedTitle(title); // success view — only AFTER the server confirms (awaited)
-    } catch (err) {
-      // The "Clip added." success is never shown after a failed write (no false success, no silent
-      // loss). A session that expired between render and submit is rejected at the auth-gated boundary
-      // (issue C, AC7): trying again can't help, so the notice offers the login instead.
-      if (isAuthRequired(err)) refuse("expired");
-      else if (isRateLimited(err)) refuse("limited");
-      else fail("Couldn't save your clip — please try again.");
-      return;
+      setSavedTitle(result.savedTitle);
+    } else if ("refused" in result) {
+      setRefused(result.refused);
+      setAnnounce(
+        result.refused === "limited" ? AUTH_COPY.rateLimit.notice : "",
+      );
+    } else {
+      setError(result.error);
+      setAnnounce(result.error);
     }
-    setSubmitting(false);
-  }
-
-  // One failed save, whatever the reason: keep every typed field, and show an honest error in the same
-  // red slot validation uses.
-  function fail(message: string) {
-    setError(message);
-    setAnnounce(message);
-    setSubmitting(false);
-  }
-
-  // The same promise for a refused save. The login notice takes the focus itself, since the way forward
-  // is a link inside it. After the write limit the way forward is the submit button, which still has it.
-  function refuse(reason: "expired" | "limited") {
-    setRefused(reason);
-    setAnnounce(reason === "limited" ? AUTH_COPY.rateLimit.notice : "");
-    setSubmitting(false);
   }
 
   if (savedTitle) {

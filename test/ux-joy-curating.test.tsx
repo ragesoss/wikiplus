@@ -668,11 +668,21 @@ describe("What was typed on /contribute stays (AC38)", () => {
     expect(video()).toHaveValue("");
   });
 
-  it("only while it holds a note", async () => {
+  it("with or without a note, until nothing is left of it", async () => {
     await write();
     await userEvent.clear(note());
     visit();
-    expect(video()).toHaveValue("");
+    expect(video()).toHaveValue(LINK);
+    await userEvent.clear(video());
+    expect(sessionStorage).toHaveLength(1);
+    await userEvent.selectOptions(screen.getByLabelText("Stance"), "explainer");
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it("but a topic that the address fills in wasn't typed", () => {
+    visit("/contribute?qid=Q42");
+    expect(screen.getByLabelText("Topic Wikidata QID")).toHaveValue("Q42");
+    expect(sessionStorage).toHaveLength(0);
   });
 
   it("for the person who typed it, and the topic it was typed for", async () => {

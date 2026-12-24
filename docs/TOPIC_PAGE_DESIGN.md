@@ -727,9 +727,10 @@ asking (`components/topic/useNoteGuard.tsx`, `lib/ui/useLeaveWarning.ts`).
 - **A lookup always ends.** One that couldn't even be sent offers **Try again** and **Add anyway**, like one
   that found nothing.
 
-`/contribute` is a page, not a window, so a link or Back can leave it without a question. It keeps a form
-with a note in it for the tab instead (`lib/ui/useDraft.ts`), for the person who wrote it, until the clip is
-added.
+`/contribute` is a page, not a window, so a link or Back can leave it without a question. It keeps whatever
+was typed for the tab instead (`lib/ui/useDraft.ts`), for the person who typed it, until the clip is added.
+Leaving doesn't stop a clip that is being added: whoever comes back before it is done sees the form as they
+left it, and then how it ends. One that has been added is never offered again.
 
 ## When a login runs out
 
