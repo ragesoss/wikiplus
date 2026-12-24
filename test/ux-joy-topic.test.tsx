@@ -562,6 +562,23 @@ describe("A button that saves (AC25)", () => {
     expect(mark).toHaveFocus();
   });
 
+  it("says the right word on a topic that has no record yet", async () => {
+    store.getTopicPage.mockResolvedValue({
+      topic: null,
+      clips: [],
+      dismissedKeys: [],
+    });
+    store.upsertTopic.mockRejectedValueOnce(new Error("offline"));
+    render(<TopicView />);
+    const mark = await button(/^Mark topic complete/);
+    await act(async () => {});
+    const marked = pending(store.setTopicClosedToSuggestions);
+    await userEvent.click(mark);
+    expect(mark).toHaveAccessibleName("Marking…");
+    await marked("fail");
+    expect(mark).toHaveAccessibleName(/^Mark topic complete/);
+  });
+
   it("goes along with a video that becomes the hero or stops being it, and comes back if that fails", async () => {
     const general = { general: true, sectionSlug: undefined };
     onPage([clip("1", "One", general), clip("2", "Two", general)]);
@@ -1157,6 +1174,22 @@ describe("Looking isn't editing (AC32)", () => {
       title: "Cellular respiration",
       description: "How cells release energy",
     });
+  });
+
+  it("asks once, whatever the answer", async () => {
+    store.setTopicClosedToSuggestions.mockResolvedValue({
+      ...record,
+      closedToSuggestions: true,
+    });
+    await open({ ...record, title: "Cell respiration" });
+    store.upsertTopic.mockClear();
+    // The answer still differs from the article, and the topic changes again.
+    store.upsertTopic.mockResolvedValue({ ...record, title: "Something else" });
+    await userEvent.click(
+      screen.getByRole("button", { name: /^Mark topic complete/ }),
+    );
+    await screen.findByRole("button", { name: /^Reopen to suggestions/ });
+    expect(store.upsertTopic).not.toHaveBeenCalled();
   });
 
   it("makes the record of a new topic, and its buttons work without a reload", async () => {

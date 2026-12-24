@@ -208,11 +208,12 @@ export function TopicView() {
   // overridden earlier in the session; a one-tick reveal is acceptable and never flashes wrong
   // CONTENT, only adds chrome — design §5.1 note). `null` while not-yet-read; a boolean once read.
   const [viewerOverride, setViewerOverride] = useState<boolean | null>(null);
-  // A mark/un-mark write in flight — the per-topic double-submit guard + the foot button's busy
-  // word (§2.3). A boolean (one topic per page) rather than a Set (the per-clip guards' shape).
-  const [markingComplete, setMarkingComplete] = useState(false);
-  // Issue #158: a hero mark/unmark write in flight — the double-submit guard + the control's busy
-  // word.
+  // The value a mark/un-mark write is saving, or null: the per-topic double-submit guard + the foot
+  // button's busy word (§2.3). The button goes by this, because a topic that has no record yet has no
+  // flag to flip.
+  const [savingComplete, setSavingComplete] = useState<boolean | null>(null);
+  // Issue #158: the clip whose hero mark/unmark write is in flight, or null — the double-submit guard +
+  // the control's busy word.
   const [savingHeroId, setSavingHeroId] = useState<string | null>(null);
   // ── Watchlist (issue #162 — a per-user "follow this topic" toggle). ──────────────────────────────
   // The PER-VIEWER "am I watching this topic?" state, resolved in the ALREADY-AUTHENTICATED client
@@ -608,7 +609,9 @@ export function TopicView() {
   // the topic (hiding a suggestion, watching, and what curators set all hang on it), and follow a changed
   // title or short description. A record that is already right is not saved again: reading isn't editing,
   // and every save counts toward the reader's own write limit. That takes both the article and the
-  // topic's own data, so this waits for both. The article is on the page either way, so a failure is quiet.
+  // topic's own data, so this waits for both, and it asks once, whatever the answer. The article is on the
+  // page either way, so a failure is quiet.
+  const recordAsked = useRef<string | null>(null);
   useEffect(() => {
     if (typeof myContributorId !== "number") return;
     if (!qid || !storeReady || storeError || fetchState !== "ready" || !article)
@@ -620,11 +623,12 @@ export function TopicView() {
       (!description || topic.description === description)
     )
       return;
-    let alive = true;
+    const asking = JSON.stringify([title, description]);
+    if (recordAsked.current === asking) return;
+    recordAsked.current = asking;
     store
       .upsertTopic({ qid, title, description })
       .then((saved) => {
-        if (!alive) return;
         // Only these two fields were saved, so what a curator just set on the topic stays.
         setTopic((prev) =>
           prev
@@ -633,9 +637,6 @@ export function TopicView() {
         );
       })
       .catch(() => {});
-    return () => {
-      alive = false;
-    };
   }, [myContributorId, qid, storeReady, storeError, fetchState, article, topic]);
 
   // "Try again" in the article column: whichever request failed. The loading skeleton takes the button's
@@ -1426,17 +1427,17 @@ export function TopicView() {
   // turns on/off with no reload — AC1/AC2), fire the role-gated Server Action in the background, and
   // on failure ROLL BACK the flip + show a non-blocking polite notice. THREE-ARM catch identical to
   // the other writes: `isAuthRequired` → the expired-session gate; `isRateLimited` → the calm limit
-  // notice; else the generic red line. A per-topic in-flight guard (`markingComplete`) blocks a
+  // notice; else the generic red line. A per-topic in-flight guard (`savingComplete`) blocks a
   // double-submit. The control is signed-in-only (the affordance gate), but the SECURITY control is
   // the server-side curator re-check inside `setTopicClosedToSuggestionsAction` (it rejects a
   // logged-out caller regardless of the button — AC4).
   const toggleComplete = useCallback(() => {
     if (!qid) return;
-    if (markingComplete) return; // double-submit guard (§2.3)
+    if (savingComplete !== null) return; // double-submit guard (§2.3)
     const wasClosed = topic?.closedToSuggestions ?? false;
     const willClose = !wasClosed;
     clearFailure();
-    setMarkingComplete(true);
+    setSavingComplete(willClose);
     // Optimistic flip: re-derive immediately (the suppression turns on/off live).
     setTopic((prev) => (prev ? { ...prev, closedToSuggestions: willClose } : prev));
     void (async () => {
@@ -1461,10 +1462,10 @@ export function TopicView() {
             : "Couldn't reopen this topic — please try again."
         );
       } finally {
-        setMarkingComplete(false);
+        setSavingComplete(null);
       }
     })();
-  }, [qid, topic, markingComplete, clearFailure, reportFailure, ensureTopic]);
+  }, [qid, topic, savingComplete, clearFailure, reportFailure, ensureTopic]);
 
   // ── Mark / unmark hero (issue #158 / design §4 — clones the optimistic write posture). ──
   // OPTIMISTIC-WITH-ROLLBACK (mirroring `toggleComplete`): set/clear `topic.heroClipId` in the
@@ -2168,8 +2169,8 @@ export function TopicView() {
                      Server Action is the security control). The card carries no status notice, no
                      override, and no add-a-video path. */
                   signedIn={signedIn}
-                  closedToSuggestions={closedToSuggestions}
-                  marking={markingComplete}
+                  closedToSuggestions={savingComplete ?? closedToSuggestions}
+                  marking={savingComplete !== null}
                   onToggleComplete={untracked ? undefined : toggleComplete}
                   /* Watchlist (issue #162): the per-user follow toggle, shown to every viewer (a
                      logged-out tap opens the login gate via `toggleWatch`). `watching` is the
