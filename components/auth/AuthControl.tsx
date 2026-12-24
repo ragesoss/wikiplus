@@ -5,6 +5,7 @@ import { signIn, signOut, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { currentCallbackUrl } from "@/lib/auth/callback-url";
+import { nameInitial } from "@/lib/ui/nameInitial";
 import { contributorHref } from "@/lib/wiki/topicRoute";
 import { WikiGlyph } from "./WikiGlyph";
 
@@ -22,6 +23,10 @@ import { WikiGlyph } from "./WikiGlyph";
 // alone — design §7).
 
 type Variant = "home" | "topic-plus" | "topic-compact";
+
+/** One look for every item in the account menu. */
+const MENU_ITEM =
+  "cursor-pointer select-none px-3 py-2 text-sm font-bold outline-none data-[highlighted]:bg-surface-2";
 
 export function AuthControl({
   variant,
@@ -138,9 +143,8 @@ export function AuthControl({
   );
 }
 
-// Signed-in: avatar/initial + username, a disclosure menu (WAI-ARIA menu-button via Radix)
-// with one item for C — Sign out (design §1a; built as a MENU so D's "My curations"/"Profile"
-// slot in additively — §9).
+// Signed-in: avatar/initial + username, a disclosure menu (WAI-ARIA menu-button via Radix) with the
+// reader's own places, the shared ones, and Sign out.
 function SignedIn({
   username,
   onIndigo,
@@ -153,7 +157,7 @@ function SignedIn({
   iconOnly: boolean;
 }) {
   const router = useRouter();
-  const initial = username.slice(0, 1).toUpperCase();
+  const initial = nameInitial(username);
   const textColor = onIndigo ? "text-white" : "text-ink-plus";
   const ring = onIndigo ? "border-white" : "border-hardbox";
 
@@ -196,31 +200,40 @@ function SignedIn({
           sideOffset={6}
           className="z-50 min-w-[10rem] border-2 border-hardbox bg-surface-raised p-1 text-ink-plus shadow-[3px_3px_0_var(--color-hardbox-offset)]"
         >
-          {/* D3 (issue #54, design §7): "My curations" → the viewer's OWN public profile, reached
-              as the owner. Signed-in only (the SignedIn component only mounts then — AC5). In-SPA
-              navigation to `/contributor/<own-username>` (Decision 1's deterministic resolve maps
-              this username to one profile, the viewer's own). Above "Sign out", with a hairline
-              divider so the exit action stays last. The WORD is the label (never an icon alone). */}
+          {/* The signed-in reader's own places first, then the shared ones, then the exit
+              (docs/design/ux-joy-pass.md §3.3). "My curations" is the viewer's OWN public profile,
+              reached as the owner (`/contributor/<own-username>` resolves to one profile). Every item
+              is a word, never an icon alone. */}
           <DropdownMenu.Item
             onSelect={() => router.push(contributorHref(username))}
-            className="cursor-pointer select-none px-3 py-2 text-sm font-bold outline-none data-[highlighted]:bg-surface-2"
+            className={MENU_ITEM}
           >
             My curations
           </DropdownMenu.Item>
-          {/* #66 (design §4.4): the signed-in convenience link to the persistent data notice —
-              reaches /about/data from the Topic page too (whose chrome carries no footer). Reuses
-              the EXACT item styling so the menu reads as one. The WORD is the label (no icon alone).
-              Ordered: My curations → About your data → (divider) → Sign out (the exit stays last). */}
+          {/* The way back to what the reader follows: the Topic page's Watch button adds to this. */}
+          <DropdownMenu.Item
+            onSelect={() => router.push("/watchlist")}
+            className={MENU_ITEM}
+          >
+            My watchlist
+          </DropdownMenu.Item>
+          <DropdownMenu.Item
+            onSelect={() => router.push("/recent")}
+            className={MENU_ITEM}
+          >
+            Recent curations
+          </DropdownMenu.Item>
+          {/* The data notice (#66) — reachable from the Topic page too, whose chrome has no footer. */}
           <DropdownMenu.Item
             onSelect={() => router.push("/about/data")}
-            className="cursor-pointer select-none px-3 py-2 text-sm font-bold outline-none data-[highlighted]:bg-surface-2"
+            className={MENU_ITEM}
           >
             About your data
           </DropdownMenu.Item>
           <DropdownMenu.Separator className="my-1 h-px bg-hardbox/15" />
           <DropdownMenu.Item
             onSelect={() => void signOut({ callbackUrl: "/" })}
-            className="cursor-pointer select-none px-3 py-2 text-sm font-bold outline-none data-[highlighted]:bg-surface-2"
+            className={MENU_ITEM}
           >
             Sign out
           </DropdownMenu.Item>

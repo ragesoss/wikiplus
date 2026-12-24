@@ -79,9 +79,9 @@ vi.mock("@/lib/data", async () => {
 import { TopicView } from "@/app/topic/TopicView";
 import { seedIfEmpty } from "./helpers/data-mock";
 
-/** The Wikipedia article column — the left <main> region. AC1/AC4 inspect it. */
+/** The Wikipedia article column — a named region inside <main>. AC1/AC4 inspect it. */
 function articleColumn(): HTMLElement {
-  return screen.getByRole("main", { name: "Wikipedia article" });
+  return screen.getByRole("region", { name: "Wikipedia article" });
 }
 /** The plus rail — the suggested/curated videos <aside>. AC2 inspects it. */
 function plusRail(): HTMLElement {

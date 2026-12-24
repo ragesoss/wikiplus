@@ -31,7 +31,7 @@
 // inline geometry numbers at the call site. The DYNAMIC behavior (live column-ratio measurement,
 // runtime re-projection) is NOT implemented — only the API shape.
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { computeWordmarkAnchor, DEFAULT_NARROW_BELOW } from "@/lib/header/anchor";
 
 // ── The four tiers (design §5.1 / VISUAL_IDENTITY §6.2). ──────────────────────
@@ -595,6 +595,12 @@ export function HeaderProjector({
   const bandRef = useRef<HTMLDivElement>(null);
   const [apertureX, setApertureX] = useState<number>(APERTURE_X_EST);
   const [cw, setCw] = useState<number>(CW_FALLBACK);
+  // FIRST PAINT (docs/design/ux-joy-pass.md §4.1): the server can't know the band's width, so until
+  // it is measured the lockup is placed by CSS alone (`--projector-first-apex`, globals.css), at the
+  // spot the measured layout is about to give it, and the beam (which needs the real width) stays
+  // dark. The wordmark therefore never jumps when the app starts; the beam then lights up. Both
+  // measures run in LAYOUT effects so a client-side navigation paints the settled header at once.
+  const [measured, setMeasured] = useState(false);
 
   // Measure "Wiki"'s real advance once (refines the SSR estimate to the real Georgia glyph width).
   // Use `offsetWidth` (the LAYOUT width), NOT getBoundingClientRect().width: at narrow widths the
@@ -604,7 +610,7 @@ export function HeaderProjector({
   // the cutout actually renders, landing the beam apex LEFT of the "+". offsetWidth ignores the
   // ancestor transform, so apertureX is the true unscaled aperture offset and (since the scale's
   // transform-origin is this same apertureX) the cutout stays exactly on the apex at every width.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (wikiRef.current) {
       const w = wikiRef.current.offsetWidth;
       if (w > 0) setApertureX(w + 2 + CUT_CX); // "Wiki" advance + block margin + cut inset
@@ -614,7 +620,7 @@ export function HeaderProjector({
   // Track the band's real width (resize-aware) so the beam stays true-scale to the actual viewport
   // and the apex tracks the layout-driven aperture. The centered ↔ left-anchored decision is made
   // from `cw` against the `narrowBelow` threshold by `computeWordmarkAnchor` below (#144).
-  useEffect(() => {
+  useLayoutEffect(() => {
     const measure = () => {
       const el = bandRef.current;
       if (!el) return;
@@ -623,6 +629,7 @@ export function HeaderProjector({
       // rather than flip to narrow on a bogus zero width.
       if (w > 0) {
         setCw(w);
+        setMeasured(true);
       }
     };
     measure();
@@ -733,10 +740,15 @@ export function HeaderProjector({
   // vars; there is no mid-transition boolean here — only `p`.
   // The shared lockup-origin style — both layers use it verbatim so they co-locate exactly.
   const lockupOriginStyle: React.CSSProperties = {
-    left: apexX,
+    left: measured ? apexX : "var(--projector-first-apex)",
     top: cyMid,
     transform: `translate(${-apertureX}px, -50%)`,
   };
+  // The two lockup measures the first-paint placement rules (globals.css) build on.
+  const firstPaintVars = {
+    "--projector-aperture-x": `${apertureX}px`,
+    "--projector-seam-offset": `${APERTURE_SEAM_OFFSET}px`,
+  } as React.CSSProperties;
 
   // #72 DEFECT-A — the squeeze fallback (scroll-aware host, < SQUEEZE_BREAKPOINT). Render ONLY the
   // Tier-D glyph tile as the home link, left-anchored at `leftInset` (clear of the upper-left
@@ -778,8 +790,12 @@ export function HeaderProjector({
           none; the interactive home link is ONLY the lockup-sized box below, so it never covers /
           intercepts the search or auth (DEFECT-A pointer-events fix). */}
       <div
-        className="tier-a block"
-        style={{ ["--projector-apex-x" as string]: `${apexX.toFixed(1)}px` }}
+        className="tier-a projector-placed block"
+        data-measured={measured}
+        style={{
+          ...firstPaintVars,
+          ["--projector-apex-x" as string]: `${apexX.toFixed(1)}px`,
+        }}
       >
         {/* The full-bleed two-temperature header band. min-height holds the flare room. */}
         <div ref={bandRef} className="projector-band relative w-full" style={{ minHeight: burnY }}>
@@ -892,10 +908,26 @@ export function HeaderProjector({
         <Lockup lit={true} uid={`${uid}-b`} />
       </div>
 
-      {/* Tier C — flat lockup. DEFINED for the future Topic-page shared header + the
-          forced-colors fallback. Hidden on the landing page except under forced-colors. */}
-      <div className="tier-c hidden bg-[var(--color-header-field)] px-4 pb-1 pt-3">
-        <Lockup lit={false} uid={`${uid}-c`} />
+      {/* Tier C — the flat lockup: what the landing host shows under forced-colors and on the dark
+          skin. It sits at the SAME origin as the lit lockup (same placement rules, same wordmark
+          row), so switching skins never moves the logo and it stays level with the login button. */}
+      <div
+        className="tier-c projector-placed relative hidden bg-[var(--color-header-field)]"
+        style={{ ...firstPaintVars, height: cyMid * 2 + 16 }}
+      >
+        <span
+          className="absolute"
+          // Always placed by CSS: the band this component measures belongs to Tier A, which is hidden
+          // while this tier shows, so a measured x could go stale after a resize.
+          style={{ ...lockupOriginStyle, left: "var(--projector-first-apex)" }}
+        >
+          <span
+            className="projector-lockup-fit block"
+            style={{ transformOrigin: `${apertureX}px center` }}
+          >
+            <Lockup lit={false} uid={`${uid}-c`} />
+          </span>
+        </span>
       </div>
     </>
   );

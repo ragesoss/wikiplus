@@ -121,7 +121,7 @@ export function DeleteConfirmDialog({
               ref={alertRef}
               role="alert"
               tabIndex={-1}
-              className="border-2 border-accred bg-[#FDEDED] px-3 py-2 text-[12px] font-semibold text-accred"
+              className="border-2 border-accred bg-danger-wash px-3 py-2 text-[12px] font-semibold text-accred"
             >
               Couldn&apos;t delete — please try again.
             </div>

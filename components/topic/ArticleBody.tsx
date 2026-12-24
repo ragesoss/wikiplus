@@ -38,16 +38,16 @@ export function ArticleLeadBlock({
       {/* Wikidata short description — page metadata lifted out of the article body
           (article.ts), shown as a subtitle here rather than leaking into the lead. */}
       {lead.description && (
-        <p className="mt-1 text-sm text-[#54595D]">{lead.description}</p>
+        <p className="mt-1 text-sm text-[var(--article-ink-muted)]">{lead.description}</p>
       )}
       {/* CC BY-SA + QID attribution (design §5.2, AC4 / CURATION §5.1) */}
-      <p className="mt-1 text-xs text-[#54595D]">
+      <p className="mt-1 text-xs text-[var(--article-ink-muted)]">
         From{" "}
         <a
           href={url}
           target="_blank"
           rel="noopener"
-          className="text-wikilink hover:underline"
+          className="text-[var(--article-link)] hover:underline"
         >
           Wikipedia
         </a>{" "}
@@ -166,7 +166,7 @@ export function ArticleSections({
 }) {
   const groups = groupSectionsByH2(sections);
   return (
-    <main aria-label="Wikipedia article" className="min-w-0">
+    <section aria-label="Wikipedia article" className="min-w-0">
       {groups.map((g) => {
         const h2 = g.h2;
         // `≥ md`, or a loose group with no toggling `h2`: render every member expanded as plain
@@ -225,7 +225,7 @@ export function ArticleSections({
           </section>
         );
       })}
-    </main>
+    </section>
   );
 }
 

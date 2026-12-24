@@ -9,6 +9,8 @@ import {
   ArticleSkeleton,
   ownerH2SlugMap,
 } from "@/components/topic/ArticleBody";
+import { MAIN_CONTENT_ID } from "@/components/chrome/SkipLink";
+import { useDocumentTitle } from "@/lib/ui/useDocumentTitle";
 import { useIsPhone } from "@/components/topic/useIsPhone";
 import {
   shouldShowCandidatesLoadingLine,
@@ -664,18 +666,10 @@ export function TopicView() {
   const displayTitle =
     article?.displayTitle ?? resolvedDisplayTitle ?? canonicalTitle;
 
-  // Browser-tab title mirrors Wikipedia: "<Article> - Wiki+plus" once the topic
-  // resolves, falling back to the bare site title while it's still loading or
-  // unresolved. Set client-side (the route is a client SPA shell). On unmount the
-  // RootLayout metadata default ("Wiki+plus") takes over again.
-  useEffect(() => {
-    document.title = displayTitle
-      ? `${displayTitle} - Wiki+plus`
-      : "Wiki+plus";
-    return () => {
-      document.title = "Wiki+plus";
-    };
-  }, [displayTitle]);
+  // The browser tab mirrors Wikipedia: "<Article> - Wiki+plus". The server already named it from the
+  // address (generateMetadata, app/topic/[[...slug]]/page.tsx); once the article resolves, use its
+  // display title. Until then `null` leaves the server's title alone.
+  useDocumentTitle(displayTitle || null);
 
   // Displayed candidates exclude both the in-memory optimistic dismissals (this session) AND
   // any SHARED persisted dismissal from Postgres (AC5/AC9; design §6.3). The persisted check
@@ -1849,13 +1843,15 @@ export function TopicView() {
           search={<TopicHeaderSearch prefill={searchPrefill ?? undefined} />}
           auth={<HeaderAuth />}
         />
-        <ArticleNotFound
-          kind={notFoundKind}
-          attemptedTitle={
-            notFoundKind === "missing" ? (routeTitle ?? undefined) : undefined
-          }
-          onSearch={onNotFoundSearch}
-        />
+        <main id={MAIN_CONTENT_ID} tabIndex={-1}>
+          <ArticleNotFound
+            kind={notFoundKind}
+            attemptedTitle={
+              notFoundKind === "missing" ? (routeTitle ?? undefined) : undefined
+            }
+            onSearch={onNotFoundSearch}
+          />
+        </main>
       </>
     );
   }
@@ -1896,6 +1892,9 @@ export function TopicView() {
         />
       )}
 
+      {/* The page's one <main>: the masthead, the General band, and the reader grid. The header sits
+          before it; the docked players and the modals sit after it. */}
+      <main id={MAIN_CONTENT_ID} tabIndex={-1}>
       {/* Illumination falloff (design header-topic-integration Decision 2 / §3.2 / AC8 / AC8b):
           the FIRST thing in the Topic page content, flush beneath the sticky header. It is a
           FULL-BLEED, decorative BACKGROUND paint (the `.topic-illum` white→grey gradient over a grey
@@ -2367,6 +2366,7 @@ export function TopicView() {
           </aside>
         </div>
       </div>
+      </main>
 
       {/* Edge-aware page spacer — BOTTOM arm (issue #120 §6.6 reflow, sized per issue #135 §3).
           While the dock is open and parked at the BOTTOM it reserves scroll space at the page bottom

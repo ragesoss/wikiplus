@@ -237,7 +237,7 @@ export function AddModal({
           {linkError && (
             <div
               role="alert"
-              className="border-2 border-accred bg-[#FDEDED] px-3 py-2 text-[12px] font-semibold text-accred"
+              className="border-2 border-accred bg-danger-wash px-3 py-2 text-[12px] font-semibold text-accred"
             >
               Unrecognized link — paste a YouTube, TikTok, or Instagram Reels URL.
             </div>

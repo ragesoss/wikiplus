@@ -449,7 +449,7 @@ export function TopicSearch({ variant = "home", prefill }: TopicSearchProps) {
                       }}
                       className={`cursor-pointer border-l-[3px] px-3 py-2 ${
                         active
-                          ? "border-brand bg-[#EEF0FB]"
+                          ? "border-brand bg-selected-wash"
                           : "border-transparent"
                       }`}
                     >

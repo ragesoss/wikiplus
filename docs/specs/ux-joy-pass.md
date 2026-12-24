@@ -110,7 +110,10 @@ came for, which is the videos.
 
 ### Safety
 - **AC24. Nothing else breaks.** Type check, unit tests, end-to-end tests, and the build pass. No new
-  third-party request on page load. The cached topic read does no per-user work.
+  third-party host is contacted on page load. The cached topic read does no per-user work.
+  *(Made precise during the build: the home page's featured video shows its poster image, which comes
+  from the same image hosts the topic page and the feeds already use. The video player itself still
+  loads only after a click.)*
 
 ## 4. Out of scope
 

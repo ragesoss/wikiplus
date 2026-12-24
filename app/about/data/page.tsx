@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AuthControl } from "@/components/auth/AuthControl";
 import { SiteFooter } from "@/components/chrome/SiteFooter";
+import { MAIN_CONTENT_ID } from "@/components/chrome/SkipLink";
 import { SiteHeader } from "@/components/header/SiteHeader";
 
 // ── /about/data — the persistent data notice (issue #66, design §2.1 / §4). ───────────────
@@ -27,7 +28,11 @@ export default function AboutDataPage() {
   return (
     <>
       <SiteHeader host="page" auth={<AuthControl variant="home" />} />
-      <main className="mx-auto max-w-[640px] px-4 py-8">
+      <main
+        id={MAIN_CONTENT_ID}
+        tabIndex={-1}
+        className="mx-auto max-w-[640px] px-4 py-8"
+      >
         <h1 className="text-2xl font-semibold text-ink-plus sm:text-3xl">About your data</h1>
 
         <p className="mt-4 text-[0.95rem] leading-relaxed text-ink2">

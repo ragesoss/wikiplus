@@ -83,7 +83,7 @@ function ErrorNotice({ message }: { message: string }) {
     <p
       role="status"
       aria-live="polite"
-      className="border-2 border-accred bg-[#FDEDED] px-3 py-2 text-[12px] font-semibold text-accred"
+      className="border-2 border-accred bg-danger-wash px-3 py-2 text-[12px] font-semibold text-accred"
     >
       {message}
     </p>

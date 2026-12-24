@@ -112,6 +112,10 @@ The server sends the real header and the same skeleton the page uses while the a
 app starts, nothing moves. The skeleton does not show the article title, because the address may
 redirect to a different canonical title.
 
+The header logo follows the same rule on every page. The server can't know the window's width, so
+until the app has measured it, CSS alone places the logo at the spot the measured layout will use. The
+beam needs the real width, so it stays dark until then and lights up once.
+
 ### 4.2 Contents on phones (AC6)
 
 - Below 1024 px the "Contents" bar is a button: the word Contents, the number of sections, and a
@@ -245,8 +249,9 @@ the newest curation:
 - A tall video keeps its shape inside the frame. A video that can't be embedded opens on its platform,
   as elsewhere.
 - Below 1024 px it follows the intro and spans the column.
-- While it loads, the card's outline and grey bars hold its place on desktop. If there is no curation
-  or the read fails, the column disappears and the intro returns to its centered layout.
+- While it loads, the card's outline and grey bars hold its place. If there is no curation or the read
+  fails, the card disappears and the intro returns to its centered layout.
+- At tablet widths the video and its details sit side by side, so the video doesn't fill the screen.
 - The intro, the card, and "Recently curated" share one left edge.
 
 ## 7. Curating
@@ -266,11 +271,20 @@ the newest curation:
   video." with a link home.
 - The button uses the primary style. After a clip is added, the page offers "Add another" and "See
   recent curations".
+- The page looks up the article's title from the ID before it saves. An ID with no article is refused
+  with "No Wikipedia article matches that QID — check it and try again." (Saving under the bare ID
+  would overwrite the title of a topic that already exists.)
 
 ## 9. `/about`
 
-After "How it works" come two buttons: **Find a topic →** (home) and **See recent curations**. The
-footer lines up with the header's width.
+Below the projector scene come two buttons: **Find a topic →** (home) and **See recent curations**. The
+scene itself keeps its geometry. The footer lines up with the header's width.
+
+## 9a. Contributor profile
+
+A profile that couldn't be loaded says "Couldn't load this profile" with **Try again**. "No such
+contributor" is only for a name that was looked up and not found. Name badges show the first letter or
+number of a name, skipping "@".
 
 ## 10. Look and accessibility
 

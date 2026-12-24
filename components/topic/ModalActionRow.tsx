@@ -13,7 +13,7 @@ import { useEffect, useRef } from "react";
 //
 // TWO notice VARIANTS (issue #57 / D5a, design §5.1 / §4 — AC3):
 //   - "error" (default, D1): a real server/boundary FAILURE. RED alert (2px accred border,
-//     #FDEDED fill, accred text), role="alert" (assertive), and it STEALS FOCUS so a keyboard/SR
+//     the danger-wash fill, accred text), role="alert" (assertive), and it STEALS FOCUS so a keyboard/SR
 //     user lands on it. Copy: "Couldn't publish — please try again." (or the per-modal override).
 //   - "limit" (D5a): the per-identity write rate-limit. A CALM, NON-RED note (2px brand border,
 //     pale bg2 fill, ink text), role="status" aria-live="polite" (informational, NOT assertive),
@@ -79,7 +79,7 @@ export function ModalActionRow({
             ref={alertRef}
             role="alert"
             tabIndex={-1}
-            className="border-2 border-accred bg-[#FDEDED] px-3 py-2 text-[12px] font-semibold text-accred"
+            className="border-2 border-accred bg-danger-wash px-3 py-2 text-[12px] font-semibold text-accred"
           >
             {errorMessage}
           </div>
