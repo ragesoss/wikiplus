@@ -61,12 +61,19 @@ import { findCard, planFocusAfterRemoving, showCard } from "@/lib/ui/cards";
 import { controlInUse } from "@/lib/ui/controlInUse";
 import { topWindow, type OpenWindow } from "@/lib/ui/openWindows";
 import { useFocusRescue } from "@/lib/ui/useFocusRescue";
+import { useReadingPlace } from "@/lib/ui/useReadingPlace";
 import {
   fetchFullArticle,
   qidToTitle,
   resolvePage,
   type FullArticle,
 } from "@/lib/wiki/article";
+import {
+  articleOf,
+  recallTopic,
+  rememberTopic,
+  type TopicIdentity,
+} from "@/lib/wiki/recentTopics";
 import {
   currentTopicSlug,
   titleFromPathname,
@@ -87,6 +94,15 @@ const READ = 120;
 const overrideKey = (qid: string) => `wikiplus.suggestions-override.${qid}`;
 
 type FetchState = "loading" | "ready" | "error";
+
+/** Where the reader is on a topic page. */
+interface TopicPlace {
+  /** The section being read, and where its top was in the window. Neither above the first section. */
+  slug?: string;
+  top?: number;
+  /** The sections a phone had open. */
+  open: string[];
+}
 
 const HIDDEN_TEXT = "Hidden for everyone as not relevant.";
 
@@ -117,15 +133,16 @@ export function TopicView() {
     [pathname]
   );
 
+  // A topic this tab showed a moment ago is still in memory, and then the page starts with it.
+  const [recalled] = useState(() => recallTopic(routeTitle));
+
   // Resolved identity for this page (#23 canonical/display split). `qid` keys the
   // store; `canonicalTitle` keys the URL/slug, the article fetch, and the "From
   // Wikipedia" link; `displayTitle` (plain-text Wikipedia `displaytitle`) drives the
   // human heading ONLY. Either the path title or the ?qid= resolves it.
-  const [resolved, setResolved] = useState<{
-    qid: string | null;
-    canonicalTitle: string;
-    displayTitle: string;
-  } | null>(null);
+  const [resolved, setResolved] = useState<TopicIdentity | null>(
+    recalled?.topic ?? null
+  );
   // Resolve outcome (issue #19): the resolve step distinguishes a NONEXISTENT well-formed
   // title (`"missing"` — there's no Wikipedia article by that title, the #19 case) from a
   // /topic/ URL with nothing to resolve at all (`"no-identifier"`). Both render the full-page
@@ -213,8 +230,12 @@ export function TopicView() {
   const [storeError, setStoreError] = useState(false);
   const [storeAttempt, setStoreAttempt] = useState(0);
   const [storeRetrying, setStoreRetrying] = useState(false);
-  const [article, setArticle] = useState<FullArticle | null>(null);
-  const [fetchState, setFetchState] = useState<FetchState>("loading");
+  const [article, setArticle] = useState<FullArticle | null>(
+    recalled?.article ?? null
+  );
+  const [fetchState, setFetchState] = useState<FetchState>(
+    recalled?.article ? "ready" : "loading"
+  );
   const [storeReady, setStoreReady] = useState(false);
   // The article whose suggestion search has come back (see `candidatesLoading` below), and whether it got
   // through.
@@ -302,6 +323,19 @@ export function TopicView() {
     let alive = true;
     setResolveOutcome(null);
     setLookupFailed(false);
+    // Canonicalize the address bar: replace ONLY when the slug a reader arrived on differs from
+    // titleToSlug(canonicalTitle) (AC1–AC4). Already-canonical arrivals replace ZERO times (AC5);
+    // `replace` (never `push`) so Back doesn't bounce through the typed/typo URL (AC7). Built via
+    // topicHref → trailing slash + (optional) basePath.
+    const canonicalize = (title: string) => {
+      if (currentTopicSlug(pathname ?? "") !== titleToSlug(title))
+        router.replace(topicHref(title));
+    };
+    if (recalled && recalled.topic.canonicalTitle === routeTitle) {
+      rememberTopic(recalled.topic);
+      canonicalize(routeTitle);
+      return;
+    }
     (async () => {
       if (routeTitle) {
         // `routeTitle` is already the clean space-form title (titleFromPathname
@@ -354,19 +388,14 @@ export function TopicView() {
         const displayTitle = page?.displayTitle ?? finalCanonical;
         // Not in Wikidata: no videos can be stored under it, so a failed read lost nothing.
         if (!qid) setStoreError(false);
-        setResolved({ qid, canonicalTitle: finalCanonical, displayTitle });
-        // Canonicalize the address bar: replace ONLY when we resolved a live
-        // canonical title AND the slug a reader arrived on differs from
-        // titleToSlug(canonicalTitle) (AC1–AC4). Already-canonical arrivals replace
-        // ZERO times (AC5); `replace` (never `push`) so Back doesn't bounce through
-        // the typed/typo URL (AC7). Built via topicHref → trailing slash + (optional)
-        // basePath. Guarded on `page.canonicalTitle` so an unresolved title is never
-        // canonicalized to a guessed slug (AC6).
-        if (
-          page?.canonicalTitle &&
-          currentTopicSlug(pathname ?? "") !== titleToSlug(page.canonicalTitle)
-        ) {
-          router.replace(topicHref(page.canonicalTitle));
+        const identity = { qid, canonicalTitle: finalCanonical, displayTitle };
+        setResolved(identity);
+        // Only what Wikipedia answered is remembered, and only a live canonical title goes into the
+        // address: an unresolved one is never canonicalized to a guessed slug (AC6). A corrected address
+        // opens the page anew, which then goes on with what is remembered here.
+        if (page?.canonicalTitle) {
+          rememberTopic(identity);
+          canonicalize(page.canonicalTitle);
         }
         return;
       }
@@ -403,7 +432,7 @@ export function TopicView() {
     return () => {
       alive = false;
     };
-  }, [routeTitle, qidParam, router, pathname, lookupAttempt]);
+  }, [routeTitle, qidParam, router, pathname, lookupAttempt, recalled]);
 
   const qid = resolved?.qid ?? null;
   // The article isn't in Wikidata. Videos are kept by Wikidata ID, so there are none to read and none can
@@ -585,24 +614,29 @@ export function TopicView() {
   }, [myContributorId, qid]);
 
   const loadArticle = useCallback(async () => {
-    if (!resolvedTitle) return;
+    if (!resolved) return;
+    const { canonicalTitle, displayTitle } = resolved;
     setFetchState("loading");
     try {
       // Fetch by the CANONICAL title (keys the article body + source URL); pass the
       // resolved plain-text display title so the heading paints as the display title
       // on the FIRST ready render — no interim canonical-then-display swap (#23,
       // design §States→loading).
-      const full = await fetchFullArticle(resolvedTitle, resolvedDisplayTitle);
+      const full = await articleOf(resolved, () =>
+        fetchFullArticle(canonicalTitle, displayTitle)
+      );
       setArticle(full);
       setFetchState("ready");
     } catch {
       setFetchState("error");
     }
-  }, [resolvedTitle, resolvedDisplayTitle]);
+  }, [resolved]);
 
   useEffect(() => {
+    // A remembered article is on the page from the start.
+    if (recalled?.article && resolved === recalled.topic) return;
     void loadArticle();
-  }, [loadArticle]);
+  }, [loadArticle, recalled, resolved]);
 
   // Keep the topic's record in step with the article: make it when somebody signed in is the first to open
   // the topic (hiding a suggestion, watching, and what curators set all hang on it), and follow a changed
@@ -869,6 +903,34 @@ export function TopicView() {
     else sectionEls.current.delete(slug);
   }, []);
 
+  // The last section whose top is above `line`. One inside a closed disclosure (a phone's collapsed
+  // group) is `hidden` and has no box, so it doesn't count (design §6: only an expanded, visible section
+  // can be the active one). A visible section always has a height; the `h2` toggle rows always count.
+  const sectionAbove = useCallback((line: number) => {
+    let found: { slug: string; top: number } | undefined;
+    for (const [slug, el] of sectionEls.current) {
+      const { top, height } = el.getBoundingClientRect();
+      if (height > 0 && top <= line) found = { slug, top };
+    }
+    return found;
+  }, []);
+
+  // ── Back to the same spot (docs/TOPIC_PAGE_DESIGN.md). ──
+  useReadingPlace<TopicPlace>({
+    describe: () =>
+      fetchState === "ready"
+        ? { ...sectionAbove(HEAD + READ), open: [...openH2Slugs] }
+        : null,
+    onReturn: ({ open }) => setOpenH2Slugs(new Set(open)),
+    locate: ({ slug, top, y }) => {
+      if (fetchState !== "ready") return null;
+      const box = slug && sectionEls.current.get(slug)?.getBoundingClientRect();
+      // Above the first section, or the section is gone.
+      if (!box || box.height === 0 || top === undefined) return y;
+      return window.scrollY + box.top - top;
+    },
+  });
+
   const scrollBehavior = (): ScrollBehavior =>
     prefersReduced.current ? "auto" : "smooth";
 
@@ -955,17 +1017,7 @@ export function TopicView() {
       raf = requestAnimationFrame(() => {
         raf = 0;
         if (Date.now() < lockUntil.current) return;
-        const line = HEAD + READ;
-        let current: string | null = null;
-        for (const [slug, el] of sectionEls.current) {
-          const rect = el.getBoundingClientRect();
-          // Skip a section with no rendered box — a `< md` collapsed disclosure body is `hidden`, so
-          // its inner `h3`/`h4` sections report a zero rect and must NOT be picked as active (design
-          // §6: only an expanded, visible section can be the active one). A visible section always
-          // has a non-zero height; the always-present `h2` toggle rows still track normally.
-          if (rect.width === 0 && rect.height === 0) continue;
-          if (rect.top <= line) current = slug;
-        }
+        const current = sectionAbove(HEAD + READ)?.slug;
         if (current && current !== activeSlug) {
           setActiveSlug(current);
         }
@@ -976,7 +1028,7 @@ export function TopicView() {
       window.removeEventListener("scroll", onScroll);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [fetchState, activeSlug]);
+  }, [fetchState, activeSlug, sectionAbove]);
 
   // ── Wide-region overflow flag (design §4.2 / templatestyles-reuse §4–§5). ──
   // Mark each contained scroll region (`.wiki-tablewrap` wide data tables,

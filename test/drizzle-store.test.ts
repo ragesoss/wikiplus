@@ -402,7 +402,7 @@ describe("recent-curations feed — listRecentCurations (issue #160)", () => {
     );
   });
 
-  it("a huge `limit` is honored as a page size, not an error (no resource blowup on the small set)", async () => {
+  it("a huge `limit` is not an error", async () => {
     const added = await addN(3);
     const page = await store.listRecentCurations({ limit: 1_000_000 });
     expect(page.items).toHaveLength(3);
@@ -410,6 +410,19 @@ describe("recent-curations feed — listRecentCurations (issue #160)", () => {
     expect(page.items.map((c) => c.id)).toEqual(
       [...added].reverse().map((c) => c.id)
     );
+  });
+
+  it("one request gets at most 120 curations, whatever `limit` says, and the cursor goes on from there", async () => {
+    await addN(1);
+    const [{ id: _id, ...row }] = await h.db.select().from(clipTbl);
+    await h.db.insert(clipTbl).values(Array.from({ length: 124 }, () => row));
+
+    const page = await store.listRecentCurations({ limit: 1_000_000 });
+    expect(page.items).toHaveLength(120);
+    const rest = await store.listRecentCurations({ cursor: page.nextCursor });
+    expect(rest.items).toHaveLength(5);
+    expect(rest.nextCursor).toBeNull();
+    expect(new Set([...page.items, ...rest.items].map((c) => c.id)).size).toBe(125);
   });
 });
 

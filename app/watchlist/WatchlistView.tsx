@@ -32,7 +32,7 @@ const watchlistScope: FeedScope = {
   errorBody: "Something went wrong loading your watchlist.",
   endPrimary: "You're all caught up.",
   endSecondary: "That's every curation on the topics you watch, newest first.",
-  loadInitial: () => store.listWatchlistCurations({}),
+  loadInitial: (limit) => store.listWatchlistCurations({ limit }),
   loadMore: (cursor) => store.listWatchlistCurations({ cursor }),
   renderEmpty: (page: FeedPage) => (
     <WatchlistEmptyPanel watchedTopicCount={page.watchedTopicCount ?? 0} />

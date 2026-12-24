@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AuthControl } from "@/components/auth/AuthControl";
 import { Centerpiece } from "@/components/about/Centerpiece";
 import { DEFAULT_TITLE, TITLE_FIT_CAP } from "@/components/about/copy";
+import { ReadingPlace } from "@/components/chrome/ReadingPlace";
 import { SiteFooter } from "@/components/chrome/SiteFooter";
 import { MAIN_CONTENT_ID } from "@/components/chrome/SkipLink";
 import { SiteHeader } from "@/components/header/SiteHeader";
@@ -73,6 +74,7 @@ export default async function AboutPage({
 
   return (
     <>
+      <ReadingPlace />
       <SiteHeader host="flat" auth={<AuthControl variant="home" />} />
       {/* The full-bleed theater field (one warm-dark room). The content is vertically centered in it so
           the composition floats in the room; the field fills the viewport below the slim flat header. */}

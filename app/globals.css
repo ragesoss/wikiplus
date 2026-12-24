@@ -1353,9 +1353,10 @@ figure.wikifig .credit {
 .skip-link:focus {
   transform: none;
 }
-/* Clear the full-height sticky header, so a jump to the content never tucks its first line under. */
+/* The full-height sticky header: 104px and its 2px line. A jump to the content never tucks its first line
+   under, and moving the focus there (the router does, after a link) never nudges the page. */
 #main-content {
-  scroll-margin-top: 104px;
+  scroll-margin-top: 106px;
 }
 
 /* The navbar search field takes its focus cue from Wikipedia's own search (Codex):

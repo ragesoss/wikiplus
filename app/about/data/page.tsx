@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AuthControl } from "@/components/auth/AuthControl";
+import { ReadingPlace } from "@/components/chrome/ReadingPlace";
 import { SiteFooter } from "@/components/chrome/SiteFooter";
 import { MAIN_CONTENT_ID } from "@/components/chrome/SkipLink";
 import { SiteHeader } from "@/components/header/SiteHeader";
@@ -27,6 +28,7 @@ export const metadata: Metadata = {
 export default function AboutDataPage() {
   return (
     <>
+      <ReadingPlace />
       <SiteHeader host="page" auth={<AuthControl variant="home" />} />
       <main
         id={MAIN_CONTENT_ID}

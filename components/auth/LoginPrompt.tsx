@@ -1,12 +1,11 @@
 "use client";
 
-import { signIn } from "next-auth/react";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { ModalHeader } from "@/components/topic/ModalHeader";
 import { ModalShell } from "@/components/topic/ModalShell";
 import { AUTH_COPY } from "@/lib/auth/microcopy";
-import { currentCallbackUrl } from "@/lib/auth/callback-url";
+import { logIn } from "@/lib/auth/log-in";
 import { WikiGlyph } from "./WikiGlyph";
 
 // ── LoginPrompt (issue C, design §2 / §9). ────────────────────────────────────────────────
@@ -38,9 +37,7 @@ function LoginButton({
       disabled={connecting}
       onClick={() => {
         setConnecting(true);
-        void signIn("wikimedia", {
-          callbackUrl: callbackUrl ?? currentCallbackUrl(),
-        });
+        logIn(callbackUrl);
       }}
       className={`hardbox-sm inline-flex min-h-[44px] items-center gap-1.5 border-2 border-hardbox px-3 py-2 text-sm font-bold transition hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none disabled:cursor-progress disabled:opacity-80 ${
         onIndigo ? "bg-surface-raised text-action" : "bg-brand text-white"

@@ -653,6 +653,27 @@ Two rules for code that moves the focus:
 - **Ask `controlInUse()` which control was pressed** (`lib/ui/controlInUse.ts`), not
   `document.activeElement`. Safari doesn't focus a button that is clicked or tapped.
 
+### Back to the same spot
+
+**A link opens a page at the top**, the whole header included. **Back, Forward, a reload, and a login return
+readers to the spot they left.**
+
+| Page | The spot |
+|---|---|
+| Topic | The section being read and how far into it, and the sections a phone had open. |
+| A feed | The video in the window. |
+| Every other page | The height. |
+
+- **Every page takes part.** It calls `useReadingPlace` or `useReadingHeight` (`lib/ui/useReadingPlace.ts`),
+  or renders `<ReadingPlace />` if the server renders it.
+- **Name the spot by what is there** (a section, a video) wherever the page can change height. Videos and
+  pictures arrive when they like, and curators add more.
+- **The page holds the spot while it settles**, until the reader scrolls, clicks, or presses a key, and for
+  five seconds at most once the spot is there. Someone who has moved on is never moved back.
+- **A spot that is gone** falls back to the height, or to the start of a feed.
+- **Links inside the site are `next/link`**, the wordmark too. A plain `<a>` loads the app again, which is slow
+  and forgets the topics that are in memory.
+
 ## Windows that hold a note
 
 The Curate, Add video, and Edit windows hold words the curator wrote. Nothing throws them away without

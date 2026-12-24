@@ -15,6 +15,7 @@ import {
   FeaturedCurationSkeleton,
 } from "@/components/home/FeaturedCuration";
 import { TopicCard } from "@/components/home/TopicCard";
+import { useReadingHeight } from "@/lib/ui/useReadingPlace";
 
 // The landing page — the product's FRONT DOOR, top to bottom (design §2):
 //   Daylight Projector header (host="home", Tier A at every width) → a SIMPLIFIED search segment
@@ -91,6 +92,8 @@ export default function HomePage() {
       alive = false;
     };
   }, [attempt]);
+
+  useReadingHeight(topics !== null || loadError);
 
   // The button that asked goes away while the list loads, so focus moves to the list's heading.
   function retryTopics() {

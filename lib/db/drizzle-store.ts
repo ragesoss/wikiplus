@@ -29,7 +29,7 @@ import type {
   WatchlistCurationsPage,
 } from "@/lib/data/types";
 import type { SQL } from "drizzle-orm";
-import { RECENT_PAGE_DEFAULT } from "@/lib/data/types";
+import { recentPageSize } from "@/lib/data/types";
 import {
   decodeRecentCursor,
   encodeRecentCursor,
@@ -583,8 +583,7 @@ export class DrizzleDataStore implements DataStore {
     input?: { cursor?: string | null; limit?: number },
     extraWhere?: SQL | undefined
   ): Promise<RecentCurationsPage> {
-    const limit =
-      input?.limit && input.limit > 0 ? input.limit : RECENT_PAGE_DEFAULT;
+    const limit = recentPageSize(input?.limit);
     const cursor = decodeRecentCursor(input?.cursor);
 
     // Visibility predicate (§3.4 / OQ-2): the cross-topic public shopfront shows only VOUCHED,

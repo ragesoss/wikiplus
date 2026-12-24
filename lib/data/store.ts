@@ -264,7 +264,8 @@ export interface DataStore {
    * orders by; `Clip.curatedAt` is decorative). The page is a STABLE keyset over `(createdAt, id)`,
    * NEVER an offset (an offset drifts as new curations arrive — dupes/gaps; see
    * `lib/data/recent-cursor.ts`). `cursor` (opaque) ⇒ return strictly-older items; absent ⇒ start
-   * from the head. `limit` defaults to `RECENT_PAGE_DEFAULT`. The result carries `nextCursor` (the
+   * from the head. `limit` defaults to `RECENT_PAGE_DEFAULT` and never gets more than `RECENT_PAGE_MAX`
+   * (`recentPageSize`): the browser sends it. The result carries `nextCursor` (the
    * last item's encoded cursor when a full page came back, else `null` ⇒ exhausted, the end marker).
    *
    * Visibility (§3.4 / OQ resolution): only PUBLIC, VOUCHED clips appear — the same predicate the

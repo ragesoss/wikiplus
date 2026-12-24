@@ -14,7 +14,7 @@ import type {
   UpvoteToggle,
   WatchlistCurationsPage,
 } from "./types";
-import { RECENT_PAGE_DEFAULT } from "./types";
+import { recentPageSize } from "./types";
 import { decodeRecentCursor, encodeRecentCursor } from "./recent-cursor";
 
 const TOPICS_KEY = "wikiplus.topics";
@@ -343,8 +343,7 @@ export class LocalStorageDataStore implements DataStore {
     cursor?: string | null;
     limit?: number;
   }): Promise<RecentCurationsPage> {
-    const limit =
-      input?.limit && input.limit > 0 ? input.limit : RECENT_PAGE_DEFAULT;
+    const limit = recentPageSize(input?.limit);
     const cursor = decodeRecentCursor(input?.cursor);
     const topics = read<Topic>(TOPICS_KEY);
 
@@ -425,8 +424,7 @@ export class LocalStorageDataStore implements DataStore {
     if (watchedTopicCount === 0) {
       return { items: [], nextCursor: null, watchedTopicCount: 0 };
     }
-    const limit =
-      input?.limit && input.limit > 0 ? input.limit : RECENT_PAGE_DEFAULT;
+    const limit = recentPageSize(input?.limit);
     const cursor = decodeRecentCursor(input?.cursor);
     const topics = read<Topic>(TOPICS_KEY);
 

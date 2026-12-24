@@ -25,6 +25,7 @@ import { nameInitial } from "@/lib/ui/nameInitial";
 import { topWindow } from "@/lib/ui/openWindows";
 import { useDocumentTitle } from "@/lib/ui/useDocumentTitle";
 import { useFocusRescue } from "@/lib/ui/useFocusRescue";
+import { useReadingHeight } from "@/lib/ui/useReadingPlace";
 import { slugToTitle } from "@/lib/wiki/topicRoute";
 
 // The public contributor profile (issue #54 / D3, AC1–AC7). A client view (paralleling TopicView)
@@ -71,6 +72,8 @@ export function ProfileView() {
   // The tab carries the name as its owner spells it, once it is known (the address writes a space as
   // "_"). Until then the server's title, taken from the address, stands.
   useDocumentTitle(profile?.username ?? null);
+
+  useReadingHeight(state !== "loading");
 
   // Modal state — the same shape TopicView uses for the owner Edit/Delete, plus the player.
   const [player, setPlayer] = useState<Clip | null>(null);

@@ -252,6 +252,15 @@ export interface ContributorClip extends Clip {
 /** Default page size for the recent-curations feed (`listRecentCurations` — issue #160 / §3.4). */
 export const RECENT_PAGE_DEFAULT = 12;
 
+/** The most one request gets: enough to bring a reader back to a video far down a feed. */
+export const RECENT_PAGE_MAX = 120;
+
+/** How many items a request for `limit` of them gets. The browser sends the number, so it can be anything. */
+export const recentPageSize = (limit?: number): number =>
+  limit !== undefined && Number.isInteger(limit) && limit > 0
+    ? Math.min(limit, RECENT_PAGE_MAX)
+    : RECENT_PAGE_DEFAULT;
+
 /**
  * One page of the cross-topic recent-curations feed (`/recent`, issue #160 / design §3.4). The
  * items are the existing `ContributorClip` shape — a curated `Clip` carried out of its topic, plus

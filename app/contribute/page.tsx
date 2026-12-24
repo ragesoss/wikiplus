@@ -22,6 +22,7 @@ import type { AccuracyFlag, Stance } from "@/lib/data/types";
 import { fullLink, linkProblem, parseVideoUrl } from "@/lib/embed/facade";
 import { useDraft } from "@/lib/ui/useDraft";
 import { useLeaveWarning } from "@/lib/ui/useLeaveWarning";
+import { useReadingHeight } from "@/lib/ui/useReadingPlace";
 import { whileSaving } from "@/lib/ui/whileSaving";
 import { defaultOrientation } from "@/components/topic/add-media";
 import { qidToTitle } from "@/lib/wiki/article";
@@ -67,6 +68,7 @@ function ContributeHeader() {
 }
 
 export default function ContributePage() {
+  useReadingHeight(true);
   const { data: session, status } = useSession();
   const [form, setForm] = useState(EMPTY_FORM);
   const { qid, videoUrl, handle, contextNote, stance, accuracyFlag } = form;

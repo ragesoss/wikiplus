@@ -31,6 +31,7 @@
 // inline geometry numbers at the call site. The DYNAMIC behavior (live column-ratio measurement,
 // runtime re-projection) is NOT implemented — only the API shape.
 
+import Link from "next/link";
 import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { computeWordmarkAnchor, DEFAULT_NARROW_BELOW } from "@/lib/header/anchor";
 
@@ -86,7 +87,8 @@ export interface HeaderProjectorProps {
   variant?: HeaderProjectorVariant;
   /** The mark's accessible name (design §8.1). Default "wiki+". */
   accessibleName?: string;
-  /** Render as a link (e.g. home) or a plain div. Default "div". */
+  /** Render as a link (e.g. home) or a plain div. Default "div". Every form of the mark links with the
+   * router's `Link`, so going home doesn't load the app again. */
   as?: "div" | "a";
   /** href when `as="a"`. */
   href?: string;
@@ -107,7 +109,7 @@ export interface HeaderProjectorProps {
    * NOTHING — no lit lockup, no beam, and no projector-layer glyph — so neither a gold beam nor a
    * stray mark ever sits BEHIND the open field (AC4). The "+" wordmark for that state is instead
    * hosted as a chrome-row flex child in the MIDDLE (between the field and the login), the existing
-   * `GlyphTile` mark inside a `<a href="/">` home link (no fork — AC1). On close this clears and the
+   * `GlyphTile` mark inside a home link (no fork — AC1). On close this clears and the
    * normal `p`-driven lockup/beam returns. Only meaningful on the scroll-aware host. Undefined
    * elsewhere. */
   suppressWordmark?: boolean;
@@ -758,7 +760,7 @@ export function HeaderProjector({
     return (
       <div className={`header-projector forced-colors-flat pointer-events-none ${className}`}>
         <div ref={measureRef} className="relative w-full" style={{ minHeight: cyMid * 2 }}>
-          <a
+          <Link
             href={href ?? "/"}
             aria-label={accessibleName}
             data-projector-squeeze=""
@@ -768,7 +770,7 @@ export function HeaderProjector({
             <span aria-hidden="true" className="inline-flex">
               <GlyphTile />
             </span>
-          </a>
+          </Link>
         </div>
       </div>
     );
@@ -882,7 +884,7 @@ export function HeaderProjector({
               decoration. It stays in the DOM + focusable in BOTH states so the wordmark is always a
               reachable "wiki+" → / link (AC3/AC13). */}
           {scrollAware && (
-            <a
+            <Link
               href={href ?? "/"}
               aria-label={accessibleName}
               className="projector-flatlockup pointer-events-auto absolute"
@@ -896,7 +898,7 @@ export function HeaderProjector({
               >
                 <Lockup lit={false} uid={`${uid}-flat-${reactId}`} />
               </span>
-            </a>
+            </Link>
           )}
         </div>
       </div>
@@ -993,9 +995,9 @@ function Container({
     // break the beam (the AC12 landing no-regression guarantee). The flat lockup in a flex row is a
     // block child of a flex item, which is harmless.
     return (
-      <a href={href ?? "#"} aria-label={accessibleName} className={`block ${className}`}>
+      <Link href={href ?? "#"} aria-label={accessibleName} className={`block ${className}`}>
         {children}
-      </a>
+      </Link>
     );
   }
   return (

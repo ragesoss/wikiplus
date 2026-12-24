@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, vi } from "vitest";
 import { cleanup } from "@testing-library/react";
+import { forgetTopics } from "@/lib/wiki/recentTopics";
 
 // `server-only` (issue #45) throws if imported outside a React Server Component build. Our
 // server modules (lib/db/client.ts) import it as a build-time guard with NO runtime behavior;
@@ -48,8 +49,8 @@ if (typeof window !== "undefined") {
     })) as unknown as typeof window.matchMedia;
   }
 
-  // jsdom doesn't implement scrollTo / scrollIntoView; stub so goTo/sync don't throw.
-  window.scrollTo = window.scrollTo || (vi.fn() as unknown as typeof window.scrollTo);
+  // jsdom doesn't implement scrolling: `window.scrollTo` only prints an error, and the other two are missing.
+  window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
   Element.prototype.scrollIntoView =
     Element.prototype.scrollIntoView || (vi.fn() as unknown as () => void);
   Element.prototype.scrollTo =
@@ -58,6 +59,7 @@ if (typeof window !== "undefined") {
 
 afterEach(() => {
   cleanup();
+  forgetTopics();
   if (typeof window !== "undefined") {
     window.localStorage.clear();
     window.sessionStorage.clear();

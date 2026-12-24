@@ -1566,8 +1566,8 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
   the bare-path boot (below). The server **never** talks to Wikipedia: an on-demand render emits a
   neutral loading shell (the real header over the page's own skeletons, `components/topic/TopicLoading.tsx`,
   so nothing moves when the app takes over), and `TopicView` resolves the title client-side
-  (`titleFromPathname` → `resolvePage` → article fetch). In-app navigation uses the Next client router (`<Link>` + a delegated
-  wikilink click handler), so it never triggers a full reload. Helpers live in `lib/wiki/topicRoute.ts`
+  (`titleFromPathname` → `resolvePage` → article fetch). In-app navigation uses the Next client router (`<Link>`, the
+  wordmark included, + a delegated wikilink click handler), so it never triggers a full reload. Helpers live in `lib/wiki/topicRoute.ts`
   (`topicHref`, `titleFromPathname`, `titleToSlug`, `currentTopicSlug`). `trailingSlash:true`, so the
   server **308-redirects** a slashless `/topic/<Title>` to the canonical `/topic/<Title>/`.
   - **Title-route arrival CANONICALIZES both the URL and the heading.** On arrival at a typed/pasted
@@ -1591,6 +1591,14 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
     resolve-error path. The **live canonical title wins over a differing seeded-store title** (keeps URL
     + store key + heading consistent); the store is only the fallback when the API resolves nothing. The
     legacy `?qid=` entry resolves QID→title, then `router.replace`s to the title URL.
+  - **A topic is looked up and loaded once.** The last six topics a tab showed stay in its memory as
+    Wikipedia sent them (`lib/wiki/recentTopics.ts`). Going back to one makes no request to Wikipedia, and
+    neither does the page that opens when an address is corrected: it goes on with the request that is
+    already running. A topic's videos are read from the store every time.
+  - **The reader's place is in the browser's history**, in the entry's own state next to the router's fields
+    (`lib/ui/historyEntry.ts`). It never reaches the server. The router drops fields it doesn't know in some
+    cases and ignores entries without its own; that module covers both. (`TOPIC_PAGE_DESIGN.md`, "Back to
+    the same spot".)
   - **No answer is not an answer.** `resolvePage` and `qidToTitle` **throw** when Wikipedia or Wikidata
     can't be reached or answers with an error, and return empty only when it answered that there is no
     such page. On a throw, `TopicView` goes on with the stored topic if there is one, and otherwise shows

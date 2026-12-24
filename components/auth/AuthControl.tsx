@@ -1,10 +1,10 @@
 "use client";
 
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { signIn, signOut, useSession } from "next-auth/react";
+import { signOut, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { currentCallbackUrl } from "@/lib/auth/callback-url";
+import { logIn } from "@/lib/auth/log-in";
 import { nameInitial } from "@/lib/ui/nameInitial";
 import { contributorHref } from "@/lib/wiki/topicRoute";
 import { WikiGlyph } from "./WikiGlyph";
@@ -121,7 +121,7 @@ export function AuthControl({
         // Full-page redirect to en.wikipedia.org, returning to THIS page (§3). The
         // callbackUrl is read from the live location at click time (no useSearchParams hook,
         // so the statically-prerendered home page needs no Suspense bailout).
-        void signIn("wikimedia", { callbackUrl: currentCallbackUrl() });
+        logIn();
       }}
       className={`${base} ${skin}`}
     >

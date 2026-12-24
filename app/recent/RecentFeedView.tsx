@@ -18,8 +18,9 @@ import {
 } from "@/components/recent/FeedShell";
 import { RecentFeedItem } from "@/components/recent/RecentFeedItem";
 import { store } from "@/lib/data";
-import type { ContributorClip } from "@/lib/data/types";
+import { RECENT_PAGE_DEFAULT, type ContributorClip } from "@/lib/data/types";
 import { controlInUse } from "@/lib/ui/controlInUse";
+import { useReadingPlace } from "@/lib/ui/useReadingPlace";
 import { whileSaving } from "@/lib/ui/whileSaving";
 
 // The recent-curations feed view (`/recent`, issue #160 / design). The first NON-topic-centric
@@ -68,8 +69,8 @@ export interface FeedScope {
   /** The end-of-feed marker's two lines. */
   endPrimary: string;
   endSecondary: string;
-  /** Fetch the first page (newest first). */
-  loadInitial(): Promise<FeedPage>;
+  /** Fetch the first page (newest first), of `limit` items if it is given. */
+  loadInitial(limit?: number): Promise<FeedPage>;
   /** Fetch the page strictly older than `cursor`. */
   loadMore(cursor: string): Promise<FeedPage>;
   /** Render the zero-items empty panel — scope-specific (the initial page is passed so the watchlist
@@ -85,10 +86,16 @@ export const recentScope: FeedScope = {
   errorBody: "Something went wrong loading recent curations.",
   endPrimary: "You're all caught up.",
   endSecondary: "That's every curation, newest first.",
-  loadInitial: () => store.listRecentCurations({}),
+  loadInitial: (limit) => store.listRecentCurations({ limit }),
   loadMore: (cursor) => store.listRecentCurations({ cursor }),
   renderEmpty: () => <RecentEmptyPanel />,
 };
+
+/** Where the reader is in a feed: the item in the window, and how many were above it. */
+interface FeedPlace {
+  item: string;
+  above: number;
+}
 
 /** The first thing to press at a snap stop: an item's play button, or the tail's button. */
 const firstControl = (stop: HTMLElement) =>
@@ -136,8 +143,27 @@ export function RecentFeedView({ scope = recentScope }: { scope?: FeedScope }) {
   const stageEls = useRef<Map<string, HTMLElement>>(new Map());
   // A loading guard so the sentinel + the "Show more" button can't double-fetch the same page.
   const loadingRef = useRef(false);
-  /** Where a page that is coming in starts, if the reader is already waiting for it at the tail. */
+  /** The item to show when the ones on their way are in: for a reader who is already waiting for them at the
+   *  tail, or who is coming back to the feed. */
   const arriving = useRef<{ index: number; focus: boolean } | null>(null);
+
+  // ── Back to the same video (docs/TOPIC_PAGE_DESIGN.md, "Back to the same spot"). ──
+  const returning = useRef<FeedPlace | null>(null);
+  useReadingPlace<FeedPlace>({
+    describe: () => {
+      const track = trackRef.current;
+      if (!track) return null;
+      // Every item is one track tall, and so is the tail after the last one.
+      const above = Math.min(
+        Math.round(track.scrollTop / (track.clientHeight || 1)),
+        items.length - 1,
+      );
+      return { item: items[above].id, above };
+    },
+    onReturn: (place) => {
+      returning.current = place;
+    },
+  });
 
   // ── The initial load (the first page). Honest states: error > loading > empty > populated
   //    (§4.5). A read failure shows the error panel rather than hanging on "Loading…" forever. ──
@@ -146,7 +172,14 @@ export function RecentFeedView({ scope = recentScope }: { scope?: FeedScope }) {
     setFeedState("loading");
     setTailState("idle");
     try {
-      const page = await scope.loadInitial();
+      // A reader who is coming back needs everything down to their video, and a page more.
+      const back = returning.current;
+      const page = await scope.loadInitial(
+        back ? back.above + RECENT_PAGE_DEFAULT : undefined,
+      );
+      const index = page.items.findIndex((clip) => clip.id === back?.item);
+      if (index > 0) arriving.current = { index, focus: false };
+      returning.current = null;
       setInitialPage(page);
       setItems(page.items);
       setCursor(page.nextCursor);
@@ -195,8 +228,9 @@ export function RecentFeedView({ scope = recentScope }: { scope?: FeedScope }) {
     }
   }, [cursor, scope]);
 
-  // A reader who was waiting at the tail goes on to the first new item, and so does the focus if it was on
-  // the tail's button. Left alone, the browser keeps the tail in view, which would load every page there is.
+  // The items are in: show the one the reader is waiting for. Someone at the tail goes on to the first new
+  // item, and so does the focus if it was on the tail's button. Left alone, the browser keeps the tail in
+  // view, which would load every page there is.
   useLayoutEffect(() => {
     const next = arriving.current;
     arriving.current = null;

@@ -31,6 +31,7 @@ import {
   HeaderProjector,
   type ProjectorGeometry,
 } from "@/components/wordmark/HeaderProjector";
+import Link from "next/link";
 import { TopicSearch } from "@/components/search/TopicSearch";
 import {
   computeProgress,
@@ -655,8 +656,7 @@ function TopicSiteHeader({
 
           {/* The "+" wordmark, hosted in the chrome-row MIDDLE while the narrow search is open
               (topic-mobile-search §3.2/§3.4). The SAME `GlyphTile` "+" mark the < 380px projector
-              squeeze renders (no fork — AC1), wrapped in the `<a href="/" aria-label="wiki+">` home
-              link (AC8), as a `shrink-0` flex child placed AFTER the search slot and BEFORE the auth
+              squeeze renders (no fork — AC1), wrapped in the "wiki+" home link (AC8), as a `shrink-0` flex child placed AFTER the search slot and BEFORE the auth
               slot. The field (leftmost, growing) flexes rightward UP TO this glyph; the login is to
               its right (ml-auto). A ≥ 44×44 tap box (28px graphic centred in an h-11 w-11 box —
               AC14), keyboard-focusable with a visible focus ring (AC: §6). It renders ONLY while
@@ -665,7 +665,7 @@ function TopicSiteHeader({
               pointer-events-none row; `header-search-glyph` fades it in over the ~150ms reveal
               (globals.css, reduced-motion-gated — §5.1). */}
           {search && narrowSearchExpanded ? (
-            <a
+            <Link
               href="/"
               aria-label="wiki+"
               data-testid="narrow-search-wordmark"
@@ -674,7 +674,7 @@ function TopicSiteHeader({
               <span aria-hidden="true" className="inline-flex">
                 <GlyphTile />
               </span>
-            </a>
+            </Link>
           ) : null}
 
           {/* A4 — the muted article-title cue, slim state ONLY (§4.4). One muted serif line,
