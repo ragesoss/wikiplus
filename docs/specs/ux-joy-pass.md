@@ -59,9 +59,9 @@ came for, which is the videos.
   curations. The footer links to recent curations, How it works, and About your data.
 - **AC4. Feeds say what they are.** `/recent` and `/watchlist` show their name on screen, link to each
   other, fit the window with no part of the video panel cut off, and have a visible control that moves
-  to the next curation. In every window from 320 × 568 up, the whole video, its title, its creator, and that
-  control are in view together. While a status message shows, the whole video, the title, and the control still
-  are. The note follows in the same panel, which scrolls.
+  to the next curation. In every window from 320 × 568 up, the whole video, its title, the first line of its
+  note, and that control are in view together. While a status message shows, the whole video, the title, and the
+  control still are. The rest of the note, the chips, and the creator follow in the same panel, which scrolls.
 
 ### Topic page
 - **AC5. First paint.** The server's HTML for a topic contains the site header and the loading
@@ -189,13 +189,23 @@ came for, which is the videos.
   from the same image hosts the topic page and the feeds already use. The video player itself still
   loads only after a click.)*
 
+### Decided by the owner after the first report
+The report left three questions open, each with a recommendation, and the owner took all three. In the feeds, the
+note comes first (AC4). The other two:
+- **AC43. A topic is called what Wikipedia calls it.** Whatever a browser sends, the server saves the title and the
+  short description Wikipedia has for the article. A title that leads to another article, or to none, changes
+  nothing and makes no topic. When Wikipedia doesn't answer, a topic that exists stays as it is and can still be
+  curated. A new one isn't made: the person is told that it didn't work, and what they wrote is kept.
+- **AC44. `/about/data` is complete.** It says that wiki+ stores which topics somebody watches, and whether they
+  picked the light or the dark look. It says that watched topics are never shown publicly.
+
 ## 4. Out of scope
 
 - **A footer on the topic page.** Its omission is a recorded decision (`docs/design/privacy-notice.md`
   §2.2).
 - **Loading web fonts.** The About page work decided against it (`docs/design/about-page.md` §8).
   Worth an owner decision for the whole site; logged as a follow-up.
-- The privacy notice text, the note license text, stance and accuracy vocabularies, and sign-in copy.
+- The note license text, stance and accuracy vocabularies, sign-in copy, and the privacy notice beyond AC44.
 - "Add a video" for signed-out readers, which the owner has ruled out.
 - Database schema, read-path caching, and the paste-a-video home page entry from issue #15.
 
@@ -217,19 +227,18 @@ When analytics arrive, watch the share of topic visits that play a video, and ho
 
 - **Assumption:** "a joy to use" means fixing friction and finishing rough edges within the committed
   Indigo Press identity, not replacing it.
+- **Assumption (AC43):** the server asks Wikipedia, where the recommendation said Wikidata. One answer from
+  Wikipedia has the Wikidata ID, the title, and the short description, all as the topic page shows them. Wikidata can
+  still link an article's old title after a rename, and it has a description of its own.
+- **What AC43 costs:** a topic that is new to wiki+ can be saved only while the server reaches Wikipedia.
+- **Assumption (AC44):** the light or dark look goes in with the watched topics, because the page says it is the
+  whole picture.
 
 **For the owner to decide**
 
-- **Topic titles.** The server saves the title that the browser sends, because it never calls Wikipedia
-  (`docs/ARCHITECTURE.md`). So any signed-in account can rename a topic by calling the server directly. The
-  topic's page saves the right title again when a signed-in reader opens it at its own address. Looking titles
-  up at Wikidata on the server would close this, and change that rule.
 - **Fonts.** Whether to load the design's own (Source Sans and Open Sans) site-wide.
-- **`/about/data`** does not mention that watched topics are stored. The wording is canonical.
 - **Upright videos in the feeds on a phone.** Safari on an iPhone leaves 664 px for the page. There the video is
-  179 px wide, less than the 200 px YouTube asks for, and its note begins just below the edge of the panel. Both
-  can't have more room. With the note ahead of the creator and the chips, its first lines would show, but the order
-  of the three is the same everywhere (`docs/design/recent-feed.md` §2.1).
+  179 px wide, less than the 200 px YouTube asks for. More would take the room of the note.
 - **A phone player on a wide, short window.** It fills every window under 1,024 px that is wider than tall. That
   is right for a phone on its side, and hides the page in half a laptop screen.
 - **A Content-Security-Policy** for the whole site, as a second line of defense.

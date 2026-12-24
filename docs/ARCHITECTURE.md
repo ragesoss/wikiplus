@@ -108,7 +108,7 @@ is painful.
 Keyed on stable identifiers, normalized, minimal. Implemented in `lib/db/schema.ts` (Drizzle
 migrations in `drizzle/`); see *Persistence — Drizzle/Postgres behind a server data-access boundary*
 below for the as-built shape. Two deliberate deltas from the forward-looking model below: **`topic`
-has no `article_index`** (the server never fetches Wikipedia — that cache belongs to the deferred
+has no `article_index`** (the server fetches no article text — that cache belongs to the deferred
 production read-path), and the **`clip` fields are the app's current `Clip` type**
 (`lib/data/types.ts`) — `embed_meta`/`timestamp_seconds` are not carried, and `section_anchor` is
 stored as the `section_slug` + `section_label` pair. The `account` table is Auth.js-adapter-shaped,
@@ -771,13 +771,15 @@ contract). This section is the durable record of the canonical wording + where i
     data"**.
   - **`/about/data` page**: H1 "About your data"; an intro framing it as a prototype, **not** a legal
     policy, with no export/deletion requests; H2 "Reading is anonymous"; H2 "What logging in and
-    contributing stores" (three plain-language bullets — **a link to your Wikimedia account** /
-    **a session cookie** / **your curation contributions** — the moderator flag, votes, dismissals,
-    and write-event ledger folded into "the curation actions you take… and any reviewer role you may
-    be granted", no table names); H2 "What's public, and what's never shown" (email is **never
-    displayed anywhere on wiki+**); a closing line deferring upstream-account questions to Wikimedia's
-    own policy; a "← Back to wiki+" link to `/`. The full verbatim text lives in
-    `app/about/data/page.tsx` and `docs/design/privacy-notice.md` §4.2.
+    contributing stores" (four plain-language bullets — **a link to your Wikimedia account** /
+    **a session cookie** / **your curation contributions** / **your watchlist and your choice of light
+    or dark** — the moderator flag, votes, dismissals, and write-event ledger folded into "the curation
+    actions you take… and any reviewer role you may be granted", no table names); H2 "What's public,
+    and what's never shown" (email is **never displayed anywhere on wiki+**; upvotes, ruled-out
+    suggestions, watched topics, and a reviewer role are not on the public page); a closing line
+    deferring upstream-account questions to Wikimedia's own policy; a "← Back to wiki+" link to `/`. The
+    full verbatim text lives in `app/about/data/page.tsx` and `docs/design/privacy-notice.md` §4.2.
+    **The page calls itself the whole picture. Anything new that is stored about a person goes into both.**
 - **Wikimedia email-scope note (the §4.2 hedge):** the Wikimedia provider uses the **default
   identify-only scope** (no scope override — `lib/auth/config.ts`); the `jwt` callback stores
   `account.email` only **if** the provider returns one (`p.email ?? null`). The page wording hedges
@@ -1082,10 +1084,20 @@ database** on the VPS, so everyone on `wikiplus.video` reads and writes the **sa
   the gate) — a **length cap** on free text (after a check that it is text), a check that a clip has a note
   and a title, and a **closed-set guard** on the enums (`stance` / `accuracy_flag` / `platform` /
   `orientation`), rejecting out-of-vocabulary values before any DB call.
-  A topic record is saved only under a Wikidata ID and only with a title. The title is what the browser says,
-  since the server never calls Wikipedia: a wrong one lasts until a signed-in reader opens the topic at its own
-  address, whose page saves the article's own title again. A link on the home page doesn't lead there while the
-  title is wrong, because topic addresses are made from titles.
+  A topic record is saved only under a Wikidata ID and only with a title.
+- **A topic is called what Wikipedia calls it** (`lib/server/wikipedia.ts`). A topic's title is on every card and
+  makes its address, and anyone signed in can send a Server Action any title. So the title and the short
+  description a browser sends are only what to look for. When a save would make a topic, or change one of the two,
+  `upsertTopicAction` asks Wikipedia for the article under that title (redirects followed). If the article has the
+  topic's Wikidata ID, its own title and description are saved.
+  - **The question** goes to one fixed address, with the title and nothing about the person. It isn't asked when
+    nothing would change. It ends after 5 seconds. It counts toward the write limit before it goes out, unlike any
+    other write, so nobody can make the server send requests without end.
+  - **Without an answer, or with another article's**, a topic on record stays as it is and the call succeeds: a
+    curation must not wait for a title. A new topic isn't made. The error is `NoArticleError` when Wikipedia has no
+    such article, where trying again doesn't help, and any other error when it didn't answer.
+  - **Ask Wikipedia, not Wikidata.** The Topic page compares the record with the article. Wikidata can still link
+    the article's old title after a rename, and its description is a text of its own.
 - **The server decides what a clip plays, shows, and links to** (`lib/embed/clip-media.ts`). Every
   reader's browser loads a clip's picture with the page and frames its player on a click, and anyone can
   send a Server Action any value. So the watch link has to lead to a video on the clip's platform, and the
@@ -1097,8 +1109,9 @@ database** on the VPS, so everyone on `wikiplus.video` reads and writes the **sa
   date label, color classes) are dropped.
 - **Errors the browser must recognize carry a `digest`.** In a production build Next.js sends the
   browser none of a Server Action error's `name`, `code`, or `message`. It does send `digest`, and it
-  keeps the one an error already has. So `AuthRequiredError` and `RateLimitedError` each set their marker
-  as their `digest`, and `isAuthRequired` / `isRateLimited` (`lib/auth/auth-error.ts`) look for it. Give
+  keeps the one an error already has. So `AuthRequiredError`, `RateLimitedError`, and `NoArticleError` each
+  set their marker as their `digest`, and `isAuthRequired` / `isRateLimited` / `isNoArticle`
+  (`lib/auth/auth-error.ts`) look for it. Give
   a digest to any new error class that needs its own answer in the browser; without one, readers in
   production get the generic failure text, while development and tests look fine.
 - **The store.** `DrizzleDataStore` (`lib/db/drizzle-store.ts`) implements the **full** `DataStore`
@@ -1109,8 +1122,8 @@ database** on the VPS, so everyone on `wikiplus.video` reads and writes the **sa
   can never enter the client bundle) and opens the **postgres.js** connection **lazily at first
   query — never at build/import time**. `next build` therefore needs **no** `DATABASE_URL` and the CI
   image build never connects to a DB.
-- **The read / write / client-Wikipedia flow (the central invariant — the server never calls
-  Wikipedia):**
+- **The read / write / client-Wikipedia flow (the central invariant — reading never makes the server
+  call Wikipedia; only saving a topic does):**
   - **Reads (server-DB):** `listTopics`, `listCuratedTopics`, `getTopic`, `getTopicByTitle`,
     `getTopicPage`, `listClips`, `listClipsByContributor`, `listRecentCurations`, the persisted
     `dismissedKeys` — Server Actions → `DrizzleDataStore` → Postgres.
@@ -1197,7 +1210,7 @@ database** on the VPS, so everyone on `wikiplus.video` reads and writes the **sa
     recently-curated *clips* — complementary).
   - **Watchlist feed — `/watchlist` (issue #162).** A per-user feed of the curations on the topics the
     signed-in viewer **watches**, newest first — the **same feed UI as `/recent`** (the
-    `RecentFeedView` body reused via a `scope` prop, the same `CurationBlock`, scroll/playback/
+    `RecentFeedView` body reused via a `scope` prop, the same curation card, scroll/playback/
     pagination/a11y model), sourced through **`listWatchlistCurations({ cursor?, limit?,
     contributorId })`**. This is **NOT a second feed query**: it calls the SAME private keyset helper
     (`recentCurationsPage`) as `listRecentCurations`, passing one extra `WHERE` — `clip.topic_id IN
@@ -1310,7 +1323,9 @@ database** on the VPS, so everyone on `wikiplus.video` reads and writes the **sa
   candidate source is enabled; the search call is then stubbed). All external HTTP (Wikidata, the
   action API, REST article HTML, `search/title`, YouTube `search.list`) is intercepted in-spec with
   complete shapes — **the contract is documented in `e2e/fixtures-contract.md`** (the durable artifact;
-  builders in `e2e/fixtures.ts`). The action-API stub MUST return `pageid` + `title` (not just
+  builders in `e2e/fixtures.ts`). A spec can't intercept what the **server** asks Wikipedia, so
+  `webServer.env` loads a stand-in into it (`e2e/wikipedia-stand-in.cjs`): a test that saves a new topic
+  needs its article in that file. The action-API stub MUST return `pageid` + `title` (not just
   `pageprops.wikibase_item`), or `resolvePage` treats the page as unresolved. Contribute tests sign in
   by minting the exact Auth.js JWT cookie via the app's own `@auth/core/jwt.encode` (`e2e/auth.ts`) —
   a test precondition, not OAuth coverage.
@@ -1441,7 +1456,8 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
   budget**. The **order is gate→limit→write** (`lib/auth/rate-limit.ts`): `requireContributor()` first,
   then `checkWriteRateLimit` (a pure read — over the cap throws **`RateLimitedError`** with no side
   effect, so the rejected write writes nothing), then validation + the write, then `recordWriteEvent`
-  appends ONE ledger row AFTER the write lands (counting only **successful** writes). `RateLimitedError`
+  appends ONE ledger row AFTER the write lands (counting only **successful** writes; saving a topic counts
+  before it, see *A topic is called what Wikipedia calls it*). `RateLimitedError`
   mirrors `AuthRequiredError` (its marker is its `digest`, the one field a production browser receives —
   see *Errors the browser must recognize*); the client-safe **`isRateLimited`** detector sits beside
   `isAuthRequired` in `lib/auth/auth-error.ts`. Each gated-write call-site (`runUpvote`, `runDismiss`, the modal submit,
@@ -1534,8 +1550,8 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
   `caption`/`creator`/`thumbnailUrl` values. The pre-persistence parse validation (unrecognized link →
   the red "Unrecognized link" error) never reaches persistence.
 - **Server Actions** are the **data-access boundary** for shared Postgres (`lib/server/actions.ts`,
-  `"use server"` — see *Persistence* above). The server **never** talks to Wikipedia — title→QID, the
-  article body, the TOC, and the YouTube candidate search all stay client-side.
+  `"use server"` — see *Persistence* above). Title→QID, the article body, the TOC, and the YouTube
+  candidate search all stay client-side. The server talks to Wikipedia only to save a topic.
 - **Vocabularies:** `stance`/`accuracy_flag` in `lib/data/types.ts` are the **closed CURATION enums**
   (`docs/CURATION_STANDARD.md` §2/§3). Chip text is derived from a single **enum→label/fill map** in
   `lib/curation/labels.ts` (§4); optional display-only `*Modifier` fields render as "Label · modifier".
@@ -1685,8 +1701,8 @@ Two layers, both run with `yarn` (matches the committed lockfile/CI):
 - **End-to-end — Playwright (`e2e/`).** `yarn test:e2e` builds the **Node server** (`next build`) and
   serves it with `next start`, then drives the core loop (find topic → read → watch & weigh →
   contribute) in a real browser. Unseeded `/topic/<Title>/` deep links are rendered on demand by the
-  running server. The Wikipedia/Wikidata calls are **intercepted with fixtures** (`page.route`) so the
-  run is deterministic and offline. Requires `npx playwright install chromium` (a one-time browser
+  running server. The Wikipedia/Wikidata calls are **intercepted with fixtures** (`page.route`, and a
+  stand-in for the server's own) so the run is deterministic and offline. Requires `npx playwright install chromium` (a one-time browser
   download — not possible in a no-egress sandbox, so e2e runs in CI / local).
 
 Test deps are devDependencies; `@testing-library/dom` is pinned explicitly (a peer of

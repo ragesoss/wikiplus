@@ -295,8 +295,9 @@ this exact order and text. (Inline links named below; the rest is plain prose.)
 > **H2 — "What logging in and contributing stores"**
 >
 > You only log in when you want to **contribute** — add a clip, write a context note, upvote, or rule
-> a suggestion out. Logging in uses your **Wikimedia account** (the same one you use to edit
-> Wikipedia); wiki+ never sees or stores a password. When you log in and contribute, wiki+ stores:
+> a suggestion out — or to keep a **watchlist** of topics. Logging in uses your **Wikimedia account**
+> (the same one you use to edit Wikipedia); wiki+ never sees or stores a password. When you log in and
+> do any of this, wiki+ stores:
 >
 > - **A link to your Wikimedia account** — a stable account identifier and the profile details
 >   Wikimedia shares (your username, and your name, email, and avatar if you've made them available),
@@ -306,6 +307,8 @@ this exact order and text. (Inline links named below; the rest is plain prose.)
 > - **Your curation contributions** — the clips and context notes you publish, the curation actions
 >   you take (such as upvotes and ruled-out suggestions), and any reviewer role you may be granted.
 >   Your published clips and notes are credited to your username.
+> - **Your watchlist and your choice of light or dark** — the topics you watch, until you stop watching
+>   them, and the look you picked while logged in.
 >
 > **H2 — "What's public, and what's never shown"**
 >
@@ -314,8 +317,8 @@ this exact order and text. (Inline links named below; the rest is plain prose.)
 > you curate, credited to you.
 >
 > **Never shown publicly:** your **email is never displayed anywhere on wiki+**, and neither are the
-> other private details from your account. Which videos you upvoted or ruled out, and any reviewer
-> role you hold, are not shown on your public page either.
+> other private details from your account. Which videos you upvoted or ruled out, which topics you
+> watch, and any reviewer role you hold, are not shown on your public page either.
 >
 > *(closing line)*
 > That's the whole picture for the prototype. Questions about your Wikimedia account itself are
@@ -325,8 +328,8 @@ this exact order and text. (Inline links named below; the rest is plain prose.)
 
 Mapping to the ACs:
 
-- **AC3 (accurate, four categories, no table names):** the three bullets are exactly **account /
-  session cookie / curation contributions** in plain language; the moderator flag, votes, dismissals,
+- **AC3 (accurate, four categories, no table names):** the four bullets are exactly **account /
+  session cookie / curation contributions / what people set for themselves** in plain language; the moderator flag, votes, dismissals,
   and the write-event ledger are **folded** into "the curation actions you take… and any reviewer role
   you may be granted" — per the Product spec's instruction not to enumerate internal tables.
 - **AC4 (email-never-exposed, positive promise + the public/private split):** the "What's public /

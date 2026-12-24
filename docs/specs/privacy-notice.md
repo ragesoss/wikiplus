@@ -71,6 +71,8 @@ list is flagged below.
 | Curated **clip** + **context note** (+ stance/accuracy, section, license agreement) | `clip.*`, attributed via `clip.curatorId` / `clip.curatedBy` — `lib/db/schema.ts:54–174` | When the contributor adds/curates a clip (`addClipAction`) | The contributor's curation | **Yes** — clips + notes are public content |
 | **Upvote** ("glad I watched this") | `clip_vote` row `(clipId, contributorId)` — `lib/db/schema.ts:277–301`, `unique(clip_id, contributor_id)` | When the contributor upvotes (`toggleUpvoteAction`) | The contributor's action | Count is public; *who voted* is not surfaced publicly |
 | **Dismissal** (ruled-out suggestion) | `dismissed_candidate` row + `contributorId` — `lib/db/schema.ts:241–265` | When the contributor dismisses a candidate (`recordDismissalAction`) | The contributor's action | The suppression is shared; *who dismissed* is not surfaced publicly |
+| **Watched topic** | `watchlist` row `(contributorId, topicId)` + `watched_at` — `lib/db/schema.ts`, `unique(contributor_id, topic_id)` | When the contributor watches a topic (`setWatchAction`); deleted when they stop | The contributor's choice | **No** — read only for the contributor themselves |
+| **Light or dark look** | `contributor.skinPreference` — `lib/db/schema.ts`, repeated in the session cookie | When the contributor switches the look while logged in (`setSkinPreferenceAction`) | The contributor's choice | **No** — never on a public path |
 | **Write-event** ledger (rate-limit audit) | `write_event` `(contributorId, kind, created_at)` — `lib/db/schema.ts:320–343` | One row per counted gated write | Server (rate limiter) | **No** — internal, never surfaced |
 
 > **The notice need not enumerate every internal table.** Faithful, plain-language coverage of the
@@ -95,7 +97,8 @@ stored identity + the session cookie.** The notice must state this plainly.
   narrow `Pick<ContributorRow, "id" | "handle" | "avatarUrl">` — by construction it cannot carry an
   `account` field.
 - **NEVER exposed on a public path:** `account.email`, the OAuth `providerAccountId`/`name`, the
-  `isModerator` role, the write-event ledger, and which clips a person voted on or dismissed.
+  `isModerator` role, the write-event ledger, the look they chose, which clips a person voted on or
+  dismissed, and which topics they watch.
   `account.email` lives on a **different table** that is never joined on the profile read path
   (`PublicContributor` type contract — `lib/data/types.ts:71–89`).
 

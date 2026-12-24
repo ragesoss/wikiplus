@@ -2,7 +2,7 @@
 
 - **Role:** UX / Design · **Status:** design contract, committed before any code · **Slug:**
   `ux-joy-pass`
-- **Designs against:** `docs/specs/ux-joy-pass.md` (AC1–AC33)
+- **Designs against:** `docs/specs/ux-joy-pass.md` (AC1–AC44)
 - **Stays inside:** the Indigo Press identity, the faithful Wikipedia article column, the
   `SiteHeader` hosts, and the owner decisions listed in §1.
 
@@ -106,17 +106,18 @@ scrolls and the video is never cut off:
   The end panel is one button all along: "Show more curations", "Loading more curations…", and, under
   "Couldn't load more curations.", "Try again".
 - Phones use the same order stacked: video, details, then the pinned row.
-- **Video, title, creator, and Next share every window.** The video and its panel sit side by side from 1,024 px,
+- **Video, title, note, and Next share every window.** The video and its panel sit side by side from 1,024 px,
   on a phone on its side, and in any window clearly wider than it is tall (5:4). Everywhere else they are stacked,
   and then the video gives way: it gets narrower, on its black stage, until 184 px are left for the panel under a
   wide video and 120 px under an upright one. It never gets shorter than 120 px. All of it counts from what the
   feed has left, so a status message makes the video smaller and doesn't push "Next" out of the window. Under a
   long message, the title is what stays in view of the panel.
-- **The note follows in the panel, which scrolls.** Its first line is in view from 430 px of height on where the two
-  sit side by side, and mostly from 760 px on where they are stacked. Many phones have less, on their side as well
-  as upright (Safari on an iPhone leaves 664 px). There the title, the creator, and the chips fill the panel, on an
-  upright phone only under an upright video. The video can't give more: it is 179 px wide then, and YouTube asks for
-  at least 200. The creator, the chips, and the note keep the order they have everywhere (`recent-feed.md` §2.1).
+- **The note comes right after the title**, then "context by", the chips, and the creator (`recent-feed.md` §2.1).
+  With 12 px above the title, 8 px between the title and the card, and 12 px inside the card, the note's first line
+  ends 115 px below the panel's top under a title of two lines. So it shows even in the smallest panel. Safari on an
+  iPhone leaves 664 px for the page. There about five lines of the note show under an upright video. The rest is in
+  the same panel, which scrolls. The note can't take more from the video: it is 179 px wide there, and YouTube asks
+  for at least 200.
 - Loading, empty, error, and signed-out states keep their words and sit under the same name row.
 
 ## 4. Topic page
@@ -255,10 +256,14 @@ a suggestion, watching, "Mark topic complete", and "Make hero" all hang on that 
 - If making the record fails, the next save tries again first. Without a record, "Not relevant" and Watch
   would say they worked and save nothing.
 - The server takes a record only under a Wikidata ID (a Q and a number), and only with a title, no longer
-  than a title on Wikipedia can be (255 characters). It takes the title from the browser, because the server
-  never asks Wikipedia. So somebody signed in could still send a wrong one. It lasts until the next signed-in
-  reader opens the topic, whose page puts it right. Keeping the first title for good would be worse: then a
-  wrong first title could never be put right.
+  than a title on Wikipedia can be (255 characters).
+- **The title and the short description are Wikipedia's (AC43).** Before the server makes a record, or changes one of
+  the two, it asks Wikipedia for the article under the title it was sent. If that article has the topic's Wikidata
+  ID, its title and its description are saved. What the browser sent is only what to look for. If nothing would
+  change, nobody is asked.
+- **No answer, or another article.** A topic that exists keeps its record, and whatever the reader was saving goes
+  on: a note must never wait for a title. A topic that is new isn't made, so the save fails with the words it always
+  had ("Couldn't publish…"), the note stays, and trying again asks again. Wikipedia gets five seconds.
 - The home page's "Recently curated" is ordered by each topic's newest video, then by title. A video that
   is held for review doesn't count. So the order agrees with "Latest curation" beside the intro: that
   video's topic comes first.
@@ -567,7 +572,9 @@ the newest curation:
   recent curations".
 - The page looks up the article's title from the ID before it saves. An ID with no article is refused
   with "No Wikipedia article matches that QID — check it and try again." (Saving under the bare ID
-  would overwrite the title of a topic that already exists.)
+  would overwrite the title of a topic that already exists.) The server checks the title once more (§4.10). Some
+  IDs belong to a title that only leads on to another article. They get the same words, because trying again
+  wouldn't help.
 - **What was typed stays (AC38).** The page sends readers to a topic page, so it has to survive the trip.
   Whatever differs from the form as it opened is kept for the tab, and is there again after a link, Back, or
   a reload. It goes when the clip is added or the tab is closed. It is kept per account: somebody else who
@@ -600,6 +607,12 @@ status message, with the same words (§5.2, §5.6).
 
 A video that is still in review says so on a profile too, with the marking it has on its topic page: a reader
 can always tell it from one that passed (CURATION §7.1).
+
+## 9b. "About your data" (AC44)
+
+The page says it is the whole picture, so it names everything that is stored about a person. The new words are in
+`docs/design/privacy-notice.md` §4.2: a fourth item in the list of what wiki+ stores, and watched topics among what is
+never shown publicly. The page's structure, its tone, and the short notice in the login window stay.
 
 ## 10. Look and accessibility
 
@@ -745,3 +758,5 @@ Wikipedia's own line breaks.
   measures how much of each focused control can be seen.
 - Every text that people or platforms supply is replaced by one very long word, on 18 screens at four widths,
   and each line of it is compared with the boxes around it.
+- In the browser tests and the gallery, a stand-in answers the server's questions to Wikipedia, as fixtures already
+  answer the browser's. The unit tests cover each kind of answer: this article, another one, none, an error, silence.
