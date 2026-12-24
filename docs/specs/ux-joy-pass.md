@@ -59,8 +59,9 @@ came for, which is the videos.
   curations. The footer links to recent curations, How it works, and About your data.
 - **AC4. Feeds say what they are.** `/recent` and `/watchlist` show their name on screen, link to each
   other, fit the window with no part of the video panel cut off, and have a visible control that moves
-  to the next curation. In every window from 320 × 568 up, the whole video, some of its note, and that control
-  are in view together, also while a status message shows.
+  to the next curation. In every window from 320 × 568 up, the whole video, its title, its creator, and that
+  control are in view together. While a status message shows, the whole video, the title, and the control still
+  are. The note follows in the same panel, which scrolls.
 
 ### Topic page
 - **AC5. First paint.** The server's HTML for a topic contains the site header and the loading
@@ -114,7 +115,7 @@ came for, which is the videos.
   note in it stays open, keeps the note, and offers a way to log in from a new tab.
 - **AC42. A login that doesn't work isn't a dead end.** Cancelled, finished too late, or broken on the way: the
   reader is back on the page they started it from, at the same spot and logged out, and a message says so. They
-  never see an error page of the login library.
+  never see an error page of the login library. A logout that fails says so too.
 
 ### Curating
 - **AC15. Adding by link.** Pressing Enter in the link field looks the video up. Pasting a link we
@@ -225,6 +226,10 @@ When analytics arrive, watch the share of topic visits that play a video, and ho
   up at Wikidata on the server would close this, and change that rule.
 - **Fonts.** Whether to load the design's own (Source Sans and Open Sans) site-wide.
 - **`/about/data`** does not mention that watched topics are stored. The wording is canonical.
+- **Upright videos in the feeds on a phone.** Safari on an iPhone leaves 664 px for the page. There the video is
+  179 px wide, less than the 200 px YouTube asks for, and its note begins just below the edge of the panel. Both
+  can't have more room. With the note ahead of the creator and the chips, its first lines would show, but the order
+  of the three is the same everywhere (`docs/design/recent-feed.md` §2.1).
 - **A phone player on a wide, short window.** It fills every window under 1,024 px that is wider than tall. That
   is right for a phone on its side, and hides the page in half a laptop screen.
 - **A Content-Security-Policy** for the whole site, as a second line of defense.

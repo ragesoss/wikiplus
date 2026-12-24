@@ -792,13 +792,15 @@ error pages are written for whoever runs the server and lead nowhere, so no read
 |---|---|
 | Wikipedia sent them back with a no | ⓘ Login cancelled. You can try again whenever you're ready. |
 | Anything else: it took too long, or something is out of order | ! Couldn't sign in just now — please try again. |
-| The request for Wikipedia's page got lost | The same, in the prompt whose button was pressed, or else in the status message |
+| The request for Wikipedia's page got lost, or the browser keeps no cookies | The same, in the prompt whose button was pressed, or else in the status message |
 | They are logged in all the same, because they went back and approved twice | nothing |
 
-- **In the status message**, on every page. It stays until the reader closes it or goes to another page, where
-  it would be no news.
+- **In the status message**, on every page. It stays until the reader closes it, is logged in, tries again, or goes
+  to another page, where it would be no news.
 - **"Try again" is the login button**, so it is ready for the next try and keeps the focus. Every login button
   uses `useLogIn` (`lib/auth/log-in.ts`), which also says when the request got lost.
+- **A logout that fails** leaves the reader where they are, still logged in, and the status message says so:
+  "Couldn't sign you out just now — please try again."
 - How the reader gets back, and why that can't lead to another site: ARCHITECTURE, *Authentication & identity*.
 
 ## When Wikipedia can't be reached

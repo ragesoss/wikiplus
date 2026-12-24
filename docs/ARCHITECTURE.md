@@ -665,8 +665,8 @@ later.
   never authorizes a write — it is the affordance layer, not the gate.
 - **A login that doesn't work comes back to its page.** Every such end leads to
   `app/login-failed/route.ts` (`pages` in `lib/auth/config.ts`), never to a page of Auth.js. The route
-  redirects to the page the login was started from: the one the reader comes straight from (the `Referer`,
-  when it names a page of ours), or else the one Auth.js has kept in its `callback-url` cookie. It uses **only
+  redirects to the page the login was started from: the one the reader comes straight from (the `Referer`, unless
+  the way led through Wikipedia), or else the one Auth.js has kept in its `callback-url` cookie. It uses **only
   the path** of that address (`pageToReturnTo`, `lib/auth/login-failure.ts`), so it can't lead to another
   site. What happened travels as one word in a cookie that lasts a minute, and `components/auth/LoginFailed.tsx`
   reads and deletes it. It is not in the address, because the reader's spot on a page is restored only at the

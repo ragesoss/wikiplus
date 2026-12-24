@@ -106,12 +106,17 @@ scrolls and the video is never cut off:
   The end panel is one button all along: "Show more curations", "Loading more curations…", and, under
   "Couldn't load more curations.", "Try again".
 - Phones use the same order stacked: video, details, then the pinned row.
-- **Video, note, and Next share every window.** They sit side by side from 1,024 px, on a phone on its side, and
-  in any window clearly wider than it is tall (5:4). Everywhere else they are stacked, and then the video gives
-  way: it gets narrower, on its black stage, until 180 px are left for the note under a wide video and 120 px
-  under an upright one. It never gets shorter than 120 px. All of it counts from what the feed has left, so a
-  status message makes the video smaller and doesn't push "Next" out of the window. On a phone without a message
-  nothing changes: there is more room than that.
+- **Video, title, creator, and Next share every window.** The video and its panel sit side by side from 1,024 px,
+  on a phone on its side, and in any window clearly wider than it is tall (5:4). Everywhere else they are stacked,
+  and then the video gives way: it gets narrower, on its black stage, until 184 px are left for the panel under a
+  wide video and 120 px under an upright one. It never gets shorter than 120 px. All of it counts from what the
+  feed has left, so a status message makes the video smaller and doesn't push "Next" out of the window. Under a
+  long message, the title is what stays in view of the panel.
+- **The note follows in the panel, which scrolls.** Its first line is in view wherever the two sit side by side,
+  and mostly from 760 px of height on where they are stacked. On lower phones (Safari on an iPhone leaves 664 px),
+  an upright video leaves room for the title, the creator, and the chips. The video can't give more: there it is
+  179 px wide, and YouTube asks for at least 200. The creator, the chips, and the note keep the order they have
+  everywhere (`recent-feed.md` §2.1).
 - Loading, empty, error, and signed-out states keep their words and sit under the same name row.
 
 ## 4. Topic page
@@ -422,11 +427,17 @@ information.", without a way back. Leaving Wikipedia's permission page open for 
 | Wikipedia says no: the reader cancelled there | back on their page, at the same spot, logged out | ⓘ Login cancelled. You can try again whenever you're ready. |
 | Anything else: too late, Wikipedia or wiki+ out of order | the same | ! Couldn't sign in just now — please try again. |
 | The reader is logged in already: they went back to Wikipedia's page and approved again | the same, logged in | nothing |
-| The request for Wikipedia's page doesn't get through | still on their page | the second one: in the login prompt they pressed the button in, or else in the status message |
+| The request for Wikipedia's page doesn't get through, or the browser keeps no cookies | still on their page | the second one: in the login prompt they pressed the button in, or else in the status message |
 
-- **In the status message,** also on pages that have none of their own. It stays until it is closed, or until the
-  reader goes to another page: unlike a lost note, it is no news there.
-- **"Try again" is the login button** in the header, or in the prompt that is open.
+- **In the status message,** also on pages that have none of their own. It stays until it is closed, until the
+  reader is logged in, or until they go to another page: unlike a lost note, it is no news there. A topic that
+  corrects its own address is still the same page.
+- **"Try again" is the login button** in the header, or in the prompt that is open. Pressing one takes the message
+  away, so it never speaks of an earlier try while a prompt speaks of this one.
+- **Wikipedia's no** arrives without its reason: Auth.js passes on only that there was one. So a fault that
+  Wikipedia itself reports this way reads as cancelled too.
+- **Logging out can fail as well.** The reader stays where they are, still logged in, and reads: ! Couldn't sign
+  you out just now — please try again.
 - **A page that can't be found again** (the browser kept no trace of it) gives way to the home page.
 - **What happened** gets to the page as one word in a cookie, which the page deletes when it reads it, and which
   is gone after a minute anyway. It holds nothing about the reader, so what `/about/data` says stays true.
