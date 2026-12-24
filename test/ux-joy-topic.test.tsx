@@ -1132,13 +1132,14 @@ describe("Looking isn't editing (AC32)", () => {
   async function open(
     saved: Partial<typeof record> | null,
     shown: FullArticle = described,
+    answer = async (t: object) => ({ ...record, ...t }),
   ) {
     store.getTopicPage.mockResolvedValue({
       topic: saved,
       clips: [],
       dismissedKeys: [],
     });
-    store.upsertTopic.mockImplementation(async (t) => ({ ...record, ...t }));
+    store.upsertTopic.mockImplementation(answer);
     wikipedia.fetchFullArticle.mockResolvedValue(shown);
     render(<TopicView />);
     await screen.findByText("The lead paragraph.");
@@ -1177,19 +1178,14 @@ describe("Looking isn't editing (AC32)", () => {
   });
 
   it("asks once, whatever the answer", async () => {
-    store.setTopicClosedToSuggestions.mockResolvedValue({
-      ...record,
-      closedToSuggestions: true,
+    let answers = 0;
+    const saved = { ...record, title: "Cell respiration" };
+    await open(saved, described, async (t) => {
+      answers += 1;
+      // A few answers that don't match the article, then one that does, so that asking again ends.
+      return { ...saved, ...(answers < 5 ? {} : t) };
     });
-    await open({ ...record, title: "Cell respiration" });
-    store.upsertTopic.mockClear();
-    // The answer still differs from the article, and the topic changes again.
-    store.upsertTopic.mockResolvedValue({ ...record, title: "Something else" });
-    await userEvent.click(
-      screen.getByRole("button", { name: /^Mark topic complete/ }),
-    );
-    await screen.findByRole("button", { name: /^Reopen to suggestions/ });
-    expect(store.upsertTopic).not.toHaveBeenCalled();
+    expect(answers).toBe(1);
   });
 
   it("makes the record of a new topic, and its buttons work without a reload", async () => {
