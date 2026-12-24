@@ -2,6 +2,7 @@ import "server-only";
 
 import { NO_ARTICLE_MARKER } from "@/lib/auth/auth-error";
 import type { Topic } from "@/lib/data/types";
+import { plainDescription } from "@/lib/wiki/plainDescription";
 
 // What a topic is called. A topic's title is on every card and makes its address, and a browser can send any
 // title, so the server asks Wikipedia before it saves one (docs/ARCHITECTURE.md, "A topic is called what Wikipedia
@@ -67,6 +68,6 @@ export async function topicOnWikipedia({ qid, title }: Topic): Promise<Topic> {
   return {
     qid,
     title: article.title,
-    description: article.description?.trim() || undefined,
+    description: plainDescription(article.description) || undefined,
   };
 }

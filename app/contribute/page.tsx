@@ -117,9 +117,7 @@ async function addClip(
   }
   if (!title) return NO_ARTICLE;
   try {
-    // What comes back is the title Wikipedia has now, and the topic's page is found under that one. Wikidata's
-    // can be older.
-    const topic = await store.upsertTopic({ qid, title });
+    await store.upsertTopic({ qid, title });
     await store.addClip({
       topicQid: qid,
       platform: video.platform,
@@ -140,7 +138,9 @@ async function addClip(
       accuracyFlag,
       general: true,
     });
-    return { savedTitle: topic.title };
+    // The title that was looked up leads to the article. The record's own can be from before a rename, and
+    // another article's by now.
+    return { savedTitle: title };
   } catch (err) {
     // A session that expired between render and submit is rejected at the auth-gated boundary (issue C,
     // AC7): trying again can't help, so the notice offers the login instead.

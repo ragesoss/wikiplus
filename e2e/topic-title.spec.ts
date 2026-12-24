@@ -67,11 +67,19 @@ test("the write limit holds for saves that arrive at the same moment", async ({
   baseURL,
 }) => {
   const id = await signInAs("Rusher", page, baseURL);
-  // The page's own save, as a script would copy it.
+  await sql`INSERT INTO write_event (contributor_id, kind) SELECT ${id}, 'upsert' FROM generate_series(1, 57)`;
+  // From here on, writing one down takes a moment, so saves that didn't take turns would all see the same count.
+  await sql.unsafe(`
+    CREATE FUNCTION a_moment_${id}() RETURNS trigger LANGUAGE plpgsql
+      AS $$ BEGIN PERFORM pg_sleep(0.05); RETURN NEW; END $$;
+    CREATE TRIGGER a_moment_${id} BEFORE INSERT ON write_event
+      FOR EACH ROW WHEN (NEW.contributor_id = ${id}) EXECUTE FUNCTION a_moment_${id}();
+  `);
+  // The page's own save is the 58th. A script copies it, and two more fit.
   const save = await openChanged(page, "Cellular respiration", "Q189603");
   const copy = { headers: save.headers(), data: save.postData()! };
   await Promise.all(
-    Array.from({ length: 70 }, () => page.request.post(save.url(), copy)),
+    Array.from({ length: 10 }, () => page.request.post(save.url(), copy)),
   );
   expect(
     await sql`SELECT count(*)::int FROM write_event WHERE contributor_id = ${id}`,

@@ -9,6 +9,7 @@
 import type { ArticleSection } from "@/lib/data/types";
 import { slugToTitle, topicHref } from "./topicRoute";
 import { scopeArticleCss } from "./cssScope";
+import { plainDescription } from "./plainDescription";
 import { sanitizeInlineStyle, aaTextColor } from "./inlineStyle";
 
 const REST = "https://en.wikipedia.org/api/rest_v1";
@@ -438,11 +439,10 @@ export async function fetchFullArticle(
   // is page METADATA, not prose. Wikipedia hides it with an inline style our sanitizer
   // strips (correctly — `style` is not allowlisted), so it would otherwise leak to the
   // top of the lead. Lift its text for the masthead and remove the element from the body.
-  // Its line breaks are spaces, as they are for Wikipedia's API, where the saved description comes from. An
-  // infobox can bring a second one, which only stands in for the article's own.
+  // An infobox can bring a second one, which only stands in for the article's own.
   const shortDescriptions = root.querySelectorAll(".shortdescription");
   const description =
-    shortDescriptions[0]?.textContent?.replace(/\s+/g, " ").trim() || null;
+    plainDescription(shortDescriptions[0]?.textContent) || null;
   shortDescriptions.forEach((el) => el.remove());
 
   const articleUrl = `https://en.wikipedia.org/wiki/${encodeURIComponent(title)}`;

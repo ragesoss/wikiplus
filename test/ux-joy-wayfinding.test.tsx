@@ -533,7 +533,7 @@ describe("AC23 — /contribute", () => {
   });
 
   it("saves the topic under its article title, never the raw ID, then offers what to do next", async () => {
-    // Wikidata still has the title from before the article was renamed. The server saves Wikipedia's.
+    // The article was renamed. The record still has the old title, and another article can have that one by now.
     qidToTitle.mockResolvedValue("House cat");
     store.upsertTopic.mockResolvedValue({ qid: "Q146", title: "Cat" });
     const user = userEvent.setup();
@@ -556,11 +556,11 @@ describe("AC23 — /contribute", () => {
       }),
     );
     expect(
-      screen.getByText("Your video and note are now on the Cat topic."),
+      screen.getByText("Your video and note are now on the House cat topic."),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /View the topic/ }).getAttribute("href"),
-    ).toMatch(/^\/topic\/Cat\/?$/);
+    ).toMatch(/^\/topic\/House_cat\/?$/);
     expect(
       screen.getByRole("link", { name: "See recent curations" }),
     ).toHaveAttribute("href", "/recent");

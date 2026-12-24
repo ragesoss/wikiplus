@@ -39,3 +39,20 @@ test("everything the site leaves in the browser is named on the data page", asyn
       expect.stringContaining("wikiplus.clip-draft."),
     ]);
 });
+
+test("every other site a reader's browser asks for something is named there, too", async ({
+  page,
+}) => {
+  const asked = new Set<string>();
+  page.on("request", (request) => asked.add(new URL(request.url()).hostname));
+  await applyStub(page, "suggestions");
+  await page.goto("/recent/");
+  await page.goto("/topic/Cellular%20respiration/");
+  // The search for suggested videos, and the picture of one.
+  await expect
+    .poll(() => [...asked])
+    .toEqual(expect.arrayContaining(["www.googleapis.com", "i.ytimg.com"]));
+  const named =
+    /^(localhost|www\.googleapis\.com|i\.ytimg\.com)$|\.(wikipedia|wikimedia|wikidata)\.org$|\.(tiktok|tiktokcdn|instagram|cdninstagram)\.com$/;
+  expect([...asked].filter((site) => !named.test(site))).toEqual([]);
+});

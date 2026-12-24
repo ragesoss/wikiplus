@@ -771,8 +771,8 @@ contract). This section is the durable record of the canonical wording + where i
     is never shown. Reading needs no login and stores no identity."**; link label **"About your
     data"**.
   - **`/about/data` page**: H1 "About your data"; an intro framing it as a prototype, **not** a legal
-    policy, with no export/deletion requests; H2 "Reading is anonymous" (and what the web server logs all
-    the same); H2 "What stays in your browser" (four bullets: what you were doing, suggested videos, the look,
+    policy, with no export/deletion requests; H2 "Reading needs no account" (and what Wikipedia, the video
+    sites, and the web server's log see all the same); H2 "What stays in your browser" (four bullets: what you were doing, suggested videos, the look,
     and the login software's cookies); H2 "What logging in and
     contributing stores" (four plain-language bullets — **a link to your Wikimedia account** /
     **a session cookie** / **your curation contributions** / **your watchlist and your choice of light
@@ -783,7 +783,7 @@ contract). This section is the durable record of the canonical wording + where i
     deferring upstream-account questions to Wikimedia's own policy; a "← Back to wiki+" link to `/`. The
     full verbatim text lives in `app/about/data/page.tsx` and `docs/design/privacy-notice.md` §4.2.
     **The page calls itself the whole picture. Anything new that is stored about a person, on the server or in
-    their browser, goes into both.**
+    their browser, goes into both, and so does any other site their browser asks for something.**
 - **Wikimedia email-scope note (the §4.2 hedge):** the Wikimedia provider uses the **default
   identify-only scope** (no scope override — `lib/auth/config.ts`); the `jwt` callback stores
   `account.email` only **if** the provider returns one (`p.email ?? null`). The page wording hedges
@@ -1108,6 +1108,9 @@ database** on the VPS, so everyone on `wikiplus.video` reads and writes the **sa
     `app/topic/TopicView.tsx`), and whatever else needs the record waits for that call.
   - **Ask Wikipedia, not Wikidata.** The Topic page compares the record with the article. Wikidata can still link
     the article's old title after a rename, and its description is a text of its own.
+  - **Compare short descriptions in plain spaces.** The API and the article's HTML don't space one alike, so both go
+    through `plainDescription` (`lib/wiki/plainDescription.ts`). A difference that stays would be looked up each time
+    somebody signed in opens the topic.
 - **The server decides what a clip plays, shows, and links to** (`lib/embed/clip-media.ts`). Every
   reader's browser loads a clip's picture with the page and frames its player on a click, and anyone can
   send a Server Action any value. So the watch link has to lead to a video on the clip's platform, and the

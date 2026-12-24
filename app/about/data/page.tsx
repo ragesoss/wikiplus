@@ -22,7 +22,8 @@ import { SiteHeader } from "@/components/header/SiteHeader";
 // a cold-arriving shared link can get home; the SiteFooter at the bottom for consistency.
 //
 // The page calls itself the whole picture: whatever else gets stored about a person, on the server or in
-// the browser, is named here too. e2e/about-data.spec.ts notices what is new in the browser.
+// the browser, is named here too, and so is every other site the browser asks for something.
+// e2e/about-data.spec.ts notices what is new in the browser.
 
 export const metadata: Metadata = {
   title: "About your data",
@@ -48,12 +49,18 @@ export default function AboutDataPage() {
           grows into a full service, a proper privacy policy will come with it.
         </p>
 
-        <h2 className="mt-8 text-lg font-semibold text-ink-plus sm:text-xl">Reading is anonymous</h2>
+        <h2 className="mt-8 text-lg font-semibold text-ink-plus sm:text-xl">
+          Reading needs no account
+        </h2>
         <p className="mt-3 text-[0.95rem] leading-relaxed text-ink2">
           You can browse topics, read the Wikipedia articles, search, and watch the curated videos{" "}
           <strong className="font-semibold text-ink-plus">without logging in</strong>. Reading stores no
-          identity about you and sets no login cookie. The article text is fetched straight from
-          Wikipedia as you read it.
+          identity about you and sets no login cookie.
+        </p>
+        <p className="mt-3 text-[0.95rem] leading-relaxed text-ink2">
+          Your browser gets articles and search results straight from Wikipedia, and videos, their
+          pictures, and suggested videos straight from YouTube, TikTok, or Instagram. As with any site
+          you visit, they see your IP address and what you open or search for.
         </p>
         <p className="mt-3 text-[0.95rem] leading-relaxed text-ink2">
           As web servers usually do, ours writes a log of the pages it sends. For each, that includes the

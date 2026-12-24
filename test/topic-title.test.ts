@@ -53,10 +53,12 @@ const CAT = {
   description: "Small domesticated pet",
 };
 
+/** Wikipedia's API keeps a no-break space. The article's text comes without (test/article.test.ts). */
+const SPACED = CAT.description.replace(" ", "\u00a0");
 /** What Wikipedia has: the title or redirect somebody asks for → the page they get. */
 const WIKIPEDIA: Record<string, object> = {
-  Cat: page(CAT.title, CAT.qid, CAT.description),
-  "House cat": page(CAT.title, CAT.qid, CAT.description),
+  Cat: page(CAT.title, CAT.qid, SPACED),
+  "House cat": page(CAT.title, CAT.qid, SPACED),
   Dog: page("Dog", "Q144", "Domesticated canid"),
   Tonicity: page("Tonicity", "Q1326018"),
   "A page without an ID": { pageid: 7, ns: 0, title: "A page without an ID" },
@@ -285,10 +287,12 @@ describe("the question to Wikipedia", () => {
 
   it("is asked no more often than the limit allows when many saves arrive at once", async () => {
     vi.stubEnv("WRITE_RATE_LIMIT_MAX", "3");
-    const saves = Array.from({ length: 20 }, (_, i) =>
-      upsertTopicAction({ qid: `Q${i + 1}`, title: "Dog" }).catch((err) => err),
+    await store().upsertTopic(CAT);
+    const saves = Array.from({ length: 20 }, () =>
+      upsertTopicAction({ ...CAT, title: "Dog" }).catch((err) => err),
     );
     expect((await Promise.all(saves)).filter(isRateLimited)).toHaveLength(17);
+    await afterwards();
     expect(ask).toHaveBeenCalledTimes(3);
   });
 });
