@@ -57,6 +57,14 @@ import { UpvoteControl } from "./UpvoteControl";
 
 export type DockKind = "curated" | "candidate";
 
+/**
+ * The phone is on its side. Being wider than tall isn't enough: some browsers make the window shorter while the
+ * on-screen keyboard is up, and filling it then would take the field away from somebody who is typing. An upright
+ * phone is never 500px wide, and a window with a mouse has no such keyboard.
+ */
+const TURNED =
+  "(orientation: landscape) and (min-width: 500px), (orientation: landscape) and (pointer: fine)";
+
 /** What the dock reports up so TopicView can reserve the right amount of page scroll space at the
  *  parked edge (spec §0.1 / §6.4). `height` is the dock's measured rendered height in CSS pixels;
  *  `docked` is false while maximized (which fills the viewport and needs no spacer). The collapsed
@@ -156,7 +164,7 @@ export function MobilePlayerDock({
     setReveal((prev) => (prev === which ? null : which));
   }
 
-  // ── Maximize-on-rotate (spec §5). Listen for landscape ONLY while the dock is open; toggle the
+  // ── Maximize-on-rotate (spec §5). Listen for a turned phone ONLY while the dock is open; toggle the
   //    `maximized` layout state (never requestFullscreen). Rotating back to portrait un-maximizes.
   //    There is no custom maximize button — this is the only maximize trigger besides the embed's
   //    own native-fullscreen button. The listener is removed on unmount (= dismiss) so nothing fires
@@ -165,7 +173,7 @@ export function MobilePlayerDock({
   //    portrait); only an already-landscape open maximizes, and a real rotation maximizes thereafter. ──
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
-    const mq = window.matchMedia("(orientation: landscape)");
+    const mq = window.matchMedia(TURNED);
     const apply = (landscape: boolean) => setMaximized(landscape);
     apply(mq.matches);
     const onChange = (e: MediaQueryListEvent) => apply(e.matches);

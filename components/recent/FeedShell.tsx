@@ -10,7 +10,8 @@ import { SiteHeader } from "@/components/header/SiteHeader";
 //
 // It fills the window exactly: the header in its slim state, the 44px name row, then whatever the
 // feed is showing. The window itself never scrolls — the feed's own track does — so nothing is ever
-// pushed below the bottom edge and no height has to be computed from the header's.
+// pushed below the bottom edge and no height has to be computed from the header's. While a status
+// message shows, the feed ends above it (`--message-room`, globals.css), so "Next" stays in reach.
 //
 // The NAME ROW says which feed this is and is the way to the other one. The current feed's name is
 // the page's visible <h1>; it is marked by `aria-current`, a heavier weight, and an underline, so the
@@ -34,7 +35,7 @@ export function FeedShell({
   children: ReactNode;
 }) {
   return (
-    <div className="flex h-dvh flex-col overflow-hidden">
+    <div className="flex h-[calc(100dvh-var(--message-room,0px))] flex-col overflow-hidden">
       <SiteHeader host="page" collapsed auth={<AuthControl variant="home" />} />
       <main
         id={MAIN_CONTENT_ID}

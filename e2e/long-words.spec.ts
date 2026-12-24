@@ -2,6 +2,7 @@ import { devices, expect, test, type Page } from "@playwright/test";
 import { seedClips } from "../lib/data/seed";
 import { signIn } from "./auth";
 import { RESP_YT_ITEMS, stubCommon } from "./fixtures";
+import { loseNote } from "./lose-note";
 import { applyStub } from "./screenshots/catalog";
 
 // Text that people and platforms supply stays in its box, however long a word in it is, and a name never
@@ -142,19 +143,7 @@ for (const [size, use] of [
       await expect(dialog).toContainText(WORD);
       expect(await spilled(page)).toEqual([]);
 
-      // The save fails after its window has closed.
-      await page.route("**/topic/**", async (route) => {
-        if (route.request().method() !== "POST") return route.fallback();
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        return route.abort();
-      });
-      await dialog.getByLabel(/Context note/).fill("A note.");
-      await dialog.getByRole("checkbox").check();
-      await dialog.getByRole("button", { name: /Publish/ }).click();
-      await dialog.getByText("Cancel").click();
-      const message = page
-        .getByRole("status")
-        .filter({ hasText: "Couldn't publish" });
+      const message = (await loseNote(page)).getByRole("status");
       await expect(message).toContainText(WORD.slice(0, 40));
       const [text, bar] = await message.evaluate((el) => {
         const range = document.createRange();

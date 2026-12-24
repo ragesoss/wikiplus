@@ -8,7 +8,9 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as nextAuth from "next-auth/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LostWords } from "@/components/chrome/LostWords";
 import { ArticleHtml, ArticleSections } from "@/components/topic/ArticleBody";
 import {
   StatusMessage,
@@ -846,6 +848,162 @@ describe("A save that fails after its window closed (AC11, AC28)", () => {
     // Closed, and with it what it said.
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("is said over a note that is being written, and is still there after that one (AC40)", async () => {
+    onPage([], [FIRST, SECOND]);
+    let fail!: (reason: unknown) => void;
+    store.addClip
+      .mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+      .mockResolvedValueOnce(clip("9", "Second suggestion", { general: true }));
+    render(<TopicView />);
+    await play("First suggestion");
+    await publishNote("First suggestion");
+    await userEvent.click(screen.getByText("Cancel"));
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Curate this clip: Second suggestion",
+      }),
+    );
+    await act(async () => fail({ digest: "AUTH_REQUIRED" }));
+    const lost = "your note on “First suggestion” wasn't saved";
+    expect(await message()).toHaveTextContent(lost);
+    await userEvent.click(screen.getByText("Cancel"));
+    await publishNote("Second suggestion");
+    expect(await message()).toHaveTextContent("Published.");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Dismiss message" }),
+    );
+    expect(await message()).toHaveTextContent(lost);
+  });
+
+  describe("after the reader has left the page (AC40)", () => {
+    const LOST = "Couldn't publish “First suggestion”. Your note wasn't saved.";
+    const messages = () =>
+      screen.queryAllByRole("region", { name: "Status message" });
+    const dismiss = () =>
+      userEvent.click(screen.getByRole("button", { name: "Dismiss message" }));
+
+    /** A page without a status message of its own. */
+    const plainPage = (name: string) => (
+      <main key={name} id="main-content" tabIndex={-1}>
+        {name}
+      </main>
+    );
+    /** The app, open on a topic. */
+    async function openTopic() {
+      const app = (page: ReactNode) => (
+        <>
+          {page}
+          <LostWords />
+        </>
+      );
+      onPage([clip("1", "A clip")], [FIRST, SECOND]);
+      const { rerender } = render(app(<TopicView key="first" />));
+      await play("First suggestion");
+      return (page: ReactNode) => rerender(app(page));
+    }
+    /** Starts a save that ends when the test says how. */
+    function underway(call: (typeof store)[keyof typeof store]) {
+      let succeed!: (saved: unknown) => void;
+      let fail!: (reason: unknown) => void;
+      call.mockReturnValueOnce(
+        new Promise((...ends) => ([succeed, fail] = ends)),
+      );
+      return {
+        succeed: (saved: unknown) => act(async () => succeed(saved)),
+        fail: (reason: unknown) => act(async () => fail(reason)),
+      };
+    }
+
+    it("is said on the page they are on by then, and on the next ones, until they close it", async () => {
+      const goTo = await openTopic();
+      const save = underway(store.addClip);
+      await publishNote("First suggestion");
+      await userEvent.click(screen.getByText("Cancel"));
+      goTo(plainPage("home"));
+      // There from the start, so a screen reader hears what comes up in it.
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+      await save.fail(new Error("DB down"));
+      expect(screen.getByRole("status")).toHaveTextContent(`Problem: ${LOST}`);
+
+      goTo(plainPage("recent"));
+      expect(await message()).toHaveTextContent(LOST);
+      // A topic shows it in its own message: there is never more than one.
+      goTo(<TopicView key="second" />);
+      await play("First suggestion");
+      expect(messages()).toHaveLength(1);
+      expect(await message()).toHaveTextContent(LOST);
+
+      goTo(plainPage("about"));
+      await dismiss();
+      expect(messages()).toEqual([]);
+      goTo(<TopicView key="third" />);
+      await play("First suggestion");
+      expect(messages()).toEqual([]);
+    });
+
+    it("is said when they left with the window still open, too", async () => {
+      const goTo = await openTopic();
+      const save = underway(store.addClip);
+      await publishNote("First suggestion");
+      goTo(plainPage("home"));
+      await save.fail(new Error("DB down"));
+      expect(await message()).toHaveTextContent(LOST);
+    });
+
+    it("comes on top of what the next page has just said, which is back when it is closed", async () => {
+      const goTo = await openTopic();
+      const save = underway(store.addClip);
+      await publishNote("First suggestion");
+      await userEvent.click(screen.getByText("Cancel"));
+      goTo(<TopicView key="second" />);
+      await notRelevant("Second suggestion");
+      await screen.findByRole("button", { name: "Undo" });
+      await save.fail(new Error("DB down"));
+      expect(await message()).toHaveTextContent(LOST);
+      expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+      await dismiss();
+      expect(screen.getByRole("button", { name: "Undo" })).toBeVisible();
+    });
+
+    it("opens no login prompt on the next page, and says that the session ended", async () => {
+      const goTo = await openTopic();
+      const save = underway(store.addClip);
+      await publishNote("First suggestion");
+      await userEvent.click(screen.getByText("Cancel"));
+      goTo(plainPage("home"));
+      await save.fail({ digest: "AUTH_REQUIRED" });
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(await message()).toHaveTextContent(
+        "Your session ended, so your note on “First suggestion” wasn't saved.",
+      );
+    });
+
+    it("hands the focus to the page when its button goes with it", async () => {
+      const goTo = await openTopic();
+      const save = underway(store.addClip);
+      await publishNote("First suggestion");
+      goTo(plainPage("home"));
+      await save.fail(new Error("DB down"));
+      screen.getByRole("button", { name: "Dismiss message" }).focus();
+      await userEvent.keyboard("{Enter}");
+      expect(screen.getByRole("main")).toHaveFocus();
+    });
+
+    it("is the only thing that is: nothing is said of a vote, or of a note that was saved", async () => {
+      const goTo = await openTopic();
+      const [vote, save] = [store.toggleUpvote, store.addClip].map(underway);
+      await userEvent.click(screen.getByRole("button", { name: /^Upvote/ }));
+      await publishNote("First suggestion");
+      await userEvent.click(screen.getByText("Cancel"));
+      goTo(plainPage("home"));
+      screen.getByRole("main").focus();
+      await vote.fail(new Error("DB down"));
+      await save.succeed(clip("9", "First suggestion", { general: true }));
+      expect(messages()).toEqual([]);
+      expect(screen.getByRole("main")).toHaveFocus();
+    });
   });
 
   it("puts no login prompt over a note that is being written", async () => {

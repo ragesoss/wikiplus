@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useRequireLogin } from "@/components/auth/useRequireLogin";
 import { isAuthRequired, isRateLimited } from "@/lib/auth/auth-error";
 import { AUTH_COPY, sessionEnded } from "@/lib/auth/microcopy";
@@ -41,6 +41,13 @@ export function useSaveReport(noteWindow: boolean) {
   const { message, show, close, clear, clearFailure } = useStatusMessage();
   const noteWindowOpen = useRef(noteWindow);
   noteWindowOpen.current = noteWindow;
+  // A save goes on when the reader leaves the page. Its end is still reported here, but a login prompt has no
+  // page to open on, and only a loss is still told (`keep`).
+  const hasLeft = useRef(false);
+  useEffect(() => {
+    hasLeft.current = false;
+    return () => void (hasLeft.current = true);
+  }, []);
 
   /**
    * A write that didn't take. The page takes its own change back first, then ends here with one of three
@@ -55,7 +62,7 @@ export function useSaveReport(noteWindow: boolean) {
     ) => {
       const keep = Boolean(lost);
       if (isAuthRequired(err)) {
-        if (noteWindowOpen.current) {
+        if (noteWindowOpen.current || hasLeft.current) {
           show({ kind: "notice", text: sessionEnded(lost), keep });
         } else {
           clear();

@@ -615,7 +615,8 @@ readers it is meant for. On the other pages it shows only a loss (below).
 - **Look.** A white hardbox card with a colored bar on its left edge. The glyph and a word carry the type;
   the bar's color only supports them.
 - **Place.** Bottom right. The pinned player docks bottom left, so the two never meet. On a phone it spans
-  the bottom, above a player docked there.
+  the bottom, above a player docked there. Nothing stays hidden under it: while it shows, a page is longer by
+  its height, and a feed, which fills the window exactly, is that much shorter (`--message-room`).
 - **How long.** A plain "Done" leaves after six seconds, and waits while the pointer or focus is on it.
   Anything with a button, and every problem or notice, stays until it is closed, replaced, or acted on:
   nobody has to race a timer.

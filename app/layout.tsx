@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { Providers } from "@/components/auth/Providers";
 import { SkinSync } from "@/components/header/SkinSync";
+import { LostWords } from "@/components/chrome/LostWords";
 import { SkipLink } from "@/components/chrome/SkipLink";
 
 // Every route names itself: a page exports `title: "<page>"` and the template adds the site name, so
@@ -72,6 +73,8 @@ export default function RootLayout({
               cost, no server-side skin resolution. */}
           <SkinSync />
           {children}
+          {/* A save goes on when the reader leaves the page. If it fails, this says so where they are now. */}
+          <LostWords />
         </Providers>
       </body>
     </html>

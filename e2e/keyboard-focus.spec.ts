@@ -1,6 +1,7 @@
 import { devices, expect, test, type Page } from "@playwright/test";
 import { signIn } from "./auth";
 import { RESP_YT_ITEMS, stubCommon } from "./fixtures";
+import { loseNote } from "./lose-note";
 import { applySkin } from "./screenshots/catalog";
 
 // The control that has the keyboard shows it, and is in view (docs/TOPIC_PAGE_DESIGN.md, "Keyboard focus";
@@ -23,12 +24,16 @@ const ARTICLE = `<!DOCTYPE html><html><body>
  * An uncurated topic with five suggestions, six sections, and a signed-in reader. No other test opens this topic:
  * they share a database, and hiding one of its suggestions there would hide it here.
  */
-async function openTopic(page: Page, baseURL?: string) {
+async function openTopic(
+  page: Page,
+  baseURL?: string,
+  suggestions = RESP_YT_ITEMS,
+) {
   await signIn(page, baseURL);
   await stubCommon(page, {
     wikidata: {},
     resolve: () => ({ title: "Tonicity", qid: "Q900000001" }),
-    youtube: () => RESP_YT_ITEMS,
+    youtube: () => suggestions,
   });
   await page.route("**/api/rest_v1/page/html/**", (route) =>
     route.fulfill({ contentType: "text/html", body: ARTICLE }),
@@ -101,6 +106,14 @@ async function walk(
 }
 const hidden = (stops: Stop[]) =>
   stops.filter((s) => s.seen < 0.5).map((s) => `${s.name} (${s.seen})`);
+
+/** From where the focus is to the end of the page, and back to its start: every control that couldn't be seen. */
+async function hiddenBothWays(page: Page) {
+  const there = await walk(page, "Tab", (stop, n) => !stop && n > 1);
+  const back = await walk(page, "Shift+Tab", (stop, n) => !stop && n > 1);
+  expect(back.length).toBeGreaterThan(30);
+  return hidden([...there, ...back]);
+}
 
 /** How much of a line 2 px wide around the control changes its color by 3:1 or more with the focus. */
 async function ringOf(page: Page, meter: Page, { box }: Stop) {
@@ -232,6 +245,89 @@ for (const [size, use] of [
     });
   });
 }
+
+test.describe("a short laptop window", () => {
+  test.use({ viewport: { width: 1366, height: 617 } });
+
+  test("has room for the control between the header, a player and a message", async ({
+    page,
+    baseURL,
+  }) => {
+    await openTopic(page, baseURL);
+    await play(page).first().focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("iframe")).toBeVisible();
+    // This one is cut off, so it hides nothing for the other tests.
+    await page.route("**/topic/**", (route) =>
+      route.request().method() === "POST" ? route.abort() : route.fallback(),
+    );
+    await page
+      .getByRole("button", { name: /^Dismiss as not relevant/ })
+      .last()
+      .click();
+    await expect(
+      page.getByRole("region", { name: "Status message" }),
+    ).toContainText("Couldn't dismiss that");
+    expect(await hiddenBothWays(page)).toEqual([]);
+  });
+});
+
+test.describe("a small phone", () => {
+  test.use({ ...phone, viewport: { width: 320, height: 568 } });
+
+  test("has room for the control above a message of many lines", async ({
+    page,
+    baseURL,
+  }) => {
+    const suggestions = RESP_YT_ITEMS.map((item) => ({
+      ...item,
+      title: `${item.title}, and everything else there is to know about it`,
+    }));
+    await openTopic(page, baseURL, suggestions);
+    await page
+      .getByRole("button", { name: /^Curate this clip/ })
+      .first()
+      .click();
+    const message = await loseNote(page);
+    expect((await message.boundingBox())!.height).toBeGreaterThan(100);
+    expect(await hiddenBothWays(page)).toEqual([]);
+  });
+});
+
+test.describe("an upright phone", () => {
+  test.use({ ...phone, viewport: { width: 360, height: 640 } });
+
+  test("keeps its search field in use when the on-screen keyboard makes the window short", async ({
+    page,
+    baseURL,
+  }) => {
+    await openTopic(page, baseURL);
+    await play(page).first().tap();
+    await page.getByRole("button", { name: "Search" }).tap();
+    await page.keyboard.type("Osm");
+    await page.setViewportSize({ width: 360, height: 300 });
+    await page.keyboard.type("osis");
+    await expect(page.getByRole("combobox")).toHaveValue("Osmosis");
+    await expect(
+      page.getByRole("button", { name: "Move to top of the screen" }),
+    ).toBeVisible();
+  });
+});
+
+test.describe("a page zoomed in to 400%", () => {
+  test.use({ viewport: { width: 320, height: 256 } });
+
+  test("shows a video together with its Close button", async ({
+    page,
+    baseURL,
+  }) => {
+    await openTopic(page, baseURL);
+    await play(page).first().click();
+    await expect(
+      page.getByRole("button", { name: "Close video player" }),
+    ).toBeInViewport({ ratio: 1 });
+  });
+});
 
 test.describe("a phone on its side", () => {
   test.use({ ...phone, viewport: { width: 844, height: 390 } });

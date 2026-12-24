@@ -177,6 +177,8 @@
 body {
   @apply bg-surface text-ink-plus antialiased;
   overflow-wrap: break-word;
+  /* So the page's last lines can be scrolled clear of a status message. */
+  padding-bottom: var(--message-room, 0px);
   font-family: "Open Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
     Roboto, Helvetica, Arial, sans-serif;
 }
@@ -1374,23 +1376,40 @@ figure.wikifig .credit {
   outline: none;
 }
 /* Tab and Shift+Tab bring a control into full view: clear of the sticky header, of a docked player (TopicView
-   says how much of the window it covers), and of a status message. The header's own controls are outside
-   <main>. */
-main :is(a, button, input, select, textarea, [tabindex="0"]) {
-  --message-room: 12px;
-  scroll-margin-top: max(72px, calc(var(--covered-top, 0px) + 12px));
-  scroll-margin-bottom: calc(
-    var(--covered-bottom, 0px) + var(--message-room)
+   says how much of the window it covers), and of a status message (which says how tall it is). The header's own
+   controls are in neither <main> nor <footer>. */
+:root:has(.status-message) {
+  --message-room: calc(
+    var(--message-height) + 32px + env(safe-area-inset-bottom)
   );
 }
-:root:has(.status-message)
-  main
-  :is(a, button, input, select, textarea, [tabindex="0"]) {
-  --message-room: 112px;
+:is(main, footer) :is(a, button, input, select, textarea, [tabindex="0"]) {
+  --room-above: max(72px, calc(var(--covered-top, 0px) + 12px));
+  --room-below: calc(var(--covered-bottom, 0px) + var(--message-room, 12px));
+  scroll-margin-top: var(--room-above);
+  /* A short window can have less room than all of that together. The control comes first then: with more than
+     this, the browser would push it out at the top. */
+  scroll-margin-bottom: min(
+    var(--room-below),
+    calc(100dvh - var(--room-above) - var(--control, 48px))
+  );
 }
-/* The contents list stays beside the article while the page scrolls, so scrolling can't lift its last lines
-   clear of anything: asking for room below them would only move the article. */
+main a {
+  --control: 28px;
+}
+main .focus-on-picture {
+  --control: 200px;
+}
 @media (min-width: 1024px) {
+  /* The player sits at the left and the message at the right, so the taller one counts. */
+  :is(main, footer) :is(a, button, input, select, textarea, [tabindex="0"]) {
+    --room-below: max(
+      calc(var(--covered-bottom, 0px) + 12px),
+      var(--message-room, 12px)
+    );
+  }
+  /* The contents list stays beside the article while the page scrolls, so scrolling can't lift its last lines
+     clear of anything: asking for room below them would only move the article. */
   main .sticky-column :is(a, button, input) {
     scroll-margin-bottom: 0;
   }

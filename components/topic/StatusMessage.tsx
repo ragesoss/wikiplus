@@ -8,6 +8,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
+import { addLoss, closeLoss, useAsHost, useLosses } from "@/lib/ui/lostWords";
 
 // The Topic page's one message about what just happened (docs/TOPIC_PAGE_DESIGN.md, "Status message").
 // It floats at the bottom of the window, so a reader sees it wherever they have scrolled. One message
@@ -24,42 +25,44 @@ export interface Status {
   /** The undo is being saved, so its button does nothing. */
   undoing?: boolean;
   /** Only this message says that the reader's words are lost. A later one covers it, and when that one leaves,
-   *  this one is back. It goes when the reader closes it. */
+   *  this one is back. It goes when the reader closes it, on whatever page they are by then. */
   keep?: boolean;
 }
 
-type ShownStatus = Status & { id: number };
+export type ShownStatus = Status & { id: number };
 
 /** How long a plain "done" message stays. Everything else waits for the reader. */
 export const DONE_MS = 6000;
 
+/** Counts for the whole app, so a page can tell which of two messages is newer. */
+let lastId = 0;
+
 export function useStatusMessage() {
-  // The last one is showing. The others are waiting for it to leave.
-  const [messages, setMessages] = useState<ShownStatus[]>([]);
-  const lastId = useRef(0);
+  const [latest, setLatest] = useState<ShownStatus | null>(null);
+  const lost = useLosses().at(-1) ?? null;
+  // The newer of the two. A loss can also come in from a page that the reader has left.
+  const message = lost && lost.id > (latest?.id ?? 0) ? lost : latest;
 
   const show = useCallback((status: Status) => {
-    lastId.current += 1;
-    const shown = { ...status, id: lastId.current };
-    setMessages((all) => [...all.filter((m) => m.keep), shown]);
+    lastId += 1;
+    const shown = { ...status, id: lastId };
+    setLatest(status.keep ? null : shown);
+    if (status.keep) addLoss(shown);
   }, []);
   /** The reader closed the message that is showing, or its time is up. */
-  const close = useCallback(() => setMessages((all) => all.slice(0, -1)), []);
+  const close = useCallback(() => {
+    if (message?.keep) closeLoss(message);
+    else setLatest(null);
+  }, [message]);
   /** Take away what a fresh action makes stale. */
-  const clear = useCallback(
-    () => setMessages((all) => all.filter((m) => m.keep)),
-    [],
-  );
+  const clear = useCallback(() => setLatest(null), []);
   /** The same, for a failure only. A message that offers Undo stays. */
   const clearFailure = useCallback(
-    () =>
-      setMessages((all) =>
-        all.filter((m) => m.keep || m.kind === "done" || m.undo),
-      ),
+    () => setLatest((m) => (m?.kind === "done" || m?.undo ? m : null)),
     [],
   );
 
-  return { message: messages.at(-1) ?? null, show, close, clear, clearFailure };
+  return { message, show, close, clear, clearFailure };
 }
 
 // The word and the glyph carry the type. The bar color only supports them.
@@ -89,6 +92,7 @@ export function StatusMessage({
   onClose,
   onFocusLost,
   lift = 0,
+  isStandIn = false,
 }: {
   message: ShownStatus | null;
   onClose: () => void;
@@ -96,7 +100,10 @@ export function StatusMessage({
   onFocusLost: () => void;
   /** Height in px of a player docked at the bottom of the window. The message sits above it. */
   lift?: number;
+  /** This isn't the page's own (`LostWords`). */
+  isStandIn?: boolean;
 }) {
+  useAsHost(!isStandIn);
   const root = useRef<HTMLDivElement>(null);
   const cameFrom = useRef<HTMLElement | null>(null);
   const [hovered, setHovered] = useState(false);
@@ -109,6 +116,21 @@ export function StatusMessage({
     const timer = window.setTimeout(onClose, DONE_MS);
     return () => window.clearTimeout(timer);
   }, [message, leaves, hovered, focusInside, onClose]);
+
+  // Tab brings a control clear of the message (globals.css). How tall that is depends on its words and on the
+  // window's width.
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!message || !el) return;
+    const measure = () =>
+      document.documentElement.style.setProperty(
+        "--message-height",
+        `${el.offsetHeight}px`,
+      );
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [message]);
 
   // A button can leave with its message while it has focus. Give focus back to where it came from, so a
   // keyboard reader is never dropped at the top of the page.
