@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { signIn } from "next-auth/react";
 import { readdirSync } from "node:fs";
-import type { ReactElement } from "react";
+import { useLayoutEffect, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { recentPageSize, type ContributorClip } from "@/lib/data/types";
 import type { FullArticle } from "@/lib/wiki/article";
@@ -553,6 +553,31 @@ describe("the topic page", () => {
     expect(wikipedia.resolvePage).toHaveBeenCalledTimes(1);
     expect(wikipedia.fetchFullArticle).toHaveBeenCalledTimes(1);
     expect(router.replace).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows an article that comes in while the page is being put together", async () => {
+    // It arrives after the page was first rendered and before its effects run.
+    let arrive = () => {};
+    const load = () =>
+      ({
+        then: (got: (article: FullArticle) => FullArticle) =>
+          new Promise((ok) => (arrive = () => ok(got(articleOn("Cat"))))),
+      }) as unknown as Promise<FullArticle>;
+    const Meanwhile = () => {
+      useLayoutEffect(() => arrive(), []);
+      return null;
+    };
+    rememberTopic(topic("Cat"));
+    void articleOf(topic("Cat"), load);
+    open("/topic/Cat/");
+    render(
+      <>
+        <TopicView />
+        <Meanwhile />
+      </>,
+    );
+    expect(recallTopic("Cat")?.article).not.toBeNull();
+    await screen.findByRole("heading", { level: 1, name: "Cat" });
   });
 
   it("looks up another address, also after a topic it remembers", async () => {

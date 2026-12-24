@@ -80,11 +80,14 @@ async function readInto(page: Page, text: string) {
 
 /** Follows the link to Cat in the section being read. */
 async function followLink(page: Page, section: string) {
-  await page
+  const link = page
     .locator("section", { has: heading(page, section) })
     .last()
-    .getByRole("link", { name: "cat", exact: true })
-    .click();
+    .getByRole("link", { name: "cat", exact: true });
+  // The header gets lower as soon as the page leaves its top, which moves the text once more. A click waits
+  // until its target is still, but only before it scrolls there itself.
+  await link.scrollIntoViewIfNeeded();
+  await link.click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Cat");
 }
 

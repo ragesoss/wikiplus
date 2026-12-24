@@ -11,7 +11,7 @@ export interface TopicIdentity {
   displayTitle: string;
 }
 
-export interface RecentTopic {
+interface RecentTopic {
   topic: TopicIdentity;
   /** The article, once it is here. */
   article: FullArticle | null;
@@ -22,12 +22,23 @@ export interface RecentTopic {
 const KEPT = 6;
 let recent: RecentTopic[] = [];
 
-export const recallTopic = (title: string | null): RecentTopic | null =>
-  recent.find((r) => r.topic.canonicalTitle === title) ?? null;
+const find = (title: string | null) =>
+  recent.find((r) => r.topic.canonicalTitle === title);
+
+/**
+ * What is known of a topic at this moment. The article may come in while a page is still being put together, so
+ * this is a copy: the page goes by what it started with, and asks for the article if that wasn't there.
+ */
+export function recallTopic(
+  title: string | null,
+): Pick<RecentTopic, "topic" | "article"> | null {
+  const known = find(title);
+  return known ? { topic: known.topic, article: known.article } : null;
+}
 
 /** Makes this the last topic shown. */
 export function rememberTopic(topic: TopicIdentity): void {
-  const known = recallTopic(topic.canonicalTitle);
+  const known = find(topic.canonicalTitle);
   recent = [
     known ?? { topic, article: null, request: null },
     ...recent.filter((r) => r !== known),
@@ -42,7 +53,7 @@ export function articleOf(
   topic: TopicIdentity,
   load: () => Promise<FullArticle>,
 ): Promise<FullArticle> {
-  const known = recallTopic(topic.canonicalTitle);
+  const known = find(topic.canonicalTitle);
   if (!known) return load();
   known.request ??= load().then(
     (article) => (known.article = article),
