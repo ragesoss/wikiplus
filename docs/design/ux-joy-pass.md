@@ -769,5 +769,6 @@ Wikipedia's own line breaks.
   and each line of it is compared with the boxes around it.
 - In the browser tests and the gallery, a stand-in answers the server's questions to Wikipedia, as fixtures already
   answer the browser's. The unit tests cover each kind of answer: this article, another one, none, an error, silence.
-- Two browser tests need the real server and database: a topic on record is watched at once while Wikipedia is
-  silent, and of a hundred saves sent at the same moment only as many go through as the write limit allows.
+- Three browser tests need the real server and database: a renamed article's topic gets the new title, a topic on
+  record is watched at once while Wikipedia is silent, and of 70 saves sent at the same moment only as many go through
+  as the write limit allows.

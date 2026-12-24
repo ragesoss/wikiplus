@@ -112,6 +112,17 @@ describe("resolvePage — canonical + display + QID in one call (#23 scope item 
     expect(r).toEqual({ canonicalTitle: null, displayTitle: null, qid: null });
   });
 
+  it("a page that isn't an article resolves to all-null, too, whatever its Wikidata ID", async () => {
+    mockQuery({
+      pageid: 2,
+      ns: 14,
+      title: "Category:Cats",
+      pageprops: { wikibase_item: "Q7157802" },
+    });
+    const r = await resolvePage("Category:Cats");
+    expect(r).toEqual({ canonicalTitle: null, displayTitle: null, qid: null });
+  });
+
   it("a failed request is not an answer: it throws instead of saying the page is missing", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(
       async () => new Response("busy", { status: 503 })

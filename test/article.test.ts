@@ -73,6 +73,21 @@ describe("fetchFullArticle — section structure (AC3)", () => {
     expect(a.lead.leadHtml).toContain("Lead paragraph.");
   });
 
+  it("takes the article's own short description when its infobox brings another, and shows neither", async () => {
+    mockArticleHtml(`
+      <section>
+        <div class="shortdescription" style="display:none">Capital of
+          Germany</div>
+        <div class="shortdescription" style="display:none">City in Europe</div>
+        <p>Lead paragraph.</p>
+      </section>
+    `);
+    const { lead } = await fetchFullArticle("Berlin");
+    // On one line, as Wikipedia's API gives it: the saved description is compared with this one.
+    expect(lead.description).toBe("Capital of Germany");
+    expect(lead.leadHtml).not.toMatch(/Capital|City in Europe/);
+  });
+
   it("leaves lead.description null when the article has no short description", async () => {
     mockArticleHtml(`<section><p>Lead only.</p></section>`);
     const a = await fetchFullArticle("X");

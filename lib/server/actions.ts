@@ -1,5 +1,6 @@
 "use server";
 
+import { after } from "next/server";
 import { DrizzleDataStore } from "@/lib/db/drizzle-store";
 import type {
   Clip,
@@ -18,7 +19,11 @@ import { ACCURACY_ORDER, STANCE_ORDER } from "@/lib/curation/labels";
 import { NOTE_LICENSE } from "@/lib/curation/note-license";
 import { isMaterialNoteChange } from "@/lib/curation/note-text";
 import { requireContributor } from "@/lib/auth/require-session";
-import { checkWriteRateLimit, recordWriteEvent } from "@/lib/auth/rate-limit";
+import {
+  checkWriteRateLimit,
+  claimWrite,
+  recordWriteEvent,
+} from "@/lib/auth/rate-limit";
 import { isModeratorContributor } from "@/lib/auth/moderators";
 import { getDb } from "@/lib/db/client";
 import { trustedMedia } from "@/lib/embed/clip-media";
@@ -51,8 +56,8 @@ import { topicOnWikipedia } from "./wikipedia";
 // gate→limit→write contract. Over the cap (default N=60 / W=60s per `contributor.id`, env-
 // overridable) it throws `RateLimitedError` with NO side effect, so the write does not happen (AC2);
 // under the cap the write proceeds and `recordWriteEvent` appends ONE `write_event` ledger row AFTER
-// it lands (counting only successful writes; `upsertTopicAction` counts before it asks Wikipedia).
-// Reads are NEVER limited and write no ledger row (AC6).
+// it lands (counting only successful writes; `upsertTopicAction` does both at once, before it asks
+// Wikipedia). Reads are NEVER limited and write no ledger row (AC6).
 // The store is instantiated lazily per call; the underlying DB connection is opened lazily +
 // memoized in lib/db/client.
 //
@@ -222,41 +227,37 @@ export async function getTopicByTitleAction(
   return store().getTopicByTitle(title);
 }
 
+/** Whether a record says the same already. No description says nothing about the one on record. */
+const isOnRecord = ({ title, description }: Topic, record: Topic) =>
+  title === record.title &&
+  (!description || description === record.description);
+
 /**
  * Make a topic's record, or bring its title and short description up to date. Both are Wikipedia's: what the
  * browser sends only says that there is something to save, and which article to ask about.
  *
- * A topic that is on record already stays as it is when Wikipedia doesn't answer, or knows another article under
- * that title. The call succeeds all the same, because whoever is saving a note must not wait for a title. A new
- * topic isn't made then.
+ * A topic that is on record comes back as it is, and Wikipedia is asked afterwards, because whoever is saving a note
+ * must not wait for a title. The record stays when Wikipedia doesn't answer, or knows another article under that
+ * title. A new topic waits for the answer, and isn't made without one.
  */
 export async function upsertTopicAction(topic: Topic): Promise<Topic> {
   // GATE FIRST (AC7): `upsertTopic` is a write and is the PREREQUISITE of `addClip` in the
   // contribute flow (a logged-out user must not create a topic-as-a-side-effect-of-adding).
   // An unauthenticated call is rejected before any validation or DB touch.
   const { contributorId } = await requireContributor();
-  // LIMIT SECOND (issue #57 / D5a — the gate→limit→write contract): reject + write nothing if this
-  // identity is over its per-window cap (AC2). The check is a pure read with no side effect. One shared
-  // per-identity budget across all kinds.
-  const db = getDb();
-  await checkWriteRateLimit(db, contributorId);
   const sent = validateTopicInput(topic);
-  // Counted before Wikipedia is asked, whatever the answer, so the limit bounds the questions too.
-  await recordWriteEvent(db, contributorId, "upsert");
+  // LIMIT (issue #57 / D5a — the gate→limit→write contract): reject + write nothing if this
+  // identity is over its per-window cap (AC2). One shared per-identity budget across all kinds. Counted in the
+  // same step, whatever comes of it, so the limit bounds the questions to Wikipedia too.
+  await claimWrite(getDb(), contributorId, "upsert");
   const onRecord = await store().getTopic(sent.qid);
-  if (
-    onRecord?.title === sent.title &&
-    (!sent.description || sent.description === onRecord.description)
-  )
-    return onRecord;
-  let article: Topic;
-  try {
-    article = await topicOnWikipedia(sent);
-  } catch (err) {
-    if (onRecord) return onRecord;
-    throw err;
-  }
-  return store().upsertTopic(article);
+  if (!onRecord) return store().upsertTopic(await topicOnWikipedia(sent));
+  if (!isOnRecord(sent, onRecord))
+    after(async () => {
+      const article = await topicOnWikipedia(sent).catch(() => onRecord);
+      if (!isOnRecord(article, onRecord)) await store().upsertTopic(article);
+    });
+  return onRecord;
 }
 
 // ── "Marked complete" / closed-to-suggestions (issue #159 — a curator-set topic flag) ────────

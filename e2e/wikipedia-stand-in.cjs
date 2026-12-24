@@ -9,9 +9,13 @@
 const ARTICLES = {
   Cat: "Q146",
   Osmosis: "Q170165",
+  Plasmolysis: "Q900000003",
   Tonicity: "Q900000001",
   Turgor: "Q900000002",
 };
+
+/** For this title no answer comes, as when the server can't reach Wikipedia. */
+const NO_ANSWER = "Cellular respiration";
 
 const API = "https://en.wikipedia.org/w/api.php";
 const realFetch = globalThis.fetch;
@@ -20,6 +24,11 @@ globalThis.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : input);
   if (url.origin + url.pathname !== API) return realFetch(input, init);
   const title = url.searchParams.get("titles");
+  if (title === NO_ANSWER)
+    return new Promise((_, reject) => {
+      const { signal } = init;
+      signal.addEventListener("abort", () => reject(signal.reason));
+    });
   const wikibase_item = ARTICLES[title];
   if (!wikibase_item)
     console.error(`e2e/wikipedia-stand-in.cjs has no article "${title}".`);

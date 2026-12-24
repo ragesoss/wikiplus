@@ -36,6 +36,15 @@ vi.mock("@/lib/db/client", async (importOriginal) => {
 });
 vi.mock("@/lib/auth/config", () => ({ auth: async () => currentSession }));
 
+/** What the server still does once it has answered. */
+const tasks: (() => Promise<void>)[] = vi.hoisted(() => []);
+vi.mock("next/server", () => ({
+  after: (task: () => Promise<void>) => void tasks.push(task),
+}));
+async function afterwards() {
+  for (const task of tasks.splice(0)) await task();
+}
+
 import { getTopicAction, upsertTopicAction } from "@/lib/server/actions";
 
 const CAT = {
@@ -51,6 +60,7 @@ const WIKIPEDIA: Record<string, object> = {
   Dog: page("Dog", "Q144", "Domesticated canid"),
   Tonicity: page("Tonicity", "Q1326018"),
   "A page without an ID": { pageid: 7, ns: 0, title: "A page without an ID" },
+  "Category:Cats": { ...page("Category:Cats", CAT.qid), ns: 14 },
 };
 function page(title: string, wikibase_item: string, description?: string) {
   return { pageid: 1, ns: 0, title, description, pageprops: { wikibase_item } };
@@ -105,6 +115,7 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", ask);
 });
 afterEach(() => {
+  tasks.length = 0;
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -125,6 +136,7 @@ describe("a topic nobody has saved yet", () => {
     ["leads to no article", "Free gifts"],
     ["is the topic's ID", CAT.qid],
     ["leads to a page without an ID", "A page without an ID"],
+    ["is a category's", "Category:Cats"],
   ])("isn't made under a title that %s", async (_, title) => {
     const refusal = await upsertTopicAction({ qid: CAT.qid, title }).catch(
       (err) => err,
@@ -159,27 +171,32 @@ describe("a topic on record", () => {
     ["a made-up description", { description: "Buy cheap pills" }],
     ["another spelling of its title", { title: "House cat" }],
   ])("stays as it is when a browser sends %s", async (_, sent) => {
+    const write = vi.spyOn(DrizzleDataStore.prototype, "upsertTopic");
     expect(await upsertTopicAction({ ...CAT, ...sent })).toMatchObject(CAT);
+    await afterwards();
     expect(ask).toHaveBeenCalledOnce();
+    expect(write).not.toHaveBeenCalled();
     expect(await getTopicAction(CAT.qid)).toMatchObject(CAT);
   });
 
-  it("follows the article when Wikipedia renames it", async () => {
-    await store().upsertTopic({
-      qid: CAT.qid,
-      title: "Felis catus",
-      description: "A cat",
-    });
-    expect(await upsertTopicAction(CAT)).toMatchObject(CAT);
+  it("follows the article when Wikipedia renames it, and nobody waits for that", async () => {
+    const old = { qid: CAT.qid, title: "Felis catus", description: "A cat" };
+    await store().upsertTopic(old);
+    expect(await upsertTopicAction(CAT)).toMatchObject(old);
+    expect(ask).not.toHaveBeenCalled();
+    await afterwards();
     expect(await getTopicAction(CAT.qid)).toMatchObject(CAT);
   });
 
   it("keeps the description it has when the article has none", async () => {
     const tonicity = { qid: "Q1326018", description: "A pressure gradient" };
     await store().upsertTopic({ ...tonicity, title: "Tonicity (biology)" });
-    expect(
-      await upsertTopicAction({ qid: tonicity.qid, title: "Tonicity" }),
-    ).toMatchObject({ ...tonicity, title: "Tonicity" });
+    await upsertTopicAction({ qid: tonicity.qid, title: "Tonicity" });
+    await afterwards();
+    expect(await getTopicAction(tonicity.qid)).toMatchObject({
+      ...tonicity,
+      title: "Tonicity",
+    });
   });
 
   it.each(SILENCE)(
@@ -189,6 +206,8 @@ describe("a topic on record", () => {
       expect(
         await upsertTopicAction({ ...CAT, title: "House cat" }),
       ).toMatchObject(CAT);
+      await afterwards();
+      expect(ask).toHaveBeenCalledOnce();
       expect(await getTopicAction(CAT.qid)).toMatchObject(CAT);
     },
   );
@@ -196,6 +215,7 @@ describe("a topic on record", () => {
   it("asks nothing when nothing would change", async () => {
     expect(await upsertTopicAction(CAT)).toMatchObject(CAT);
     await upsertTopicAction({ qid: CAT.qid, title: CAT.title });
+    await afterwards();
     expect(ask).not.toHaveBeenCalled();
   });
 });
@@ -260,6 +280,15 @@ describe("the question to Wikipedia", () => {
       await upsertTopicAction({ qid: CAT.qid, title }).catch(() => {});
     const refusal = await upsertTopicAction(CAT).catch((err) => err);
     expect(isRateLimited(refusal)).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(3);
+  });
+
+  it("is asked no more often than the limit allows when many saves arrive at once", async () => {
+    vi.stubEnv("WRITE_RATE_LIMIT_MAX", "3");
+    const saves = Array.from({ length: 20 }, (_, i) =>
+      upsertTopicAction({ qid: `Q${i + 1}`, title: "Dog" }).catch((err) => err),
+    );
+    expect((await Promise.all(saves)).filter(isRateLimited)).toHaveLength(17);
     expect(ask).toHaveBeenCalledTimes(3);
   });
 });

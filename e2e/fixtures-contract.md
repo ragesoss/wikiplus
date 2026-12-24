@@ -94,7 +94,8 @@ Asked by `upsertTopicAction` through `lib/server/wikipedia.ts`, at the same addr
 make a topic or change its title or short description. `e2e/wikipedia-stand-in.cjs` answers it from **one table,
 title → QID**. **A spec in which somebody signed in opens or curates a topic that isn't in the seed data needs a
 line there**, with the QID its own §2 stub gives. Without one, the stand-in answers "no such article" as Wikipedia
-does, the topic isn't made, everything saved about it fails, and the test's output names the title.
+does, the topic isn't made, everything saved about it fails, and the test's output names the title. For
+"Cellular respiration", which is in the seed data, no answer ever comes: its record stays as it is.
 
 ---
 

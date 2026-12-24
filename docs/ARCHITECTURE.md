@@ -1467,7 +1467,7 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
   then `checkWriteRateLimit` (a pure read — over the cap throws **`RateLimitedError`** with no side
   effect, so the rejected write writes nothing), then validation + the write, then `recordWriteEvent`
   appends ONE ledger row AFTER the write lands (counting only **successful** writes). Saving a topic does both at
-  once, before it does anything else (`claimWrite`, see *A topic is called what Wikipedia calls it*). `RateLimitedError`
+  once, right after validation (`claimWrite`, see *A topic is called what Wikipedia calls it*). `RateLimitedError`
   mirrors `AuthRequiredError` (its marker is its `digest`, the one field a production browser receives —
   see *Errors the browser must recognize*); the client-safe **`isRateLimited`** detector sits beside
   `isAuthRequired` in `lib/auth/auth-error.ts`. Each gated-write call-site (`runUpvote`, `runDismiss`, the modal submit,

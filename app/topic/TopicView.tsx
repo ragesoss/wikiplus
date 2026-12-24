@@ -658,6 +658,21 @@ export function TopicView() {
     void loadArticle();
   }, [loadArticle, recalled, resolved]);
 
+  // The page's one way to its topic's record, which the server makes or brings up to date. A new one can wait
+  // for Wikipedia's answer, and nobody should wait for that twice: a call that is under way serves everybody
+  // who needs the record.
+  const savingRecord = useRef<Promise<void> | null>(null);
+  const saveRecord = useCallback((record: Topic) => {
+    savingRecord.current ??= store
+      .upsertTopic(record)
+      // What a curator just set on the topic stays.
+      .then((saved) => setTopic((prev) => prev ?? saved))
+      .finally(() => {
+        savingRecord.current = null;
+      });
+    return savingRecord.current;
+  }, []);
+
   // Keep the topic's record in step with the article: make it when somebody signed in is the first to open
   // the topic (hiding a suggestion, watching, and what curators set all hang on it), and follow a changed
   // title or short description. A record that is already right is not saved again: reading isn't editing,
@@ -679,18 +694,17 @@ export function TopicView() {
     const asking = JSON.stringify([title, description]);
     if (recordAsked.current === asking) return;
     recordAsked.current = asking;
-    store
-      .upsertTopic({ qid, title, description })
-      .then((saved) => {
-        // Only these two fields were saved, so what a curator just set on the topic stays.
-        setTopic((prev) =>
-          prev
-            ? { ...prev, title: saved.title, description: saved.description }
-            : saved
-        );
-      })
-      .catch(() => {});
-  }, [myContributorId, qid, storeReady, storeError, fetchState, article, topic]);
+    saveRecord({ qid, title, description }).catch(() => {});
+  }, [
+    myContributorId,
+    qid,
+    storeReady,
+    storeError,
+    fetchState,
+    article,
+    topic,
+    saveRecord,
+  ]);
 
   // "Try again" in the article column: whichever request failed. The loading skeleton takes the button's
   // place, so focus moves to the page's main content.
@@ -777,10 +791,8 @@ export function TopicView() {
   // Everything saved about a topic hangs on its record, and a save against a missing record is dropped
   // without a word. The page makes the record when it opens; if that didn't work, the first save does.
   const ensureTopic = useCallback(async () => {
-    if (!qid || topic) return;
-    const saved = await store.upsertTopic({ qid, title: canonicalTitle });
-    setTopic((prev) => prev ?? saved);
-  }, [qid, topic, canonicalTitle]);
+    if (qid && !topic) await saveRecord({ qid, title: canonicalTitle });
+  }, [qid, topic, canonicalTitle, saveRecord]);
 
   // The browser tab mirrors Wikipedia: "<Article> - Wiki+plus". The server already named it from the
   // address (generateMetadata, app/topic/[[...slug]]/page.tsx); once the article resolves, use its

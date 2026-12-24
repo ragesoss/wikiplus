@@ -1605,6 +1605,40 @@ describe("Looking isn't editing (AC32)", () => {
     expect(store.upsertTopic).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves alone what a curator sets while the record is being brought up to date", async () => {
+    const saved = { ...record, title: "Cell respiration" };
+    let upToDate = (_saved: typeof record) => {};
+    await open(
+      saved,
+      described,
+      () => new Promise((resolve) => (upToDate = resolve)),
+    );
+    store.setTopicClosedToSuggestions.mockReturnValue(new Promise(() => {}));
+    await play("First suggestion");
+    await userEvent.click(
+      screen.getByRole("button", { name: /^Mark topic complete/ }),
+    );
+    await act(async () => upToDate(saved));
+    expect(screen.queryByRole("button", { name: /^Play:/ })).toBeNull();
+  });
+
+  it("makes the record once for everything that is saved while Wikipedia is still being asked", async () => {
+    let recordMade = (_saved: typeof record) => {};
+    await open(
+      null,
+      described,
+      () => new Promise((resolve) => (recordMade = resolve)),
+    );
+    await userEvent.click(screen.getByRole("button", { name: /^Watch topic/ }));
+    await notRelevant("First suggestion");
+    await notRelevant("Second suggestion");
+    expect(store.addWatch).not.toHaveBeenCalled();
+    recordMade(record);
+    await waitFor(() => expect(store.addWatch).toHaveBeenCalledWith(QID));
+    await waitFor(() => expect(store.recordDismissal).toHaveBeenCalledTimes(2));
+    expect(store.upsertTopic).toHaveBeenCalledTimes(1);
+  });
+
   it("makes the record before the first save when making it on opening failed", async () => {
     const saves: string[] = [];
     store.upsertTopic

@@ -121,8 +121,9 @@ async function askMediaWiki(url: string, meansNo?: string) {
  * (canonical), `pages[].displaytitle` (rendered), and the QID — no extra round-trip.
  * `redirects=1` follows Wikipedia redirects/aliases (`jfk` → `John F. Kennedy`). A
  * `missing` page yields all-null so the caller reaches not-found without canonicalizing
- * (AC6). THROWS when Wikipedia can't be reached or doesn't answer properly: that says
- * nothing about whether the article exists. CORS-enabled for anonymous GETs.
+ * (AC6), and so does a page that isn't an article, such as a category. THROWS when
+ * Wikipedia can't be reached or doesn't answer properly: that says nothing about whether
+ * the article exists. CORS-enabled for anonymous GETs.
  */
 export async function resolvePage(title: string): Promise<ResolvedPage> {
   const empty: ResolvedPage = { canonicalTitle: null, displayTitle: null, qid: null };
@@ -136,6 +137,7 @@ export async function resolvePage(title: string): Promise<ResolvedPage> {
   if (!pages) return empty;
   const first = Object.values(pages)[0] as
     | {
+        ns?: number;
         title?: string;
         missing?: string | boolean;
         pageid?: number;
@@ -144,8 +146,14 @@ export async function resolvePage(title: string): Promise<ResolvedPage> {
       }
     | undefined;
   // A nonexistent title comes back as `{ missing: "", title: … }` (no pageid). Treat
-  // it as unresolved so the title route does NOT canonicalize to it (AC6, #19 boundary).
-  if (!first || first.missing !== undefined || first.pageid === undefined) {
+  // it as unresolved so the title route does NOT canonicalize to it (AC6, #19 boundary). Articles have
+  // the namespace 0, and nothing else can be a topic (lib/server/wikipedia.ts).
+  if (
+    !first ||
+    first.missing !== undefined ||
+    first.pageid === undefined ||
+    first.ns
+  ) {
     return empty;
   }
   const canonicalTitle = first.title ?? null;
@@ -430,9 +438,12 @@ export async function fetchFullArticle(
   // is page METADATA, not prose. Wikipedia hides it with an inline style our sanitizer
   // strips (correctly — `style` is not allowlisted), so it would otherwise leak to the
   // top of the lead. Lift its text for the masthead and remove the element from the body.
-  const shortDescEl = root.querySelector(".shortdescription");
-  const description = shortDescEl?.textContent?.trim() || null;
-  shortDescEl?.remove();
+  // Its line breaks are spaces, as they are for Wikipedia's API, where the saved description comes from. An
+  // infobox can bring a second one, which only stands in for the article's own.
+  const shortDescriptions = root.querySelectorAll(".shortdescription");
+  const description =
+    shortDescriptions[0]?.textContent?.replace(/\s+/g, " ").trim() || null;
+  shortDescriptions.forEach((el) => el.remove());
 
   const articleUrl = `https://en.wikipedia.org/wiki/${encodeURIComponent(title)}`;
 

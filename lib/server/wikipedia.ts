@@ -28,6 +28,8 @@ export class NoArticleError extends Error {
 
 /** The parts of a page in the API's answer that matter here. A title without an article has no `pageprops`. */
 interface Page {
+  /** The namespace: 0 for an article. A category or a help page can have a Wikidata ID, too. */
+  ns: number;
   title: string;
   description?: string;
   pageprops?: { wikibase_item?: string };
@@ -58,7 +60,9 @@ export async function topicOnWikipedia({ qid, title }: Topic): Promise<Topic> {
   if (answer.error)
     throw new Error(`Wikipedia lookup failed: ${answer.error.code}`);
   const pages: Page[] = Object.values(answer.query?.pages ?? {});
-  const article = pages.find((page) => page.pageprops?.wikibase_item === qid);
+  const article = pages.find(
+    ({ ns, pageprops }) => ns === 0 && pageprops?.wikibase_item === qid,
+  );
   if (!article) throw new NoArticleError();
   return {
     qid,
