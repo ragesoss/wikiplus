@@ -101,6 +101,9 @@ export interface Scene {
   setup?: (page: Page) => Promise<void>;
   /** Drive the page to the state worth capturing (scroll, open a player, reveal search, …). */
   prepare?: (page: Page) => Promise<void>;
+  /** Undo what `prepare` saved, after the capture. All scenes share one seeded database, so the next
+   *  scene that opens the same topic would show it. */
+  restore?: (page: Page) => Promise<void>;
   /** Wait signal before capture (default: the header is present). */
   ready?: (page: Page) => Promise<void>;
   /** How to frame the shot (default: "fullPage"). */
@@ -650,29 +653,32 @@ async function articleExpandSection(page: Page, name: RegExp): Promise<void> {
 // ── Marked complete / closed to suggestions (design overview-card-cleanup.md, revising #159) ──
 // The curator mark/un-mark control lives at the foot of the ＋plus Overview card and renders
 // SIGNED-IN only, so these scenes run the signed-in arm and drive the complete state THROUGH the real
-// control (a UI click that persists via the role-gated Server Action). Idempotent: if the topic is
-// already marked complete (a prior scene in the same seeded DB), the control reads "Reopen to
-// suggestions" and we skip the click — the page is already in the suppressed complete state either way.
+// control (a UI click that persists via the role-gated Server Action), and each one reopens the topic
+// after its capture (`restore: reopenTopic`).
 
-/** Mark the topic complete via the curator control. REOPEN-FIRST for determinism: if a prior scene
- *  left this topic complete (shared seeded DB, no per-scene reset), reopen it first so the subsequent
- *  mark always produces a fresh, captured complete state. The confirm signal is the foot control
+/** Reopen the topic if it is marked complete. The control reads "Reopening…" until the server has saved it. */
+async function reopenTopic(page: Page): Promise<void> {
+  const reopen = page.getByRole("button", {
+    name: /Reopen to suggestions/i,
+  });
+  if (!(await reopen.count())) return;
+  await reopen.first().click();
+  await page
+    .getByRole("button", { name: /Mark topic complete/i })
+    .first()
+    .waitFor({ timeout: 8000 });
+}
+
+/** Mark the topic complete via the curator control. REOPEN-FIRST for determinism: another capture of the
+ *  same topic can run at the same time, so the page may open on a complete topic, and the mark must
+ *  always produce a fresh, captured complete state. The confirm signal is the foot control
  *  flipping to "Reopen to suggestions" — present for any signed-in curator on a complete topic
  *  regardless of whether suggestions exist (the reader-facing "Marked complete" note lives in the plus
  *  rail's toggle card, which is absent on a fully-curated complete topic). Leaves the page in the
  *  suppressed complete state (the default view). */
 async function markComplete(page: Page): Promise<void> {
   await topicReady(page);
-  const reopen = page.getByRole("button", {
-    name: /Reopen to suggestions/i,
-  });
-  if (await reopen.count()) {
-    await reopen.first().click();
-    await page
-      .getByRole("button", { name: /Mark topic complete/i })
-      .first()
-      .waitFor({ timeout: 8000 });
-  }
+  await reopenTopic(page);
   await page
     .getByRole("button", { name: /Mark topic complete/i })
     .first()
@@ -1149,13 +1155,9 @@ export const SCENES: Scene[] = [
   //
   // DB-STATE NOTE for the capture run (Operations): `markComplete` writes the persisted flag via the
   // role-gated Server Action against the shared seeded Postgres, which has no per-scene reset
-  // (e2e/global-setup.ts seeds once for the suite). To keep these self-contained, each complete
-  // scene REOPENS the topic at the START of its `prepare` first (a no-op the first time), then marks
-  // it complete for the capture — so the captured state is deterministic regardless of a prior
-  // scene's writes, and a topic left complete only affects a LATER scene on the SAME topic. Run a
-  // FULL refresh (`--all`) or these as a `--scene topic-complete-*` subset; if a later same-topic
-  // baseline scene drifts to the suppressed look, reopen the topic once (any signed-in curator) or
-  // re-seed. Pinned to a lean viewport/skin subset (full-page desktop evidence).
+  // (e2e/global-setup.ts seeds once for the suite). Each of these scenes REOPENS its topic after the
+  // capture (`restore`), so a later scene on the same topic finds it open. Pinned to a lean
+  // viewport/skin subset (full-page desktop evidence).
   {
     id: "topic-complete-overview",
     skins: ["light", "zine-dark"],
@@ -1166,6 +1168,7 @@ export const SCENES: Scene[] = [
     stub: "curated",
     auth: ["in"],
     prepare: markComplete,
+    restore: reopenTopic,
     viewports: ["desktop", "tablet"],
     clip: SEL_OVERVIEW,
     focus: true,
@@ -1180,6 +1183,7 @@ export const SCENES: Scene[] = [
     auth: ["in"],
     viewports: ["desktop"],
     prepare: markComplete,
+    restore: reopenTopic,
     clip: "fullPage",
     focus: true,
   },
@@ -1194,6 +1198,7 @@ export const SCENES: Scene[] = [
     auth: ["in"],
     viewports: ["desktop"],
     prepare: markComplete,
+    restore: reopenTopic,
     clip: "fullPage",
     focus: true,
   },
@@ -1207,6 +1212,7 @@ export const SCENES: Scene[] = [
     auth: ["in"],
     viewports: ["desktop"],
     prepare: markCompleteOverridden,
+    restore: reopenTopic,
     clip: "fullPage",
     focus: true,
   },

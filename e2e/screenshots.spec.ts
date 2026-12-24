@@ -99,6 +99,7 @@ for (const scene of SCENES) {
               scene.clip ?? "fullPage",
               width
             );
+            if (scene.restore) await scene.restore(page);
           });
         }
       }
