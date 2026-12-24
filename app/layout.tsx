@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { LoginFailed } from "@/components/auth/LoginFailed";
 import { Providers } from "@/components/auth/Providers";
 import { SkinSync } from "@/components/header/SkinSync";
-import { LostWords } from "@/components/chrome/LostWords";
+import { AppMessage } from "@/components/chrome/AppMessage";
 import { SkipLink } from "@/components/chrome/SkipLink";
 
 // Every route names itself: a page exports `title: "<page>"` and the template adds the site name, so
@@ -73,8 +74,10 @@ export default function RootLayout({
               cost, no server-side skin resolution. */}
           <SkinSync />
           {children}
-          {/* A save goes on when the reader leaves the page. If it fails, this says so where they are now. */}
-          <LostWords />
+          {/* A login that didn't work comes back to the page it was started from. */}
+          <LoginFailed />
+          {/* What belongs to no page is said here, on a page that has no status message of its own. */}
+          <AppMessage />
         </Providers>
       </body>
     </html>

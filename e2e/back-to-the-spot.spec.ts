@@ -85,6 +85,30 @@ async function followLink(page: Page, section: string) {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Cat");
 }
 
+/**
+ * Stands in for Wikipedia's login page, which here sends the reader straight back with `answer`. Auth.js is the
+ * real one. `meanwhile` is what happens while the reader is on that page.
+ */
+const stubLoginPage = (
+  page: Page,
+  answer: string,
+  meanwhile = async () => {},
+) =>
+  page.route("https://en.wikipedia.org/w/rest.php/oauth2/**", async (route) => {
+    const { searchParams } = new URL(route.request().url());
+    const back = searchParams.get("redirect_uri");
+    await meanwhile();
+    if (!back) return route.abort();
+    return route.fulfill({
+      status: 302,
+      headers: { location: `${back}?${answer}` },
+    });
+  });
+const logIn = (page: Page) =>
+  page.getByRole("button", { name: "Log in with Wikipedia" });
+const message = (page: Page) =>
+  page.getByRole("region", { name: "Status message" });
+
 const PART = "Photosynthesis part 7";
 
 for (const screen of ["wide", "phone"] as const) {
@@ -200,12 +224,66 @@ for (const screen of ["wide", "phone"] as const) {
       );
       const top = await openAndRead(page);
       const back = page.waitForEvent("load");
-      await page.getByRole("button", { name: "Log in with Wikipedia" }).click();
+      await logIn(page).click();
       await back;
+      await expectSameSpot(page, top);
+    });
+
+    test("so does a login that is cancelled at Wikipedia, which the page says (AC42)", async ({
+      page,
+    }) => {
+      await stubWikipedia(page);
+      await stubLoginPage(page, "error=access_denied");
+      const top = await openAndRead(page);
+      const { href } = new URL(page.url());
+      await logIn(page).click();
+      await expect(message(page)).toHaveText(
+        /Notice: Login cancelled\. You can try again whenever you're ready\./,
+      );
+      await expectSameSpot(page, top);
+      expect(page.url()).toBe(href);
+      await expect(logIn(page)).toBeEnabled();
+    });
+
+    test("so does one that took too long (AC42)", async ({ page, context }) => {
+      await stubWikipedia(page);
+      // The browser drops what Auth.js keeps for a login after 15 minutes, except for the page it was started from.
+      await stubLoginPage(page, "code=too-late", () =>
+        context.clearCookies({ name: /pkce|state/ }),
+      );
+      const top = await openAndRead(page);
+      await logIn(page).click();
+      await expect(message(page)).toHaveText(
+        /Problem: Couldn't sign in just now — please try again\./,
+      );
+      await expectSameSpot(page, top);
+    });
+
+    test("so does one whose first request gets lost (AC42)", async ({
+      page,
+    }) => {
+      await stubWikipedia(page);
+      await page.route("**/api/auth/providers", (route) => route.abort());
+      const top = await openAndRead(page);
+      await logIn(page).click();
+      await expect(message(page)).toContainText("Couldn't sign in just now");
       await expectSameSpot(page, top);
     });
   });
 }
+
+test("a cancelled login keeps a form's address, and is no news on the next page (AC42)", async ({
+  page,
+}) => {
+  await stubLoginPage(page, "error=access_denied");
+  await page.goto("/contribute/?qid=Q146");
+  await logIn(page).last().click();
+  await expect(message(page)).toContainText("Login cancelled.");
+  await expect(page).toHaveURL("/contribute/?qid=Q146");
+  await page.getByRole("link", { name: "wiki+" }).first().click();
+  await expect(page).toHaveURL("/");
+  await expect(message(page)).toHaveCount(0);
+});
 
 test("what the reader does ends the hold: they are never moved back", async ({
   page,

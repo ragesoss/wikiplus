@@ -1,13 +1,13 @@
 import { useLayoutEffect, useSyncExternalStore } from "react";
 import type { ShownStatus } from "@/components/topic/StatusMessage";
 
-// The messages which say that something the reader wrote is gone (docs/TOPIC_PAGE_DESIGN.md, "Status message").
-// They belong to the app, not to a page: a save goes on when the reader leaves the page it was started from, and
-// its end has to reach them on the page they are on by then.
+// The messages that belong to the app, not to a page (docs/TOPIC_PAGE_DESIGN.md, "Status message"): that something
+// the reader wrote is gone, and that a login didn't work. A save goes on when the reader leaves the page it was
+// started from, and a login comes back by loading a page anew, so no page can hold on to them.
 
 const NONE: readonly ShownStatus[] = [];
-/** What the reader hasn't closed yet, the newest last. */
-let losses = NONE;
+/** What hasn't been closed yet, the newest last. */
+let messages = NONE;
 /** How many status messages the open page has: one, or none. */
 let hosts = 0;
 
@@ -18,28 +18,29 @@ const watch = (watcher: () => void) => {
   return () => void watchers.delete(watcher);
 };
 
-export const useLosses = () =>
+export const useAppMessages = () =>
   useSyncExternalStore(
     watch,
-    () => losses,
+    () => messages,
     () => NONE,
   );
 
-export function addLoss(loss: ShownStatus) {
-  losses = [...losses, loss];
+/** Use `tellApp` (components/topic/StatusMessage.tsx), which numbers the message. */
+export function addAppMessage(message: ShownStatus) {
+  messages = [...messages, message];
   tell();
 }
-export function closeLoss(closed: ShownStatus) {
-  losses = losses.filter((loss) => loss !== closed);
+export function closeAppMessage(closed: ShownStatus) {
+  messages = messages.filter((message) => message !== closed);
   tell();
 }
 /** For tests: each one starts like a freshly opened tab. */
-export function forgetLosses() {
-  losses = NONE;
+export function forgetAppMessages() {
+  messages = NONE;
   tell();
 }
 
-/** For a page's own status message: the app doesn't have to add one while it is there (`LostWords`). */
+/** For a page's own status message: the app doesn't have to add one while it is there (`AppMessage`). */
 export function useAsHost(isHost: boolean) {
   useLayoutEffect(() => {
     if (!isHost) return;

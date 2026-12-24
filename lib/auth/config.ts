@@ -5,6 +5,7 @@ import NextAuth, {
 } from "next-auth";
 import Wikimedia, { type WikimediaProfile } from "next-auth/providers/wikimedia";
 import { findOrCreateContributor, getSkinPreference } from "./contributor";
+import { LOGIN_FAILED_PATH } from "./login-failure";
 import { isModeratorContributor } from "./moderators";
 import { getDb } from "@/lib/db/client";
 
@@ -97,6 +98,9 @@ export const authConfig: NextAuthConfig = {
   // than a week (issue #79). The write boundary still re-resolves the role server-side, so this
   // window only affects which UI affordances show, never authorization.
   session: { strategy: "jwt", maxAge: 7 * 24 * 60 * 60 },
+  // Auth.js's own pages for a login that didn't work are written for whoever runs the server, and lead nowhere.
+  // This route takes the reader back to their page, which says what happened.
+  pages: { signIn: LOGIN_FAILED_PATH, error: LOGIN_FAILED_PATH },
   providers: [
     Wikimedia({
       clientId,

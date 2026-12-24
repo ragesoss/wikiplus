@@ -10,7 +10,7 @@ import userEvent from "@testing-library/user-event";
 import * as nextAuth from "next-auth/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LostWords } from "@/components/chrome/LostWords";
+import { AppMessage } from "@/components/chrome/AppMessage";
 import { ArticleHtml, ArticleSections } from "@/components/topic/ArticleBody";
 import {
   StatusMessage,
@@ -895,7 +895,7 @@ describe("A save that fails after its window closed (AC11, AC28)", () => {
       const app = (page: ReactNode) => (
         <>
           {page}
-          <LostWords />
+          <AppMessage />
         </>
       );
       onPage([clip("1", "A clip")], [FIRST, SECOND]);
@@ -950,6 +950,28 @@ describe("A save that fails after its window closed (AC11, AC28)", () => {
       goTo(plainPage("home"));
       await save.fail(new Error("DB down"));
       expect(await message()).toHaveTextContent(LOST);
+    });
+
+    it("doesn't wipe an earlier one: each is told until the reader closes it, the newest first", async () => {
+      const goTo = await openTopic();
+      const [first, second] = [
+        underway(store.addClip),
+        underway(store.addClip),
+      ];
+      for (const title of ["First suggestion", "Second suggestion"]) {
+        await publishNote(title);
+        await userEvent.click(screen.getByText("Cancel"));
+      }
+      goTo(plainPage("home"));
+      await first.fail(new Error("DB down"));
+      await second.fail(new Error("DB down"));
+      expect(await message()).toHaveTextContent(
+        LOST.replace("First", "Second"),
+      );
+      await dismiss();
+      expect(await message()).toHaveTextContent(LOST);
+      await dismiss();
+      expect(messages()).toEqual([]);
     });
 
     it("comes on top of what the next page has just said, which is back when it is closed", async () => {

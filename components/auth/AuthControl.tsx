@@ -3,9 +3,11 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { signOut, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 import { useLogIn } from "@/lib/auth/log-in";
 import { nameInitial } from "@/lib/ui/nameInitial";
 import { contributorHref } from "@/lib/wiki/topicRoute";
+import { tellLoginFailed } from "./LoginFailed";
 import { WikiGlyph } from "./WikiGlyph";
 
 // ── AuthControl (issue C, design §1 / §9). ────────────────────────────────────────────────
@@ -40,7 +42,10 @@ export function AuthControl({
   forceIconOnly?: boolean;
 }) {
   const { data: session, status } = useSession();
-  const { connecting, logIn } = useLogIn();
+  const { button, connecting, failed, logIn } = useLogIn();
+  useEffect(() => {
+    if (failed) tellLoginFailed("provider");
+  }, [failed]);
 
   const compact = variant === "topic-compact";
   // Icon-only collapse applies only to the compact skin (the < md Topic chrome), and only while the
@@ -94,6 +99,7 @@ export function AuthControl({
 
   return (
     <button
+      ref={button}
       type="button"
       // The accessible name is always the full phrase. compact, responsiveLabel, and iconOnly all
       // hide part/all of the visible word but never the meaning, so each carries the full aria-label.

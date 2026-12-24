@@ -8,7 +8,12 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { addLoss, closeLoss, useAsHost, useLosses } from "@/lib/ui/lostWords";
+import {
+  addAppMessage,
+  closeAppMessage,
+  useAppMessages,
+  useAsHost,
+} from "@/lib/ui/appMessages";
 
 // The Topic page's one message about what just happened (docs/TOPIC_PAGE_DESIGN.md, "Status message").
 // It floats at the bottom of the window, so a reader sees it wherever they have scrolled. One message
@@ -24,8 +29,9 @@ export interface Status {
   undo?: () => void;
   /** The undo is being saved, so its button does nothing. */
   undoing?: boolean;
-  /** Only this message says that the reader's words are lost. A later one covers it, and when that one leaves,
-   *  this one is back. It goes when the reader closes it, on whatever page they are by then. */
+  /** It belongs to the app, not to the page: only this message says that the reader's words are lost. A later one
+   *  covers it, and when that one leaves, this one is back. It goes when the reader closes it, on whatever page
+   *  they are by then. */
   keep?: boolean;
 }
 
@@ -36,22 +42,32 @@ export const DONE_MS = 6000;
 
 /** Counts for the whole app, so a page can tell which of two messages is newer. */
 let lastId = 0;
+const numbered = (status: Status): ShownStatus => {
+  lastId += 1;
+  return { ...status, id: lastId };
+};
+
+/** Shows a message that belongs to the app, until `closeAppMessage`. */
+export function tellApp(status: Status): ShownStatus {
+  const shown = numbered({ ...status, keep: true });
+  addAppMessage(shown);
+  return shown;
+}
 
 export function useStatusMessage() {
   const [latest, setLatest] = useState<ShownStatus | null>(null);
-  const lost = useLosses().at(-1) ?? null;
-  // The newer of the two. A loss can also come in from a page that the reader has left.
-  const message = lost && lost.id > (latest?.id ?? 0) ? lost : latest;
+  const ofTheApp = useAppMessages().at(-1) ?? null;
+  // The newer of the two. One of the app's can also come in from a page that the reader has left.
+  const message =
+    ofTheApp && ofTheApp.id > (latest?.id ?? 0) ? ofTheApp : latest;
 
   const show = useCallback((status: Status) => {
-    lastId += 1;
-    const shown = { ...status, id: lastId };
-    setLatest(status.keep ? null : shown);
-    if (status.keep) addLoss(shown);
+    setLatest(status.keep ? null : numbered(status));
+    if (status.keep) tellApp(status);
   }, []);
   /** The reader closed the message that is showing, or its time is up. */
   const close = useCallback(() => {
-    if (message?.keep) closeLoss(message);
+    if (message?.keep) closeAppMessage(message);
     else setLatest(null);
   }, [message]);
   /** Take away what a fresh action makes stale. */
@@ -64,6 +80,8 @@ export function useStatusMessage() {
 
   return { message, show, close, clear, clearFailure };
 }
+
+const CLOSE = "Dismiss message";
 
 // The word and the glyph carry the type. The bar color only supports them.
 const TYPES = {
@@ -100,7 +118,7 @@ export function StatusMessage({
   onFocusLost: () => void;
   /** Height in px of a player docked at the bottom of the window. The message sits above it. */
   lift?: number;
-  /** This isn't the page's own (`LostWords`). */
+  /** This isn't the page's own (`AppMessage`). */
   isStandIn?: boolean;
 }) {
   useAsHost(!isStandIn);
@@ -141,6 +159,21 @@ export function StatusMessage({
       cameFrom.current.focus({ preventScroll: true });
     else onFocusLost();
   }, [message, focusInside, onFocusLost]);
+
+  // A page that has loaded can bring a message of its own, which takes the stand-in's place and says the same.
+  // If the focus was on ✕, it goes along: after React is done, which hears of no focus while it changes the page.
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!isStandIn || !el) return;
+    return () => {
+      if (!el.contains(document.activeElement)) return;
+      queueMicrotask(() =>
+        document
+          .querySelector<HTMLElement>(`[aria-label="${CLOSE}"]`)
+          ?.focus({ preventScroll: true }),
+      );
+    };
+  }, [isStandIn]);
 
   // Ctrl+Z (⌘Z) presses Undo while it is showing: focus may be far down the page, among the cards.
   const undo = message?.undoing ? undefined : message?.undo;
@@ -238,7 +271,7 @@ export function StatusMessage({
           type="button"
           // The second click of a double click would close the message that has only just come up.
           onClick={(e) => e.detail < 2 && onClose()}
-          aria-label="Dismiss message"
+          aria-label={CLOSE}
           className={`${cell} w-11 text-base`}
         >
           <span aria-hidden>✕</span>

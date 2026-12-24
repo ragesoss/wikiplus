@@ -182,10 +182,6 @@ export default function ContributePage() {
   // keeps the focus throughout (`whileSaving`), so a keyboard user can press it again right away.
   const [submitting, setSubmitting] = useState(false);
   const [announce, setAnnounce] = useState("");
-  // OAuth-return error (design §4): en.wikipedia.org / Auth.js can bounce back with
-  // ?error=… (cancelled or provider failure). Map it to the honest, non-blocking notice
-  // shown above the login gate's "Log in with Wikipedia" Try-again button.
-  const [oauthError, setOauthError] = useState<string | null>(null);
   // The URL to return to after login, preserving ?qid= so the form lands prefilled (§2a).
   // Built from the live location on the client (this page is a client component).
   const [callbackUrl, setCallbackUrl] = useState<string | null>(null);
@@ -196,14 +192,6 @@ export default function ContributePage() {
     setOpened(atFirst);
     setForm(atFirst);
     setCallbackUrl(`${window.location.pathname}${window.location.search}`);
-    const err = params.get("error");
-    if (err) {
-      setOauthError(
-        err === "AccessDenied"
-          ? AUTH_COPY.errors.cancelled
-          : AUTH_COPY.errors.provider,
-      );
-    }
   }, []);
 
   const holdsNote = contextNote.trim() !== "" && !savedTitle;
@@ -365,7 +353,6 @@ export default function ContributePage() {
               callbackUrl={callbackUrl ?? "/contribute"}
               secondaryHref="/"
               secondaryLabel={AUTH_COPY.gates.contribute.secondaryLabel}
-              error={oauthError}
             />
           )}
         </main>
@@ -387,7 +374,15 @@ export default function ContributePage() {
           </Link>{" "}
           and choose <span className="whitespace-nowrap">＋ Add video</span>.
         </p>
-        <form onSubmit={onSubmit} className="mt-6 space-y-5">
+        <form
+          onSubmit={onSubmit}
+          // Tab by itself brings only the line with the cursor into view, not the whole field.
+          onKeyUp={({ key, target }) => {
+            if (key === "Tab" && target instanceof HTMLElement)
+              target.scrollIntoView({ block: "nearest" });
+          }}
+          className="mt-6 space-y-5"
+        >
           <Field label="Topic Wikidata QID">
             <input
               value={qid}

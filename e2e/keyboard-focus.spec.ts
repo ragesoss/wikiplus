@@ -298,6 +298,41 @@ test.describe("a window half that tall", () => {
   });
 });
 
+test("a login button keeps the focus when its request gets lost (AC42)", async ({
+  page,
+}) => {
+  await page.route("**/api/auth/signin/**", (route) => route.abort());
+  await page.goto("/");
+  const logIn = page.getByRole("button", { name: "Log in with Wikipedia" });
+  await logIn.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("region", { name: "Status message" }),
+  ).toContainText("Couldn't sign in just now");
+  await expect(logIn).toBeFocused();
+  await expect(page).toHaveURL("/");
+});
+
+test("Tab brings the whole note field of a form into view", async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, baseURL);
+  await page.goto("/contribute/");
+  const note = page.getByLabel(/^Context note/);
+  await expect(note).toBeVisible();
+  for (const height of [420, 480, 540, 600, 660]) {
+    await page.setViewportSize({ width: 1280, height });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page
+      .getByLabel("Creator handle")
+      .evaluate((el) => el.focus({ preventScroll: true }));
+    await page.keyboard.press("Tab");
+    await expect(note).toBeFocused();
+    await expect(note, `${height}px tall`).toBeInViewport({ ratio: 1 });
+  }
+});
+
 test.describe("a small phone", () => {
   test.use({ ...phone, viewport: { width: 320, height: 568 } });
 

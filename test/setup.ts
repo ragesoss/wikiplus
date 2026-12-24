@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, vi } from "vitest";
 import { cleanup } from "@testing-library/react";
-import { forgetLosses } from "@/lib/ui/lostWords";
+import { forgetAppMessages } from "@/lib/ui/appMessages";
 import { forgetTopics } from "@/lib/wiki/recentTopics";
 
 // `server-only` (issue #45) throws if imported outside a React Server Component build. Our
@@ -61,7 +61,7 @@ if (typeof window !== "undefined") {
 afterEach(() => {
   cleanup();
   forgetTopics();
-  forgetLosses();
+  forgetAppMessages();
   if (typeof window !== "undefined") {
     window.localStorage.clear();
     window.sessionStorage.clear();

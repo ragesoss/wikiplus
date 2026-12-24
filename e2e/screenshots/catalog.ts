@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { RESP_YT_ITEMS, stubCommon, youtubeBody, type YouTubeItemStub } from "../fixtures";
 import { signIn } from "../auth";
+import { LOGIN_FAILED_COOKIE } from "../../lib/auth/login-failure";
 
 // ── wiki+ screenshot scene catalog ──────────────────────────────────────────────────────────────
 // The SINGLE source of truth for the standard PR screenshot gallery. Both the capture spec
@@ -797,6 +798,17 @@ async function failVote(page: Page): Promise<void> {
   await page.waitForTimeout(250);
 }
 
+/** Back from Wikipedia without a login: a fresh load, with the word that app/login-failed/route.ts leaves. */
+async function comeBackCancelled(page: Page): Promise<void> {
+  await page
+    .context()
+    .addCookies([{ name: LOGIN_FAILED_COOKIE, value: "cancelled", url: page.url() }]);
+  await page.reload();
+  await topicReady(page);
+  await page.getByRole("region", { name: "Status message" }).waitFor();
+  await page.waitForTimeout(250);
+}
+
 /** Abort every Server Action of the Topic page (its reads and its writes are POSTs to its own route). */
 async function failTopicReads(page: Page): Promise<void> {
   await page.route("**/topic/**", (route) =>
@@ -1349,6 +1361,19 @@ export const SCENES: Scene[] = [
     prepare: failVote,
     viewports: ["desktop", "mobile"],
     auth: ["in"],
+    clip: "viewport",
+  },
+  {
+    id: "status-login-cancelled",
+    group: "Topic · status message",
+    label: "Status message — a login that was cancelled",
+    note: "Back from Wikipedia without a login: the reader is on the page they started from, and it says so. On a page without a status message of its own it looks the same.",
+    route: "/topic/Photosynthesis/",
+    stub: "curated",
+    ready: topicReady,
+    prepare: comeBackCancelled,
+    viewports: ["desktop", "mobile"],
+    auth: ["out"],
     clip: "viewport",
   },
 

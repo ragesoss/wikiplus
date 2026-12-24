@@ -164,6 +164,31 @@ describe("text of any length", () => {
   });
 
   it.each([
+    ["none", ""],
+    ["only spaces", " \n "],
+  ])(
+    "must be there: a clip has a note and a title, not %s",
+    async (_, text) => {
+      for (const field of ["contextNote", "caption"])
+        await expect(send({ [field]: text })).rejects.toThrow(
+          `${field} is missing`,
+        );
+      expect(await listClipsAction(QID)).toEqual([]);
+
+      const saved = await send({});
+      await expect(
+        updateClipAction(saved.id, { contextNote: text }),
+      ).rejects.toThrow("contextNote is missing");
+      // An edit that isn't about the note leaves it as it is.
+      await updateClipAction(saved.id, { stance: "opinion" });
+      expect((await listClipsAction(QID))[0]).toMatchObject({
+        contextNote: "A note.",
+        stance: "opinion",
+      });
+    },
+  );
+
+  it.each([
     ["a list", inAList, "description is not text"],
     ["more than 5,000 letters", "x".repeat(5001), "description exceeds"],
   ])(

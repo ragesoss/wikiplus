@@ -524,15 +524,20 @@ html:has(header.header-shared) body {
 }
 
 /* ── A curation feed's item (docs/design/ux-joy-pass.md §3.4; components/recent). ──────────────────
-   One item fills the feed's track. On an upright phone the video sits above its note; on a wide window,
-   and on a phone turned sideways, they sit side by side so a short window still shows the whole video.
-   Side by side, the stage has a definite size, so it is a size container and the frame takes the
-   largest box of the right shape that fits BOTH its width and its height: a video is never cropped. */
+   One item fills the feed's track. On an upright phone the video sits above its note; in a window clearly
+   wider than tall, and on a phone turned sideways, they sit side by side. A video is never cropped, and the
+   note and the row with "Next" are never pushed out of the window: the frame takes the largest box of the
+   video's shape that leaves room for them. So the box it is measured against is a size container: the
+   whole item when it is stacked, the stage when it is side by side. e2e/feed-fit.spec.ts checks all of this. */
 .feed-item {
   display: flex;
   flex-direction: column;
+  container-type: size;
   height: 100%;
   min-height: 0;
+  /* The row with "Next" is 62px tall. The note has the rest, and at least this much under a video of each shape. */
+  --below-landscape: calc(62px + 180px);
+  --below-vertical: calc(62px + 120px);
 }
 .feed-stage {
   display: flex;
@@ -549,14 +554,18 @@ html:has(header.header-shared) body {
   min-height: 0;
 }
 .feed-frame-landscape {
-  width: 100%;
+  width: min(
+    100%,
+    max(120px, 100cqh - var(--below-landscape)) * 16 / 9
+  );
   aspect-ratio: 16 / 9;
 }
 .feed-frame-vertical {
-  height: min(48vh, 420px);
+  height: min(48vh, 420px, max(120px, 100cqh - var(--below-vertical)));
   aspect-ratio: 9 / 16;
 }
-@media (min-width: 1024px), (orientation: landscape) and (max-height: 540px) {
+@media (min-width: 1024px), (min-aspect-ratio: 5/4),
+  (orientation: landscape) and (max-height: 540px) {
   .feed-item {
     flex-direction: row;
   }
@@ -1401,8 +1410,15 @@ figure.wikifig .credit {
     calc(100dvh - var(--room-above) - var(--control, 48px))
   );
 }
+/* A feed begins below the header and ends above the message, so nothing covers what is in it. */
+.feed-item :is(a, button) {
+  scroll-margin-block: 12px;
+}
 main a {
   --control: 28px;
+}
+main textarea {
+  --control: 120px;
 }
 main .focus-on-picture {
   --control: 200px;

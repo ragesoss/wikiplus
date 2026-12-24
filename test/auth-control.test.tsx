@@ -197,16 +197,17 @@ describe("LoginPromptPanel — the /contribute gate (AC10 / §5)", () => {
     ).toBeInTheDocument();
   });
 
-  it("surfaces an OAuth-return error notice when one is passed (§4)", () => {
-    render(
-      <LoginPromptPanel
-        title="Log in with Wikipedia to contribute"
-        body="…"
-        error="Login cancelled. You can try again whenever you're ready."
-      />
+  it("says so above the button when the request for Wikipedia's page gets lost (§4)", async () => {
+    signIn.mockRejectedValue(new TypeError("Failed to fetch"));
+    render(<LoginPromptPanel title="Log in with Wikipedia to contribute" body="…" />);
+    // There from the start, so a screen reader hears what comes up in it.
+    const notice = screen.getByRole("status");
+    expect(notice).toBeEmptyDOMElement();
+    const button = screen.getByRole("button", { name: /log in with wikipedia/i });
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(notice).toHaveTextContent("Couldn't sign in just now — please try again.")
     );
-    expect(
-      screen.getByText("Login cancelled. You can try again whenever you're ready.")
-    ).toBeInTheDocument();
+    expect(button).toBeEnabled();
   });
 });

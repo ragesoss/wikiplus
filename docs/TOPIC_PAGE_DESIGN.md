@@ -583,10 +583,11 @@ breakpoint crossing — only the next play re-evaluates — so a rehost never in
   landscape grows the **same `<section>` and the same iframe** to fill the viewport (`fixed inset-0`) —
   a 16:9 clip fills the landscape width, a 9:16 clip fills the full height upright; rotating back
   restores the slim dock. An on-screen keyboard can make an upright phone's window wider than tall too,
-  so a touch screen counts as turned only from 500px wide. A CSS maximize is right because we embed third-party iframes and control only the
-  container, not the inner `<video>`; **iPhone Safari has no Fullscreen API for an arbitrary
-  element/iframe**, and programmatic native fullscreen requires a user gesture an `orientationchange`
-  is not — so a CSS maximize is fully controlled, identical cross-platform, and testable.
+  so a touch screen counts as turned only from 500px wide. A CSS maximize is right because we embed
+  third-party iframes and control only the container, not the inner `<video>`; **iPhone Safari has no
+  Fullscreen API for an arbitrary element/iframe**, and programmatic native fullscreen requires a user
+  gesture an `orientationchange` is not — so a CSS maximize is fully controlled, identical
+  cross-platform, and testable.
 - **Accessibility model (non-modal).** Like the candidate dock, the unified dock is a **labeled
   landmark** (`<section aria-label="Video player">`), **not** a dialog — no `aria-modal`, **no focus
   trap**, no backdrop, no focus steal on open (including when a reveal opens). The four bar cells, both
@@ -604,7 +605,7 @@ breakpoint crossing — only the next play re-evaluates — so a rehost never in
 One floating message tells the reader what just happened (`components/topic/StatusMessage.tsx`), on a topic
 page and on a curator's own profile. It is fixed to the window, so it is seen wherever the reader has
 scrolled. Give every such piece of news to it: a notice in the page's flow is out of view for most of the
-readers it is meant for. On the other pages it shows only a loss (below).
+readers it is meant for. On the other pages it shows only what belongs to the app (below).
 
 | Type | Glyph | Bar | For |
 |---|---|---|---|
@@ -623,10 +624,12 @@ readers it is meant for. On the other pages it shows only a loss (below).
 - **One at a time.** A new message replaces the old one.
 - **A loss is the exception.** A message that says the reader's words are gone (`keep`) stays until the reader
   closes it. A later message covers it, and it is back when that one leaves. It also follows the reader: a save
-  goes on after they leave the page, and if it fails they are told on whatever page they are on by then. So
-  losses belong to the app (`lib/ui/lostWords.ts`), and a page without a message of its own gets one for them
-  (`components/chrome/LostWords.tsx`). Losing a note is never news they can miss because the next note went
-  well, or because they had moved on.
+  goes on after they leave the page, and if it fails they are told on whatever page they are on by then. Losing
+  a note is never news they can miss because the next note went well, or because they had moved on.
+- **Some messages belong to the app, not to a page** (`tellApp`, `lib/ui/appMessages.ts`): a loss, and a login
+  that didn't work (see *When a login doesn't work*). A page without a message of its own gets one for them
+  (`components/chrome/AppMessage.tsx`). A page that brings its own once it has loaded takes over what is
+  showing, and the focus if it was on ✕.
 - **Focus doesn't move to it.** A polite live region announces it, and it sits just before the General
   band in reading order, one step back from where focus lands after a card is removed.
 - **Which actions get one.** Publish, add, edit, delete, and remove confirm themselves here, because
@@ -711,6 +714,8 @@ ring it needs. It never styles a ring of its own: a utility loses to the page-wi
   `--covered-bottom`), and the message says how tall it is (`--message-height`). Anything new that is fixed to
   the window reports its height the same way. In a window too short for all of them the control comes first:
   asking for more room than there is would push it out at the other edge.
+- **A field of several lines comes into view whole.** Tab by itself brings only the line with the cursor, so a
+  form on a page scrolls to the field when Tab gets there (`app/contribute/page.tsx`).
 - **A heading or region that a script focuses has no ring.** It is a landing spot, not a control.
 - **Measure, don't eyeball.** `e2e/keyboard-focus.spec.ts` tabs through a topic page and checks both rules.
 
@@ -777,6 +782,24 @@ then; say what will.
 
 The words live in `lib/auth/microcopy.ts` (`AUTH_COPY.expired`). Browser code recognizes the refusal
 with `isAuthRequired` (`lib/auth/auth-error.ts`), never by the error's text.
+
+## When a login doesn't work
+
+**It ends on the page it was started from**, at the same spot, and that page says so. The login library's own
+error pages are written for whoever runs the server and lead nowhere, so no reader ever sees one.
+
+| What happened | What the reader reads |
+|---|---|
+| Wikipedia sent them back with a no | ⓘ Login cancelled. You can try again whenever you're ready. |
+| Anything else: it took too long, or something is out of order | ! Couldn't sign in just now — please try again. |
+| The request for Wikipedia's page got lost | The same, in the prompt whose button was pressed, or else in the status message |
+| They are logged in all the same, because they went back and approved twice | nothing |
+
+- **In the status message**, on every page. It stays until the reader closes it or goes to another page, where
+  it would be no news.
+- **"Try again" is the login button**, so it is ready for the next try and keeps the focus. Every login button
+  uses `useLogIn` (`lib/auth/log-in.ts`), which also says when the request got lost.
+- How the reader gets back, and why that can't lead to another site: ARCHITECTURE, *Authentication & identity*.
 
 ## When Wikipedia can't be reached
 

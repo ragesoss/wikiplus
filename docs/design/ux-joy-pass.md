@@ -428,6 +428,8 @@ information.", without a way back. Leaving Wikipedia's permission page open for 
   reader goes to another page: unlike a lost note, it is no news there.
 - **"Try again" is the login button** in the header, or in the prompt that is open.
 - **A page that can't be found again** (the browser kept no trace of it) gives way to the home page.
+- **What happened** gets to the page as one word in a cookie, which the page deletes when it reads it, and which
+  is gone after a minute anyway. It holds nothing about the reader, so what `/about/data` says stays true.
 - `/contribute` looked for an error in its own address, where none ever arrived. It uses the message like every
   other page.
 

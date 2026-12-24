@@ -98,6 +98,11 @@ function cap(value: unknown, field: string, max: number): string {
 const capText = (value: string, field: string) => cap(value, field, MAX_TEXT);
 const capModifier = (value: string, field: string) =>
   cap(value, field, MAX_MODIFIER);
+/** Text that a clip can't be without. Every form asks for it. */
+function needText(value: string, field: string): string {
+  if (!capText(value, field).trim()) throw new Error(`${field} is missing.`);
+  return value;
+}
 
 /**
  * The clip to save, from what the browser sent (the public `addClip` boundary): closed sets, length caps,
@@ -107,8 +112,8 @@ const capModifier = (value: string, field: string) =>
 function validateClipInput(
   input: Omit<Clip, "id" | "createdAt">
 ): Omit<Clip, "id" | "createdAt"> {
-  capText(input.contextNote ?? "", "contextNote");
-  capText(input.caption ?? "", "caption");
+  needText(input.contextNote, "contextNote");
+  needText(input.caption, "caption");
   if (input.stanceModifier !== undefined)
     capModifier(input.stanceModifier, "stanceModifier");
   if (input.accuracyModifier !== undefined)
@@ -384,7 +389,7 @@ export type ClipEditPatch = {
 function pickEditable(patch: ClipEditPatch): ClipEditPatch {
   const out: ClipEditPatch = {};
   if (patch.contextNote !== undefined) {
-    out.contextNote = capText(patch.contextNote, "contextNote");
+    out.contextNote = needText(patch.contextNote, "contextNote");
   }
   if (patch.stance !== undefined) {
     if (!STANCES.has(patch.stance)) {

@@ -245,3 +245,6 @@ When analytics arrive, watch the share of topic visits that play a video, and ho
 
 - Safari on an iPhone: Back and Forward, the player when the phone is turned, and focus after a tap.
 - Live answers from Wikipedia, YouTube, and TikTok, and with them the list of TikTok's picture domains.
+- A real login at Wikipedia, also one that is cancelled. The tests let a stand-in send the reader back. Whether
+  Wikipedia's own Cancel button sends them back at all isn't confirmed. If it doesn't, AC42 covers only the other
+  ways a login fails.
