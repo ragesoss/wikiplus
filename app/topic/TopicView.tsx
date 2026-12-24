@@ -111,7 +111,7 @@ export function TopicView() {
   // affordances (by comparing to `clip.curatorId`). This is the affordance mechanism ONLY — the
   // server-side, id-based gate is the security control. No read-path cost (runs only in the
   // authenticated session, on data already loaded; an anonymous render reads no session here).
-  const { data: session } = useSession();
+  const { data: session, status: sessionStatus } = useSession();
   const myContributorId = session?.user?.contributorId;
   // D5b (issue #58, design §4.1): the moderator/reviewer predicate, resolved the SAME off-read-path
   // way as `myContributorId` — from the authenticated client session claim Dev derived server-side
@@ -2238,6 +2238,7 @@ export function TopicView() {
              signed-in toggle vs. the login gate, the per-viewer voted-state (off the read path),
              and the host's optimistic-with-rollback `upvote`. */
           signedIn={signedIn}
+          sessionLoading={sessionStatus === "loading"}
           votedClip={votedClip}
           onUpvote={upvote}
           /* D5b (issue #58, design §4): the reviewer-only Hold/Approve affordances on General tiles,

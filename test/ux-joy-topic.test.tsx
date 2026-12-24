@@ -951,6 +951,25 @@ describe("The phone player's vote (AC17)", () => {
 });
 
 describe('"No videos yet" is said only when it is true (AC8)', () => {
+  it("invites nobody to log in before it knows whether they are", async () => {
+    onPage([]);
+    const session = vi.spyOn(nextAuth, "useSession").mockReturnValue({
+      data: null,
+      status: "loading",
+    } as unknown as ReturnType<typeof nextAuth.useSession>);
+    const main = () => within(screen.getByRole("main"));
+    const { rerender } = render(<TopicView />);
+    await screen.findByRole("heading", { name: "＋ No videos yet" });
+    expect(main().queryByText(/log in/i)).toBeNull();
+
+    session.mockRestore();
+    rerender(<TopicView />);
+    expect(
+      await main().findByRole("button", { name: "＋ Add video" }),
+    ).toBeInTheDocument();
+    expect(main().queryByText(/log in/i)).toBeNull();
+  });
+
   const none = () =>
     screen.queryByRole("heading", { name: "＋ No videos yet" });
 

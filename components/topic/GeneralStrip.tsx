@@ -57,6 +57,7 @@ export function GeneralStrip({
   onEdit,
   onDelete,
   signedIn = false,
+  sessionLoading = false,
   votedClip,
   onUpvote,
   canHold,
@@ -105,6 +106,8 @@ export function GeneralStrip({
   onDelete?: (clip: Clip) => void;
   /** D4 (issue #55): is the viewer signed in (a real toggle vs. the login gate — §3/§5.3). */
   signedIn?: boolean;
+  /** Not known yet whether the viewer is signed in, so an empty band doesn't invite them to log in. */
+  sessionLoading?: boolean;
   /**
    * D4 (issue #55, design §5/§8): has THIS viewer upvoted this General clip — the per-viewer
    * voted-state predicate, computed in the already-authenticated client session (off the cached
@@ -304,13 +307,15 @@ export function GeneralStrip({
               its videos in one place.
             </p>
           ) : (
-            <NextStep
-              topicTitle={topicTitle}
-              topicHasVideos={topicHasVideos}
-              signedIn={signedIn}
-              onAdd={onAdd}
-              onJoin={onJoin}
-            />
+            !sessionLoading && (
+              <NextStep
+                topicTitle={topicTitle}
+                topicHasVideos={topicHasVideos}
+                signedIn={signedIn}
+                onAdd={onAdd}
+                onJoin={onJoin}
+              />
+            )
           ))}
 
         {/* The curator find-more controls do NOT sit here as a toolbar above the hero — they ride the
