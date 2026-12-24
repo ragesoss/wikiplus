@@ -620,8 +620,13 @@ account button keeps its thin line, now dark enough to see (3.9:1, from 2.6:1).
 sticky header, and 12 px above its bottom edge. A docked player's height, or a status message's, is added at
 the edge where it sits. On a phone the message sits on top of the player, so both count. On a wide window they
 are side by side, so the taller one does. The message is measured, because its words and the window's width
-make it anything from 60 to 170 px tall. While the desktop player is open the page is that much longer, as it
-already is on a phone. Without it the article's last lines, its attribution among them, stay under the player.
+make it anything from 60 to 170 px tall.
+
+**At the end of a page** there is nothing left to scroll, so the page itself has to be longer while something
+covers its last lines: by the desktop player's height, as it already is on a phone, and by a message's. Without
+it the article's attribution stays under the player, and the last section's button under the message. A feed
+fills the window exactly and never scrolls it, so it gives up that much height instead, and its "Next" stays in
+reach.
 
 **When the window is too short for all of that**, the control comes first. A laptop shows a page in about 620 to
 700 px, and an upright video, the header, and a message can take more than that together. So the room at the

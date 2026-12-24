@@ -582,7 +582,8 @@ breakpoint crossing — only the next play re-evaluates — so a rehost never in
   the iframe (`allowFullScreen` stays). Rotate-to-maximize is **automatic CSS**: turning the phone
   landscape grows the **same `<section>` and the same iframe** to fill the viewport (`fixed inset-0`) —
   a 16:9 clip fills the landscape width, a 9:16 clip fills the full height upright; rotating back
-  restores the slim dock. A CSS maximize is right because we embed third-party iframes and control only the
+  restores the slim dock. An on-screen keyboard can make an upright phone's window wider than tall too,
+  so a touch screen counts as turned only from 500px wide. A CSS maximize is right because we embed third-party iframes and control only the
   container, not the inner `<video>`; **iPhone Safari has no Fullscreen API for an arbitrary
   element/iframe**, and programmatic native fullscreen requires a user gesture an `orientationchange`
   is not — so a CSS maximize is fully controlled, identical cross-platform, and testable.
@@ -603,7 +604,7 @@ breakpoint crossing — only the next play re-evaluates — so a rehost never in
 One floating message tells the reader what just happened (`components/topic/StatusMessage.tsx`), on a topic
 page and on a curator's own profile. It is fixed to the window, so it is seen wherever the reader has
 scrolled. Give every such piece of news to it: a notice in the page's flow is out of view for most of the
-readers it is meant for.
+readers it is meant for. On the other pages it shows only a loss (below).
 
 | Type | Glyph | Bar | For |
 |---|---|---|---|
@@ -618,9 +619,13 @@ readers it is meant for.
 - **How long.** A plain "Done" leaves after six seconds, and waits while the pointer or focus is on it.
   Anything with a button, and every problem or notice, stays until it is closed, replaced, or acted on:
   nobody has to race a timer.
-- **One at a time.** A new message replaces the old one. The exception is a message that says the reader's
-  words are lost (`keep`): a later message covers it, and it is back when that one leaves. Only the reader
-  closes it. Losing a note is never news they can miss because the next note went well.
+- **One at a time.** A new message replaces the old one.
+- **A loss is the exception.** A message that says the reader's words are gone (`keep`) stays until the reader
+  closes it. A later message covers it, and it is back when that one leaves. It also follows the reader: a save
+  goes on after they leave the page, and if it fails they are told on whatever page they are on by then. So
+  losses belong to the app (`lib/ui/lostWords.ts`), and a page without a message of its own gets one for them
+  (`components/chrome/LostWords.tsx`). Losing a note is never news they can miss because the next note went
+  well, or because they had moved on.
 - **Focus doesn't move to it.** A polite live region announces it, and it sits just before the General
   band in reading order, one step back from where focus lands after a card is removed.
 - **Which actions get one.** Publish, add, edit, delete, and remove confirm themselves here, because
@@ -702,7 +707,9 @@ ring it needs. It never styles a ring of its own: a utility loses to the page-wi
   button has a thin line in its own text color.
 - **In view.** Tab and Shift+Tab bring a control clear of the sticky header, of a docked player, and of a
   status message. `TopicView` says how much of the window a player covers (`--covered-top`,
-  `--covered-bottom`). Anything new that is fixed to the window reports its height the same way.
+  `--covered-bottom`), and the message says how tall it is (`--message-height`). Anything new that is fixed to
+  the window reports its height the same way. In a window too short for all of them the control comes first:
+  asking for more room than there is would push it out at the other edge.
 - **A heading or region that a script focuses has no ring.** It is a landing spot, not a control.
 - **Measure, don't eyeball.** `e2e/keyboard-focus.spec.ts` tabs through a topic page and checks both rules.
 
@@ -743,7 +750,9 @@ asking (`components/topic/useNoteGuard.tsx`, `lib/ui/useLeaveWarning.ts`).
   that found nothing.
 
 `/contribute` is a page, not a window, so a link or Back can leave it without a question. It keeps whatever
-was typed for the tab instead (`lib/ui/useDraft.ts`), for the person who typed it, until the clip is added.
+was typed for the tab instead (`lib/ui/useDraft.ts`), for the account that is logged in, until the clip is added.
+When another account logs in while the form is open, what is on the screen stays there and is kept for that
+account from then on.
 Leaving doesn't stop a clip that is being added: whoever comes back before it is done sees the form as they
 left it, and then how it ends. One that has been added is never offered again.
 
@@ -760,8 +769,8 @@ then; say what will.
   `components/auth/SessionEndedNotice.tsx` above its buttons: the note is still here, and **Log in from a
   new tab ↗**. The tabs share the login, so the form then sends as it is. Logging in from the same tab
   would load a new page over the note.
-- **No login prompt opens over such a window.** Whatever else was refused in the meantime is said in the
-  status message.
+- **No login prompt opens over such a window**, nor on a page the reader has gone on to since. Whatever was
+  refused in the meantime is said in the status message.
 
 The words live in `lib/auth/microcopy.ts` (`AUTH_COPY.expired`). Browser code recognizes the refusal
 with `isAuthRequired` (`lib/auth/auth-error.ts`), never by the error's text.
