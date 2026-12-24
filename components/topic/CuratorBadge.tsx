@@ -29,7 +29,7 @@ export function CuratorBadge({
       href={contributorHref(username)}
       aria-label={contextByAccessibleName(username)}
       title={username}
-      className="group absolute -bottom-2.5 -right-2 z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 border-hardbox bg-gradient-to-br from-brand to-violet text-[12px] font-bold text-white"
+      className="group focus-inside absolute -bottom-2.5 -right-2 z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 border-hardbox bg-gradient-to-br from-brand to-violet text-[12px] font-bold text-white"
     >
       <span aria-hidden>{initial}</span>
       {/* The full name, revealed on hover/focus (the aria-label already carries it for AT). */}

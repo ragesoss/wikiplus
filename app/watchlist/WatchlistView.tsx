@@ -103,7 +103,7 @@ function WatchlistEmptyPanel({
         <Link
           href="/"
           aria-label="Find a topic to watch"
-          className="mt-5 inline-flex min-h-[48px] items-center gap-2 border-2 border-hardbox bg-brand px-5 py-2.5 text-base font-bold text-white shadow-[4px_4px_0_var(--color-hardbox-offset)] transition hover:translate-x-1 hover:translate-y-1 hover:shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hardbox"
+          className="mt-5 inline-flex min-h-[48px] items-center gap-2 border-2 border-hardbox bg-brand px-5 py-2.5 text-base font-bold text-white shadow-[4px_4px_0_var(--color-hardbox-offset)] transition hover:translate-x-1 hover:translate-y-1 hover:shadow-none"
         >
           Find a topic <span aria-hidden>→</span>
         </Link>
@@ -124,7 +124,7 @@ function WatchlistEmptyPanel({
       <Link
         href="/recent"
         aria-label="Browse all recent curations"
-        className="mt-5 inline-block text-sm font-bold text-link hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
+        className="mt-5 inline-block text-sm font-bold text-link hover:underline"
       >
         Browse all recent curations <span aria-hidden>→</span>
       </Link>

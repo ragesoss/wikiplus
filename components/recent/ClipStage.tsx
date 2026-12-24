@@ -121,7 +121,7 @@ function StagePoster({
   );
 
   const shared =
-    "group relative flex h-full w-full items-center justify-center overflow-hidden bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
+    "focus-on-picture group relative flex h-full w-full items-center justify-center overflow-hidden bg-black";
 
   if (embeddable) {
     return (

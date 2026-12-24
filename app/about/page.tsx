@@ -98,13 +98,13 @@ export default async function AboutPage({
           <div className="mt-12 flex flex-wrap justify-center gap-4">
             <Link
               href="/"
-              className="inline-flex min-h-[48px] items-center gap-2 border-2 border-white bg-brand px-5 py-2.5 text-base font-bold text-white hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+              className="inline-flex min-h-[48px] items-center gap-2 border-2 border-white bg-brand px-5 py-2.5 text-base font-bold text-white hover:underline"
             >
               Find a topic <span aria-hidden>→</span>
             </Link>
             <Link
               href="/recent"
-              className="inline-flex min-h-[48px] items-center border-2 border-white/70 px-5 py-2.5 text-base font-bold text-white hover:border-white hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+              className="inline-flex min-h-[48px] items-center border-2 border-white/70 px-5 py-2.5 text-base font-bold text-white hover:border-white hover:underline"
             >
               See recent curations
             </Link>

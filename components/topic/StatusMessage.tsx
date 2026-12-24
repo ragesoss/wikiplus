@@ -149,7 +149,7 @@ export function StatusMessage({
 
   const type = message ? TYPES[message.kind] : null;
   const cell =
-    "flex min-h-[44px] shrink-0 items-center justify-center border-l-2 border-hardbox font-bold text-ink-plus hover:bg-surface-2";
+    "focus-inside flex min-h-[44px] shrink-0 items-center justify-center border-l-2 border-hardbox font-bold text-ink-plus hover:bg-surface-2";
 
   return (
     <div

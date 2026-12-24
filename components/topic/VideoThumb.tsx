@@ -98,7 +98,7 @@ export function VideoThumb({
       type="button"
       onClick={activate}
       aria-label={action}
-      className={`group relative block overflow-hidden ${aspect} ${
+      className={`focus-on-picture group relative block overflow-hidden ${aspect} ${
         // The hero bleeds (band + docked card frame it → no border). The strip-card tile carries only
         // a bottom seam (the enclosing white card supplies the rest). Every other variant keeps the
         // full 2px Indigo-Press frame. Strip / hero / strip-card fill their column width.

@@ -402,7 +402,7 @@ function RecentEmptyPanel() {
       </p>
       <Link
         href="/"
-        className="mt-5 inline-flex min-h-[48px] items-center gap-2 border-2 border-hardbox bg-brand px-5 py-2.5 text-base font-bold text-white shadow-[4px_4px_0_var(--color-hardbox-offset)] transition hover:translate-x-1 hover:translate-y-1 hover:shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hardbox"
+        className="mt-5 inline-flex min-h-[48px] items-center gap-2 border-2 border-hardbox bg-brand px-5 py-2.5 text-base font-bold text-white shadow-[4px_4px_0_var(--color-hardbox-offset)] transition hover:translate-x-1 hover:translate-y-1 hover:shadow-none"
       >
         Find a topic <span aria-hidden>→</span>
       </Link>
@@ -428,7 +428,7 @@ function InitialError({
       <button
         type="button"
         onClick={onRetry}
-        className="mt-5 inline-flex min-h-[48px] items-center border-2 border-hardbox bg-surface-raised px-5 py-2.5 text-base font-bold text-ink-plus shadow-[4px_4px_0_var(--color-hardbox-offset)] transition hover:translate-x-1 hover:translate-y-1 hover:shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hardbox"
+        className="mt-5 inline-flex min-h-[48px] items-center border-2 border-hardbox bg-surface-raised px-5 py-2.5 text-base font-bold text-ink-plus shadow-[4px_4px_0_var(--color-hardbox-offset)] transition hover:translate-x-1 hover:translate-y-1 hover:shadow-none"
       >
         Try again
       </button>
@@ -486,7 +486,7 @@ function Tail({
       <button
         type="button"
         onClick={state === "end" ? onBackToTop : onMore}
-        className={`inline-flex min-h-[44px] items-center justify-center border-2 border-hardbox bg-surface-raised px-4 py-2 text-sm font-bold text-ink-plus shadow-[3px_3px_0_var(--color-hardbox-offset)] transition hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hardbox aria-disabled:cursor-default aria-disabled:border-transparent aria-disabled:bg-transparent aria-disabled:font-semibold aria-disabled:text-ink2 aria-disabled:shadow-none aria-disabled:hover:translate-x-0 aria-disabled:hover:translate-y-0 ${state === "end" ? "" : "w-full"}`}
+        className={`inline-flex min-h-[44px] items-center justify-center border-2 border-hardbox bg-surface-raised px-4 py-2 text-sm font-bold text-ink-plus shadow-[3px_3px_0_var(--color-hardbox-offset)] transition hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none aria-disabled:cursor-default aria-disabled:border-transparent aria-disabled:bg-transparent aria-disabled:font-semibold aria-disabled:text-ink2 aria-disabled:shadow-none aria-disabled:hover:translate-x-0 aria-disabled:hover:translate-y-0 ${state === "end" ? "" : "w-full"}`}
         {...whileSaving(state === "loading")}
       >
         {TAIL_BUTTON[state]}

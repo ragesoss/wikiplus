@@ -26,7 +26,7 @@ type Variant = "home" | "topic-plus" | "topic-compact";
 
 /** One look for every item in the account menu. */
 const MENU_ITEM =
-  "cursor-pointer select-none px-3 py-2 text-sm font-bold outline-none data-[highlighted]:bg-surface-2";
+  "focus-inside cursor-pointer select-none px-3 py-2 text-sm font-bold outline-none data-[highlighted]:bg-surface-2";
 
 export function AuthControl({
   variant,

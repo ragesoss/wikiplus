@@ -1,187 +1,96 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { ModalShell } from "@/components/topic/ModalShell";
-import { controlInUse } from "@/lib/ui/controlInUse";
-import { topWindow } from "@/lib/ui/openWindows";
-import { useFocusRescue } from "@/lib/ui/useFocusRescue";
+import { StripRow } from "@/components/topic/StripRow";
 
-// Where the keyboard focus goes (docs/design/ux-joy-pass.md §5.4). A window gives it back when it closes, and
-// a control that leaves the page hands it on. `fireEvent.click` presses a button the way Safari does: the
-// button isn't focused.
+// Where the keyboard is (docs/TOPIC_PAGE_DESIGN.md, "Keyboard focus"; AC39). What needs real colors and a real
+// layout is in e2e/keyboard-focus.spec.ts, and what the topic page does about its players in
+// ux-joy-topic.test.tsx.
 
-const button = (name: string) => screen.getByRole("button", { name });
-const press = (name: string) => fireEvent.click(button(name));
-/** Presses a button the way other browsers do: it gets the focus first. */
-const focusAndPress = (name: string) => {
-  button(name).focus();
-  press(name);
-};
-const escape = () => fireEvent.keyDown(document, { key: "Escape" });
-
-describe("Windows on top of each other", () => {
-  function Page() {
-    const [list, setList] = useState(false);
-    const [note, setNote] = useState(false);
-    return (
-      <>
-        <button onClick={() => setList(true)}>Open the list</button>
-        {list && (
-          <ModalShell onClose={() => setList(false)} ariaLabel="The list">
-            <button onClick={() => setNote(true)}>Write a note</button>
-          </ModalShell>
-        )}
-        {note && (
-          <ModalShell onClose={() => setNote(false)} ariaLabel="The note">
-            <button onClick={() => setList(false)}>Close the list</button>
-          </ModalShell>
-        )}
-      </>
-    );
-  }
-  const names = () =>
-    screen.queryAllByRole("dialog").map((w) => w.getAttribute("aria-label"));
-  function openBoth() {
-    render(<Page />);
-    focusAndPress("Open the list");
-    focusAndPress("Write a note");
-  }
-
-  it("close one at a time on Esc, and each gives the focus back to what opened it", () => {
-    openBoth();
-    escape();
-    expect(names()).toEqual(["The list"]);
-    expect(button("Write a note")).toHaveFocus();
-    escape();
-    expect(names()).toEqual([]);
-    expect(button("Open the list")).toHaveFocus();
-  });
-
-  it("hold the page still until the last one has closed, and then put it back as it was", () => {
-    document.body.style.overflow = "clip";
-    openBoth();
-    press("Close the list"); // The lower one goes first.
-    expect(document.body.style.overflow).toBe("hidden");
-    escape();
-    expect(document.body.style.overflow).toBe("clip");
-    document.body.style.overflow = "";
-  });
-
-  it("find their way back when the window that opened them is gone", () => {
-    openBoth();
-    press("Close the list");
-    expect(names()).toEqual(["The note"]);
-    escape();
-    expect(button("Open the list")).toHaveFocus();
-  });
-
-  it("give the focus back in Safari too, which doesn't focus what was tapped", () => {
-    render(<Page />);
-    press("Open the list");
-    escape();
-    expect(button("Open the list")).toHaveFocus();
+describe("The ring", () => {
+  it("is drawn by the page-wide rule: no component styles one of its own", () => {
+    // The search field has a cue of its own, and its input says so.
+    const own = ["app", "components"]
+      .flatMap((dir) =>
+        readdirSync(dir, { recursive: true }).map((file) => `${dir}/${file}`),
+      )
+      .filter((file) => /\.tsx?$/.test(file) && !/TopicSearch/.test(file))
+      .filter((file) =>
+        /focus-visible:-?(outline|ring)\b/.test(readFileSync(file, "utf8")),
+      );
+    expect(own).toEqual([]);
   });
 });
 
-describe("The control in use", () => {
-  it("is the one that was tapped, until the reader goes somewhere else", () => {
+describe("Tab along the strip", () => {
+  const CARD = 288;
+  const GAP = 8;
+  const EDGE = 60;
+
+  /** Five cards in a row 1000 px wide, laid out by hand: jsdom has no layout. */
+  function strip() {
     render(
-      <main tabIndex={-1}>
-        <button>
-          <span>Tapped</span>
-        </button>
-        <input aria-label="field" />
-      </main>,
+      <StripRow prefersReduced>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <li key={n}>
+            <button>Play {n}</button>
+            <button>Curate {n}</button>
+          </li>
+        ))}
+      </StripRow>,
     );
-    fireEvent.click(screen.getByText("Tapped"));
-    screen.getByRole("main").focus();
-    expect(controlInUse()).toBe(button("Tapped"));
-    screen.getByLabelText("field").focus();
-    expect(controlInUse()).toBe(screen.getByLabelText("field"));
-  });
-});
-
-describe("Handing the focus on", () => {
-  /** A card whose button takes the card away, now or when `save` ends, with or without a window in front. */
-  function Page({ save = () => {} }: { save?: () => Promise<void> | void }) {
-    const [card, setCard] = useState(true);
-    const [asking, setAsking] = useState(false);
-    const [, update] = useState(0);
-    const rescue = useFocusRescue();
-    const remove = async () => {
-      const from = topWindow();
-      await save();
-      rescue(() => screen.getByRole("heading").focus(), from);
-      setCard(false);
-      setTimeout(() => setAsking(false), 0);
-    };
-    return (
-      <main tabIndex={-1}>
-        <h2 tabIndex={-1}>The list</h2>
-        <button onClick={() => update((n) => n + 1)}>Elsewhere</button>
-        {card && (
-          <div>
-            <button onClick={remove}>Remove</button>
-            <button onClick={() => setAsking(true)}>Remove…</button>
-          </div>
-        )}
-        {asking && (
-          <ModalShell onClose={() => setAsking(false)} ariaLabel="Sure?">
-            <button onClick={remove}>Yes, remove</button>
-          </ModalShell>
-        )}
-      </main>
-    );
+    const row = screen.getByRole("list");
+    row.style.paddingLeft = `${EDGE}px`;
+    Object.defineProperty(row, "clientWidth", { value: 1000 });
+    row.querySelectorAll("li").forEach((li, i) => {
+      li.getBoundingClientRect = () =>
+        new DOMRect(EDGE + i * (CARD + GAP) - row.scrollLeft, 0, CARD, 300);
+    });
+    const scrollTo = vi.fn((to: ScrollToOptions) => {
+      row.scrollLeft = to.left!;
+    });
+    row.scrollTo = scrollTo as unknown as typeof row.scrollTo;
+    return { row, scrollTo };
   }
-  const heading = () => screen.getByRole("heading");
-  /** Lets what is under way end, and the updates after it. */
-  const settle = () => act(() => new Promise((r) => setTimeout(r, 5)));
+  const tab = async (times: number, back = false) => {
+    for (let i = 0; i < times; i++) await userEvent.tab({ shift: back });
+  };
 
-  it("happens when the focused control leaves the page", async () => {
-    render(<Page />);
-    focusAndPress("Remove");
-    await settle();
-    expect(heading()).toHaveFocus();
+  it("leaves the row alone while the whole card shows", async () => {
+    const { scrollTo } = strip();
+    await tab(6); // The third card ends 60 px before the window does.
+    expect(screen.getByRole("button", { name: "Curate 3" })).toHaveFocus();
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 
-  it("happens when a tapped control leaves the page, focused or not", async () => {
-    const { unmount } = render(<Page />);
-    press("Remove");
-    await settle();
-    expect(heading()).toHaveFocus();
-    unmount();
-
-    render(<Page />);
-    screen.getByRole("main").focus(); // Where Safari puts the focus instead.
-    press("Remove");
-    await settle();
-    expect(heading()).toHaveFocus();
+  it("brings a card that is cut off wholly in, to a place where the row rests", async () => {
+    const { row, scrollTo } = strip();
+    await tab(7);
+    expect(screen.getByRole("button", { name: "Play 4" })).toHaveFocus();
+    expect(row.scrollLeft).toBe(CARD + GAP);
+    await tab(1); // The same card's other button.
+    expect(scrollTo).toHaveBeenCalledTimes(1);
   });
 
-  it("waits for the window the update came from to close", async () => {
-    render(<Page />);
-    focusAndPress("Remove…");
-    focusAndPress("Yes, remove");
-    await settle();
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(heading()).toHaveFocus();
+  it("brings a card in from the other side too", async () => {
+    const { row } = strip();
+    await tab(9);
+    row.scrollLeft = 3 * (CARD + GAP);
+    await tab(5, true);
+    expect(screen.getByRole("button", { name: "Curate 2" })).toHaveFocus();
+    expect(row.scrollLeft).toBe(CARD + GAP);
   });
 
-  it("doesn't happen to a reader who has gone on to something else", async () => {
-    let end!: () => void;
-    render(<Page save={() => new Promise((resolve) => (end = resolve))} />);
-    focusAndPress("Remove");
-    focusAndPress("Elsewhere");
-    await act(async () => end());
-    await settle();
-    expect(screen.queryByText("Remove")).toBeNull();
-    expect(button("Elsewhere")).toHaveFocus();
-
-    // And it isn't left waiting for the next thing that goes.
-    const moved = vi.spyOn(heading(), "focus");
-    press("Elsewhere");
-    act(() => button("Elsewhere").blur());
-    await settle();
-    expect(moved).not.toHaveBeenCalled();
+  it("doesn't move under a finger or a mouse", async () => {
+    const { scrollTo } = strip();
+    const button = screen.getByRole("button", { name: "Play 4" });
+    // In jsdom a click counts as keyboard focus. In a browser it doesn't.
+    const matches = button.matches.bind(button);
+    button.matches = (selector: string) =>
+      selector !== ":focus-visible" && matches(selector);
+    await userEvent.click(button);
+    expect(button).toHaveFocus();
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 });

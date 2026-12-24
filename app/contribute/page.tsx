@@ -56,9 +56,9 @@ const MAIN_CLASS = "mx-auto max-w-xl px-4 py-8";
 
 // The site's two button styles (docs/VISUAL_IDENTITY.md): the filled primary and the white secondary.
 const PRIMARY_BUTTON =
-  "inline-flex min-h-[48px] items-center gap-2 border-2 border-hardbox bg-brand px-5 py-2.5 text-base font-bold text-white shadow-[4px_4px_0_var(--color-hardbox-offset)] transition hover:translate-x-1 hover:translate-y-1 hover:shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hardbox aria-disabled:cursor-not-allowed aria-disabled:opacity-70";
+  "inline-flex min-h-[48px] items-center gap-2 border-2 border-hardbox bg-brand px-5 py-2.5 text-base font-bold text-white shadow-[4px_4px_0_var(--color-hardbox-offset)] transition hover:translate-x-1 hover:translate-y-1 hover:shadow-none aria-disabled:cursor-not-allowed aria-disabled:opacity-70";
 const SECONDARY_BUTTON =
-  "inline-flex min-h-[48px] items-center border-2 border-hardbox bg-surface-raised px-5 py-2.5 text-base font-bold text-ink-plus shadow-[4px_4px_0_var(--color-hardbox-offset)] transition hover:translate-x-1 hover:translate-y-1 hover:shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hardbox";
+  "inline-flex min-h-[48px] items-center border-2 border-hardbox bg-surface-raised px-5 py-2.5 text-base font-bold text-ink-plus shadow-[4px_4px_0_var(--color-hardbox-offset)] transition hover:translate-x-1 hover:translate-y-1 hover:shadow-none";
 
 // Header for the /contribute route. Uses the universal Daylight Projector header (VISUAL_IDENTITY
 // §10.1), host="page": the same full-bleed projector beam all app views share, with the sticky,

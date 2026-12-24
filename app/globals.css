@@ -53,6 +53,7 @@
   --color-accent-violet: #5248af; /* deep-violet (light = --color-violet) */
   --color-accent-red: #b0353b; /* AA-safe red as text/glyph (light = --color-accred) */
   --color-focus-ring: #676eb4; /* the global :focus-visible ring (light = --color-brand) */
+  --color-focus-line: #ffffff; /* the line between a control and its ring: it shows on the indigo band */
 
   /* Hatch stripe colour for the candidate thumbnail overlay (.candthumb) — a translucent INK so the
      hatch reads on the candidate image on either skin (spec §7.1: light-ink stripe on dark). */
@@ -391,6 +392,10 @@ html:has(header.header-shared) body {
 .header-shared .projector-flatlockup {
   opacity: 1;
 }
+/* While it has the keyboard focus it comes out from under the glow, so its ring shows all around. */
+.header-shared .projector-flatlockup:focus-visible {
+  z-index: 3 !important;
+}
 
 /* The bottom chrome rule — a defined edge over the scrolling article. It FADES IN continuously with
    `p` (opacity 0 → 1, easeInQuad gated to the back half, #96 §3.3) rather than toggling: the 2px
@@ -646,7 +651,7 @@ html:has(header.header-shared) body {
 }
 
 /* The buttons at the ends of the strip (components/topic/StripRow.tsx). They are for a mouse, which has
-   no sideways scroll: a finger swipes the row, and the keyboard brings each card into view by itself. The
+   no sideways scroll: a finger swipes the row, and Tab brings each card into view (StripRow). The
    top centers them on the thumbnails: the row's 1rem of padding, the card's 2px border, and half of a 3:2
    frame in a 288px card, less half the button. */
 .strip-step {
@@ -1322,16 +1327,70 @@ figure.wikifig .credit {
   }
 }
 
-/* ── Accessibility: visible focus everywhere (design §11.2 / AC21). ── */
-:focus-visible {
+/* ── Keyboard focus (docs/TOPIC_PAGE_DESIGN.md, "Keyboard focus"). ─────────────────────────────────
+   One ring for every control: indigo, with a thin line in the page's own color between the two. On the page
+   and on cards the line blends in and the ring shows; on the indigo band or a dark bar the line shows.
+   These rules are outside the layers, so they win over utilities: a component never styles a ring of its
+   own. Where a ring around it would be cut off, or fall on two surfaces, it takes one of the two classes
+   below instead. */
+:focus-visible:not(
+    :where(
+        .focus-inside,
+        .focus-on-picture,
+        :is(main, section, h1, h2, h3, h4)[tabindex="-1"]
+      )
+  ) {
   outline: 3px solid var(--color-focus-ring);
   outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--color-focus-line);
+}
+/* Inside the control, in the color of its own text, which stands out from its own background. */
+.focus-inside:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: -6px;
+}
+/* Inside a picture or the logo. Any color can be behind it, so a white and an ink line lie side by side. A
+   layer of its own keeps it above what is drawn on the picture. The control has to be positioned. */
+.focus-on-picture:focus-visible {
+  outline: none;
+}
+.focus-on-picture:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 3px solid #fff;
+  box-shadow: inset 0 0 0 3px #1f1f1f;
+  pointer-events: none;
+  forced-color-adjust: none;
 }
 /* A heading or region that a SCRIPT moves focus to (the not-found headline, the band heading after a
    card is removed, <main> after the skip link) is a landing spot for a screen reader, not a control:
    it takes focus without a box around it. Anything a person can operate keeps the ring above. */
 :is(main, section, h1, h2, h3, h4)[tabindex="-1"]:focus-visible {
   outline: none;
+}
+/* Tab and Shift+Tab bring a control into full view: clear of the sticky header, of a docked player (TopicView
+   says how much of the window it covers), and of a status message. The header's own controls are outside
+   <main>. */
+main :is(a, button, input, select, textarea, [tabindex="0"]) {
+  --message-room: 12px;
+  scroll-margin-top: max(72px, calc(var(--covered-top, 0px) + 12px));
+  scroll-margin-bottom: calc(
+    var(--covered-bottom, 0px) + var(--message-room)
+  );
+}
+:root:has(.status-message)
+  main
+  :is(a, button, input, select, textarea, [tabindex="0"]) {
+  --message-room: 112px;
+}
+/* The contents list stays beside the article while the page scrolls, so scrolling can't lift its last lines
+   clear of anything: asking for room below them would only move the article. */
+@media (min-width: 1024px) {
+  main .sticky-column :is(a, button, input) {
+    scroll-margin-bottom: 0;
+  }
 }
 
 /* ── The skip link (docs/design/ux-joy-pass.md §3.2): the first Tab stop on every page, off-screen
@@ -1352,6 +1411,10 @@ figure.wikifig .credit {
 }
 .skip-link:focus {
   transform: none;
+}
+/* While a video fills a phone's window (TopicView), there is no content to skip to. */
+:root:has(main[inert]) .skip-link {
+  display: none;
 }
 /* The full-height sticky header: 104px and its 2px line. A jump to the content never tucks its first line
    under, and moving the focus there (the router does, after a link) never nudges the page. */
@@ -1378,6 +1441,7 @@ figure.wikifig .credit {
 .search-field input:focus,
 .search-field input:focus-visible {
   outline: none;
+  box-shadow: none;
 }
 
 /* The signed-in account menu trigger (AuthControl, all variants). The site-wide 3px brand
@@ -1385,14 +1449,16 @@ figure.wikifig .credit {
    light home header — and on the topic ＋plus block it's indigo-on-indigo (invisible), so the
    cue is both ugly in one place and missing in another. Replace it with a SUBTLE,
    surface-adaptive, KEYBOARD-ONLY cue: `currentColor` is ink on light headers and white on the
-   indigo block, at low opacity; plain mouse :focus shows nothing. Unlayered so it governs the
-   layered Tailwind utilities + the global :focus-visible (same pattern as the search field). */
+   indigo block, thinned to about 4:1, still above the 3:1 a focus cue needs; plain mouse :focus shows
+   nothing. Unlayered so it governs the layered Tailwind utilities + the global :focus-visible (same
+   pattern as the search field). */
 .auth-account-trigger {
   border-radius: 4px;
 }
 .auth-account-trigger:focus-visible {
-  outline: 2px solid color-mix(in srgb, currentColor 45%, transparent);
+  outline: 2px solid color-mix(in srgb, currentColor 60%, transparent);
   outline-offset: 2px;
+  box-shadow: none;
 }
 .auth-account-trigger:focus:not(:focus-visible) {
   outline: none;
@@ -1689,6 +1755,7 @@ figure.wikifig .credit {
 .about-title-input:focus,
 .about-title-input:focus-visible {
   outline: none; /* the ring lives on the wrapper (.about-title-block), not the borderless input */
+  box-shadow: none;
 }
 
 /* ── About-page centerpiece stage scaling (docs/design/about-page.md §2.6). ──
@@ -1833,9 +1900,10 @@ figure.wikifig .credit {
 }
 
 /* The projector power control (§6) — a real <button> wrapping the decorative SVG. Transparent at rest
-   so the projector still reads as the committed poster (AC2); brand focus-visible ring (the app
-   convention), offset so it never crops the bloom; no ring on pointer focus. */
+   so the projector still reads as the committed poster (AC2). It fills the scene's lower edge, so its focus
+   ring is drawn inside it (`focus-on-picture`). */
 .about-projector-power {
+  position: relative;
   display: block;
   width: 100%;
   margin: 0;
@@ -1844,13 +1912,6 @@ figure.wikifig .credit {
   background: none;
   cursor: pointer;
   border-radius: 6px;
-}
-.about-projector-power:focus {
-  outline: none;
-}
-.about-projector-power:focus-visible {
-  outline: 3px solid var(--color-brand);
-  outline-offset: 4px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -2110,6 +2171,7 @@ figure.wikifig .credit {
   --color-accent-violet: #928bd8; /* lifted deep-violet (≥5.1:1 on every plus surface, AA) */
   --color-accent-red: #e0696e; /* AA-safe red as text/glyph (≈5.5:1 on --surface, AA) */
   --color-focus-ring: #9097d8; /* the lifted brand indigo — a clear keyboard cue on dark (≈6.0:1) */
+  --color-focus-line: #16161d; /* the page's own dark: 3.8:1 on the indigo band, unseen on the page */
 
   /* The in-chrome interactive link-green affordance (search reveal, footer/text links) becomes the
      lifted teal so it clears AA on the dark chrome (spec §6.1). */

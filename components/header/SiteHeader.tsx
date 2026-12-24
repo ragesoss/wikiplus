@@ -669,7 +669,7 @@ function TopicSiteHeader({
               href="/"
               aria-label="wiki+"
               data-testid="narrow-search-wordmark"
-              className="header-search-glyph pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              className="header-search-glyph pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-sm"
             >
               <span aria-hidden="true" className="inline-flex">
                 <GlyphTile />

@@ -106,7 +106,7 @@ export function RecentFeedItem({
               meaning (never color alone); the → glyph is decorative. */}
           <Link
             href={topicHref(clip.topicTitle)}
-            className="mr-auto flex min-h-[44px] min-w-0 items-center text-[13px] font-bold leading-tight text-link hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
+            className="mr-auto flex min-h-[44px] min-w-0 items-center text-[13px] font-bold leading-tight text-link hover:underline"
           >
             <span className="line-clamp-2">
               Curated on {clip.topicTitle} <span aria-hidden>→</span>

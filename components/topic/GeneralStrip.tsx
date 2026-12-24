@@ -405,7 +405,7 @@ export function GeneralStrip({
                     </p>
                   </div>
                 ) : null}
-                <p className="mt-1.5 truncate text-[12px]">
+                <p className="-mx-1.5 -mb-1.5 truncate p-1.5 text-[12px]">
                   <ContextByLink curatedBy={heroClip.curatedBy} surface="light" />
                 </p>
                 {/* Owner-only Edit/Delete (mirrors the tile). */}
@@ -549,7 +549,7 @@ export function GeneralStrip({
                             null) — show the compact "context by" / "seed clip · no curator" line so the
                             curator / seed status is still stated. */}
                         {(!clip.contextNote || isStubCurator(clip.curatedBy)) && (
-                          <p className="mt-1.5 truncate text-[11px]">
+                          <p className="-mx-1.5 -mb-1.5 truncate p-1.5 text-[11px]">
                             <ContextByLink curatedBy={clip.curatedBy} surface="light" />
                           </p>
                         )}

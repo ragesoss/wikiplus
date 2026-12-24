@@ -149,7 +149,7 @@ export function UpvoteControl({
   // the voted state adds a persistent UNDERLINE (the underline, not a color shift, carries the
   // toggled/actionable cue on the band, AA-safe — §5.2/§5.4). A comfortable tap target (≥24px — §11).
   const base =
-    "inline-flex items-center gap-1 font-bold text-[11px] py-1 -my-1 focus-visible:outline-none";
+    "inline-flex items-center gap-1 font-bold text-[11px] py-1 -my-1";
   const tone =
     surface === "indigo"
       ? `text-white ${state === "voted" ? "underline" : "hover:underline"}`

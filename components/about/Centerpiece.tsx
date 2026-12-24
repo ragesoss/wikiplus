@@ -343,7 +343,7 @@ export function Centerpiece({
               <div style={{ position: "absolute", left: 8, top: 600, width: 420, zIndex: 2 }}>
                 <button
                   type="button"
-                  className="about-projector-power"
+                  className="about-projector-power focus-on-picture"
                   aria-label={powerLabel}
                   onClick={togglePower}
                 >

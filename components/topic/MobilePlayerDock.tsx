@@ -299,9 +299,9 @@ export function MobilePlayerDock({
   //    bar is `shrink-0` and the edge-most-after-frame row. Curate / See context are the inline
   //    expander triggers (aria-expanded / aria-controls). In maximized mode the bar is hidden (the
   //    video fills the screen); only a thin Close remains reachable. AA: white-on-ink (≈15:1); the
-  //    global :focus-visible ring applies; no gold. ──
+  //    cells fill the bar, so the focus ring is drawn inside them (`focus-inside`); no gold. ──
   const cellClass =
-    "flex min-h-[46px] min-w-[46px] flex-1 basis-[46px] flex-col items-center justify-center gap-0.5 px-1 py-1 text-center text-[11px] font-semibold leading-tight text-white hover:bg-surface-raised/10";
+    "focus-inside flex min-h-[46px] min-w-[46px] flex-1 basis-[46px] flex-col items-center justify-center gap-0.5 px-1 py-1 text-center text-[11px] font-semibold leading-tight text-white hover:bg-surface-raised/10";
   const controlBar = !maximized && (
     <div className="flex shrink-0 flex-row flex-wrap border-t border-white/15">
       {/* Close — tears down the dock + iframe (playback stops). */}
@@ -359,13 +359,13 @@ export function MobilePlayerDock({
   //    so the video fills the screen, but a thin Close stays reachable so the reader is NEVER stuck.
   //    Same handler + `aria-label` as the bar's Close cell; glyph-above-word (never glyph-alone),
   //    ≥44px target, top/right against the safe-area insets (reserved on the root in maximized mode),
-  //    the global :focus-visible ring. Non-modal contract preserved (no focus-steal). ──
+  //    the focus ring inside it. Non-modal contract preserved (no focus-steal). ──
   const maximizedClose = maximized && (
     <button
       type="button"
       onClick={onClose}
       aria-label="Close video player"
-      className="absolute right-2 top-2 z-10 flex min-h-[44px] min-w-[44px] flex-col items-center justify-center gap-0.5 rounded bg-black/60 px-2 py-1 text-center text-[11px] font-semibold leading-tight text-white hover:bg-black/80"
+      className="focus-inside absolute right-2 top-2 z-10 flex min-h-[44px] min-w-[44px] flex-col items-center justify-center gap-0.5 rounded bg-black/60 px-2 py-1 text-center text-[11px] font-semibold leading-tight text-white hover:bg-black/80"
     >
       <span aria-hidden className="text-base leading-none">✕</span>
       <span>Close</span>

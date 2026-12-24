@@ -579,21 +579,23 @@ skin). On the page and on cards the line blends in and the ring shows. On the ba
 | Control | Ring |
 |---|---|
 | ✕ in a window's title bar, the phone player's buttons, ✕ and Undo on a status message, the feeds' names, the strip's ‹ and ›, the curator badge, the account menu's items | 3 px, in the color of the control's own text |
-| A video's picture, and the logo | a white and an ink line side by side, because any color can be behind them |
+| A video's picture, the logo, and the projector on `/about` | a white and an ink line side by side, because any color can be behind them |
 
 A component only says which of these it needs (`focus-inside`, `focus-on-picture`). It never styles a ring of its
-own.
+own. A row that shortens a long credit gets 6 px of padding, taken back by its margin, so it doesn't cut off the
+ring of the link inside it.
 
 **Two quiet cues stay.** The search field's border turns indigo and thickens, like Wikipedia's own search. The
 account button keeps its thin line, now dark enough to see (3.9:1, from 2.6:1).
 
 **In view.** Moving to a control with Tab or Shift+Tab brings it 72 px below the window's top edge, clear of the
 sticky header, and 12 px above its bottom edge. A docked player's height, or a status message's, is added at
-the edge where it sits.
+the edge where it sits. While the desktop player is open the page is that much longer, as it already is on a
+phone. Without it the article's last lines, its attribution among them, stay under the player.
 
 **Behind a video that fills the window** (a phone on its side, or a page zoomed in until it is as short as one)
-nothing can be seen, so nothing can be reached either: the page is `inert` until the player is docked again or
-closed. Tab goes from the play button straight to the player.
+nothing can be seen, so nothing can be reached either: the page and its header are `inert` until the player is
+docked again or closed, and "Skip to content" is gone. Tab goes from the play button straight to the player.
 
 **In the strip**, moving to a card that is partly outside the row brings the whole card into view, clear of the
 "›" button. The browser alone leaves it there once 32 px of it show.

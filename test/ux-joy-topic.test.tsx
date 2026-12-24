@@ -1468,3 +1468,80 @@ describe("Names and signs (AC33)", () => {
     expect(button.querySelector('[class*="border-y-transparent"]')).toBeNull();
   });
 });
+
+describe("The page behind a phone's player (AC39)", () => {
+  /** A phone that can be turned. */
+  function phone(sideways: boolean) {
+    const listeners = new Set<(e: MediaQueryListEvent) => void>();
+    const answer = (query: string) => query.includes("landscape") && sideways;
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) =>
+        ({
+          matches: answer(query),
+          media: query,
+          addEventListener: (_: string, tell: () => void) => {
+            if (query.includes("landscape")) listeners.add(tell);
+          },
+          removeEventListener: (_: string, tell: () => void) =>
+            listeners.delete(tell),
+        }) as unknown as MediaQueryList,
+    );
+    return (turned: boolean) =>
+      act(() => {
+        sideways = turned;
+        for (const tell of listeners)
+          tell({ matches: turned } as MediaQueryListEvent);
+      });
+  }
+  const main = () => document.querySelector("main")!;
+  const header = () => document.querySelector("header.header-shared")!;
+  const outOfReach = () => [
+    main().hasAttribute("inert"),
+    header().closest("[inert]") !== null,
+  ];
+
+  it("can't be reached while the video fills the window, and can once it doesn't", async () => {
+    const turn = phone(false);
+    render(<TopicView />);
+    await userEvent.click(await play("First suggestion"));
+    expect(outOfReach()).toEqual([false, false]);
+    turn(true);
+    expect(outOfReach()).toEqual([true, true]);
+    turn(false);
+    expect(outOfReach()).toEqual([false, false]);
+  });
+
+  it("can be reached again by the time the focus goes back to it", async () => {
+    phone(true);
+    render(<TopicView />);
+    const opener = await play("First suggestion");
+    await userEvent.click(opener);
+    expect(outOfReach()).toEqual([true, true]);
+    // A browser refuses the focus to anything out of reach. jsdom doesn't, so it is asked at that moment.
+    const then = vi.fn();
+    opener.addEventListener("focus", () => then(...outOfReach()));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Close video player" }),
+    );
+    expect(opener).toHaveFocus();
+    expect(then.mock.calls).toEqual([[false, false]]);
+  });
+
+  it("is told how much of the window a docked player covers", async () => {
+    phone(false);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 390, 280),
+    );
+    render(<TopicView />);
+    const covered = (edge: string) =>
+      main().style.getPropertyValue(`--covered-${edge}`);
+    expect(covered("bottom")).toBe("0px");
+    await userEvent.click(await play("First suggestion"));
+    expect(covered("bottom")).toBe("280px");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Move to top of the screen" }),
+    );
+    expect(covered("top")).toBe("280px");
+    expect(covered("bottom")).toBe("");
+  });
+});

@@ -764,7 +764,7 @@ export function HeaderProjector({
             href={href ?? "/"}
             aria-label={accessibleName}
             data-projector-squeeze=""
-            className="pointer-events-auto absolute inline-flex items-center"
+            className="focus-on-picture pointer-events-auto absolute inline-flex items-center"
             style={{ left: leftInset, top: cyMid, transform: "translateY(-50%)" }}
           >
             <span aria-hidden="true" className="inline-flex">
@@ -887,7 +887,7 @@ export function HeaderProjector({
             <Link
               href={href ?? "/"}
               aria-label={accessibleName}
-              className="projector-flatlockup pointer-events-auto absolute"
+              className="projector-flatlockup focus-on-picture pointer-events-auto absolute"
               // Beneath the lit layer (z below it): the flat card is the ALWAYS-opaque stable
               // wordmark + home link; the lit glow fades away above it to reveal this identical card.
               style={{ ...lockupOriginStyle, zIndex: 1 }}
@@ -995,7 +995,11 @@ function Container({
     // break the beam (the AC12 landing no-regression guarantee). The flat lockup in a flex row is a
     // block child of a flex item, which is harmless.
     return (
-      <Link href={href ?? "#"} aria-label={accessibleName} className={`block ${className}`}>
+      <Link
+        href={href ?? "#"}
+        aria-label={accessibleName}
+        className={`focus-on-picture relative block ${className}`}
+      >
         {children}
       </Link>
     );

@@ -141,7 +141,8 @@ export function ClipCard({
           the chips row above (a tag among the chips), the footer is a single unpaired line — so it
           runs full-width, left-aligned, rather than balanced across a row. */}
       <footer className="mt-2 text-[11px]">
-        <span className="block min-w-0 truncate">
+        {/* The padding, taken back by the margin, keeps the link's focus ring inside what is cut off. */}
+        <span className="-m-1.5 block min-w-0 truncate p-1.5">
           <ContextByLink curatedBy={clip.curatedBy} surface="light" />
           {clip.curatedAt ? (
             <span className="text-muted"> · {clip.curatedAt}</span>

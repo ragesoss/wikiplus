@@ -24,7 +24,7 @@ const FEEDS: { key: FeedKey; href: string; label: string }[] = [
 ];
 
 const NAME_LINK =
-  "flex h-full items-center border-b-[3px] pt-[3px] text-sm focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-link";
+  "focus-inside flex h-full items-center border-b-[3px] pt-[3px] text-sm";
 
 export function FeedShell({
   current,

@@ -209,9 +209,9 @@ change.
 **Moving through the row.** When the row overflows, a 44px square button sits at each end, level with
 the thumbnails: `‹` ("Previous videos") and `›` ("More videos"). Each press moves by most of one window.
 The button at an end the reader has reached goes away and hands its focus to the other one. The buttons
-are for a mouse or trackpad at 768px and up: a finger swipes the row, and the keyboard brings each card
-into view by itself (`components/topic/StripRow.tsx`). A swipe, a wheel, or a press comes to rest with an
-item at the content edge. **Every item is a resting place**, including the Find more buttons that lead an
+are for a mouse or trackpad at 768px and up: a finger swipes the row, and Tab brings each card into view,
+the whole card and clear of `›` (`components/topic/StripRow.tsx`; a browser leaves a card where it is once a
+sliver of it shows). A swipe, a wheel, or a press comes to rest with an item at the content edge. **Every item is a resting place**, including the Find more buttons that lead an
 uncurated row: the row always opens at its beginning. It stays there when something comes in ahead of its
 first item, such as those buttons, which arrive with the reader's session.
 
@@ -507,7 +507,8 @@ viewing experience share a single surface on the small screen. The desktop split
   height-capped (`min(60vh, 460px)`) and the dock narrows to that frame. Bottom-**left** is deliberate:
   the plus rail and every candidate's **Curate / Not relevant** controls live on the right,
   so docking left keeps them visible and operable while the player is open (no overlap, no layout
-  shift). On **mobile** the candidate plays in the unified mobile dock instead (below).
+  shift). While it is open the page has that much room at its end, so the last lines of the article can be
+  scrolled clear of it. On **mobile** the candidate plays in the unified mobile dock instead (below).
 - **Persistent + single instance.** `position: fixed`, survives scroll (iframe never re-mounts), one
   player and one iframe at a time; a second candidate click **swaps the iframe `src` in place** rather
   than stacking. The iframe is **created on explicit play and torn down on dismiss** (embed-never-host;
@@ -590,7 +591,10 @@ breakpoint crossing — only the next play re-evaluates — so a rehost never in
   trap**, no backdrop, no focus steal on open (including when a reveal opens). The four bar cells, both
   reveals' triggers, and every action inside the reveals are real keyboard-operable `<button>`s (each
   cell ≥46px) with the visible focus ring; Close returns focus to the control that opened the player,
-  and the page stays where it is (see *Keeping the reader's place*). All signals are carried by a **word** (the glyph is decorative `aria-hidden`), never color
+  and the page stays where it is (see *Keeping the reader's place*). **While the player fills the window**
+  nothing behind it can be seen, so nothing behind it can be reached: the page and its header are `inert`
+  until the player is docked again or closed, and Tab goes from the play button straight to the player.
+  All signals are carried by a **word** (the glyph is decorative `aria-hidden`), never color
   or position alone; chrome is white-on-`ink` (AA, no gold), the context note on a light surface
   (`text-ink2`). Motion (dock-in, park, maximize, reveal expand) is gated by `prefers-reduced-motion`.
 
@@ -677,6 +681,28 @@ readers to the spot they left.**
 - **A spot that is gone** falls back to the height, or to the start of a feed.
 - **Links inside the site are `next/link`**, the wordmark too. A plain `<a>` loads the app again, which is slow
   and forgets the topics that are in memory.
+
+## Keyboard focus
+
+**The control that has the keyboard always shows it, on every surface and in both skins, and is always in
+view.** Two rules in `app/globals.css` do the work for the whole site, so a component only says which kind of
+ring it needs. It never styles a ring of its own: a utility loses to the page-wide rule.
+
+| Where the control sits | Ring | What the component says |
+|---|---|---|
+| Nearly everywhere | Around it: 3px of `--color-focus-ring`, and 2px of `--color-focus-line` between the two. On the page and on cards the ring shows. On the indigo band or a dark bar the line does. | nothing |
+| It fills a bar, a title bar, or a menu, or sits across two surfaces | Inside it, in the color of its own text | `focus-inside` |
+| It is a picture or the logo, so any color can be behind the ring | Inside it, a white and an ink line side by side | `focus-on-picture`, on a positioned element |
+
+- **A ring must not be cut off.** It reaches 5px past its control. Give a control inside a box that hides its
+  overflow (`truncate`, `overflow-hidden`) that much padding, taken back with a margin, or a ring inside.
+- **Two quiet cues are deliberate:** the search field's border turns indigo and thickens, and the account
+  button has a thin line in its own text color.
+- **In view.** Tab and Shift+Tab bring a control clear of the sticky header, of a docked player, and of a
+  status message. `TopicView` says how much of the window a player covers (`--covered-top`,
+  `--covered-bottom`). Anything new that is fixed to the window reports its height the same way.
+- **A heading or region that a script focuses has no ring.** It is a landing spot, not a control.
+- **Measure, don't eyeball.** `e2e/keyboard-focus.spec.ts` tabs through a topic page and checks both rules.
 
 ## Windows that hold a note
 

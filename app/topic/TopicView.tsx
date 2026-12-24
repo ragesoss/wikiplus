@@ -1,7 +1,15 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import { flushSync } from "react-dom";
 import {
   ArticleError,
   ArticleLeadBlock,
@@ -1395,9 +1403,10 @@ export function TopicView() {
 
   // Close the unified mobile dock (issue #120, §8 dismissed): drop the state so the dock + iframe
   // unmount and the edge-aware page spacer is removed. Focus goes back to the opener, as above, and the
-  // page stays where the reader left it.
+  // page stays where the reader left it. The page behind a player that fills the window can't take the focus
+  // (`behindPlayer`), so the player has to be gone first.
   const dismissMobileDock = useCallback(() => {
-    setMobileDock(null);
+    flushSync(() => setMobileDock(null));
     focusOpener();
   }, [focusOpener]);
   // Curate (candidate Promote) — gated (design §2b). Signed in → open the real CurateModal
@@ -2073,8 +2082,22 @@ export function TopicView() {
       onlyGeneral ||
       railLoading);
 
+  // On a phone turned sideways the player fills the window. Nothing behind it can be seen, so nothing there
+  // can be reached either: Tab goes from the play button straight to the player.
+  const behindPlayer = mobileDock !== null && !dockMetrics.docked;
+  // How much of the window a docked player covers. Tab brings a control clear of it (globals.css), and the page
+  // has that much room at its end, so its last lines can be scrolled clear too. The phone player measures
+  // itself, and the spacers below make its room; the pinned one has the size its video's shape gives it
+  // (PinnedPlayer).
+  const covered = mobileDock && dockMetrics.docked ? dockMetrics.height : 0;
+  const coveredByPinned =
+    pinnedCandidate?.orientation === "vertical"
+      ? "calc(min(60vh, 460px) + 150px)"
+      : "370px";
+
   return (
     <>
+      <div className="contents" inert={behindPlayer}>
       {/* The ONE shared Daylight Projector header (#72), Topic host: search upper-left (inline ≥ md
           / disclosure icon-reveal < md — AC6/AC7), the lockup seam aligned to the real article↔plus
           divider at ≥ lg (AC2), scroll-aware Tier-A → slim Tier-C bar (AC4), the wordmark a home
@@ -2087,6 +2110,7 @@ export function TopicView() {
         search={<TopicHeaderSearch />}
         auth={<HeaderAuth />}
       />
+      </div>
 
       {/* Edge-aware page spacer — TOP arm (issue #120 §6.6 reflow, sized per issue #135 §3). While
           the dock is open and parked at the TOP it reserves scroll space at the START of the content
@@ -2108,7 +2132,21 @@ export function TopicView() {
 
       {/* The page's one <main>: the masthead, the General band, and the reader grid. The header sits
           before it; the docked players and the modals sit after it. */}
-      <main id={MAIN_CONTENT_ID} tabIndex={-1}>
+      <main
+        id={MAIN_CONTENT_ID}
+        tabIndex={-1}
+        inert={behindPlayer}
+        style={
+          (pinnedCandidate
+            ? {
+                "--covered-bottom": coveredByPinned,
+                paddingBottom: coveredByPinned,
+              }
+            : {
+                [`--covered-${dockMetrics.edge}`]: `${covered}px`,
+              }) as CSSProperties
+        }
+      >
       {/* Illumination falloff (design header-topic-integration Decision 2 / §3.2 / AC8 / AC8b):
           the FIRST thing in the Topic page content, flush beneath the sticky header. It is a
           FULL-BLEED, decorative BACKGROUND paint (the `.topic-illum` white→grey gradient over a grey
@@ -2154,7 +2192,7 @@ export function TopicView() {
                 while this shows — each region is honest about its own state. */}
             {plusLoading && <PlusAsideSkeleton />}
             {plusReady && (
-              <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
+              <aside className="sticky-column space-y-4 lg:sticky lg:top-20 lg:self-start">
                 <Infobox
                   hasCurated={hasCurated}
                   stats={stats}
@@ -2198,11 +2236,7 @@ export function TopicView() {
         message={message}
         onClose={close}
         onFocusLost={focusBandHeading}
-        lift={
-          mobileDock && dockMetrics.docked && dockMetrics.edge === "bottom"
-            ? dockMetrics.height
-            : 0
-        }
+        lift={dockMetrics.edge === "bottom" ? covered : 0}
       />
 
       {/* General band store-loading placeholder (topic-loading-states §3.3): a full-bleed

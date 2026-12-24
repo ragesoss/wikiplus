@@ -24,7 +24,7 @@ export function ModalHeader({
           type="button"
           onClick={onClose}
           aria-label="Cancel"
-          className="grid h-11 w-11 place-items-center text-lg font-bold focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white"
+          className="focus-inside grid h-11 w-11 place-items-center text-lg font-bold"
         >
           ✕
         </button>
