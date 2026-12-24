@@ -101,6 +101,10 @@ scrolls and the video is never cut off:
   to screen readers. On the last loaded item it goes to the end panel. From the second item on, an
   **↑** button ("Previous curation") sits beside it.
 - Smooth scrolling is off when the reader prefers reduced motion.
+- **The end of what is loaded.** The next videos load while the reader is still one video away. If they
+  come later than that, a reader who is already at the end sees the first of them as soon as it is there.
+  The end panel is one button all along: "Show more curations", "Loading more curations…", and, under
+  "Couldn't load more curations.", "Try again".
 - Phones use the same order stacked: video, details, then the pinned row.
 - Loading, empty, error, and signed-out states keep their words and sit under the same name row.
 
@@ -337,8 +341,9 @@ because the button itself shows the result.
 - **Closing a player** changes nothing on the page, so focus goes back to the control that opened it.
   If that control is gone, focus goes to the band heading.
 - **Removing a card** (not relevant, publish, delete, moderator remove) moves focus to the next card in
-  the same list, or the one before it if it was the last. The strip and the side column work the same
-  way, so a curator can work through either one. With no card left, focus goes to the band heading.
+  the same list, or the one before it if it was the last. The strip, the side column, and the list on a
+  profile work the same way, so a curator can work through any of them. With no card left, focus goes to
+  the band heading, or to the heading of the profile's list.
 - **Removing a card from inside a player** moves focus to the band heading. The card may be far from
   where the reader is now, and the page shouldn't jump to it.
 - **A player goes with its video.** Whatever removes the card, from the player or from the page, also
