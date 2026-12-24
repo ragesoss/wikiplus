@@ -22,7 +22,7 @@ came for, which is the videos.
 | Actions fail silently. | A failed upvote low on the page put its message 2,461 px above the visible area. No action confirms that it worked. |
 | One mis-tap hides a video for everyone, for good. | "Not relevant" is shared and permanent, and has no undo. |
 | On a phone, the videos come last. | The first video starts at 1,063 px, below a full contents list, on a topic with a two-line intro. |
-| Every tab has the same name. | All pages, every topic included, are titled "Wiki+plus". The topic name appears for about 0.1 s and is then overwritten. |
+| Nearly every tab has the same name. | Every page but the two About pages is titled "Wiki+plus", topics included. A topic's name appears for about 0.1 s and is then overwritten. |
 | The watchlist can't be reached. | Nothing links to `/watchlist`. You can watch a topic, but you need to know the URL to see the result. |
 | Topic pages open on a blank page. | The first thing sent is an unstyled grey "Loading…", with no header. |
 | An empty topic says so three times and offers no next step. | "0 uncurated videos", the band line, and the rail line. |
