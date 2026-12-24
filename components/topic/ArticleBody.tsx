@@ -1,12 +1,30 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, memo } from "react";
 import type { ArticleSectionBody, ArticleLead } from "@/lib/wiki/article";
 import { ArticleStyles } from "./ArticleStyles";
 
 // The faithful Wikipedia article column (design §5.2/§5.6, AC2/AC3), split to match
 // the page regions (design §3): the title + attribution + lead live in the MASTHEAD;
 // the section bodies live in the READER grid beside the sticky rail.
+
+/**
+ * A piece of the article's own (sanitized) HTML, kept in place until the HTML itself changes.
+ *
+ * React writes the markup again whenever `dangerouslySetInnerHTML` receives a new object, even if the
+ * string inside is the same. Without `memo`, every update of the page (each heading scrolled past, each
+ * vote) would rebuild the article, and the reader would lose their selected text, their keyboard focus,
+ * and how far they had scrolled a wide table.
+ */
+export const ArticleHtml = memo(function ArticleHtml({
+  html,
+  className,
+}: {
+  html: string;
+  className?: string;
+}) {
+  return <div className={className} dangerouslySetInnerHTML={{ __html: html }} />;
+});
 
 /** Masthead-left: serif title, CC BY-SA + QID attribution, and the lead HTML. */
 export function ArticleLeadBlock({
@@ -58,7 +76,7 @@ export function ArticleLeadBlock({
           (ArticleStyles), never innerHTML. A no-op when `styleCss` is empty. */}
       <div className="wiki-body mt-4">
         <ArticleStyles styleCss={styleCss ?? ""} />
-        <div dangerouslySetInnerHTML={{ __html: lead.leadHtml }} />
+        <ArticleHtml html={lead.leadHtml} />
       </div>
     </header>
   );
@@ -125,9 +143,7 @@ function SectionInner({ s, headingAsButton }: { s: ArticleSectionBody; headingAs
       {!headingAsButton && s.level === 2 && <h2 id={`h-${s.slug}`}>{s.title}</h2>}
       {s.level === 3 && <h3 id={`h-${s.slug}`}>{s.title}</h3>}
       {s.level >= 4 && <h4 id={`h-${s.slug}`}>{s.title}</h4>}
-      {s.html && (
-        <div className="wiki-body" dangerouslySetInnerHTML={{ __html: s.html }} />
-      )}
+      {s.html && <ArticleHtml className="wiki-body" html={s.html} />}
     </>
   );
 }
@@ -208,9 +224,7 @@ export function ArticleSections({
               </button>
             </h2>
             <div id={bodyId} hidden={!open}>
-              {h2.html && (
-                <div className="wiki-body" dangerouslySetInnerHTML={{ __html: h2.html }} />
-              )}
+              {h2.html && <ArticleHtml className="wiki-body" html={h2.html} />}
               {rest.map((s) => (
                 <section
                   key={s.slug}

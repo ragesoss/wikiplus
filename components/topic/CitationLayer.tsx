@@ -2,6 +2,7 @@
 
 import * as Popover from "@radix-ui/react-popover";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ArticleHtml } from "./ArticleBody";
 
 // Citation popover layer (article-fidelity #24, design §3.3). A SINGLE non-modal
 // Radix Popover, repositioned to whichever inline `[n]` marker the reader activates.
@@ -197,9 +198,9 @@ export function CitationLayer({
             onCloseAutoFocus={onCloseAutoFocus}
             className="wiki-cite-popover"
           >
-            <div
+            <ArticleHtml
               className="wiki-cite-popover-body wiki-body"
-              dangerouslySetInnerHTML={{ __html: open.citationHtml }}
+              html={open.citationHtml}
             />
             <div className="wiki-cite-popover-foot">
               <button
