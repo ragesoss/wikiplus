@@ -4,7 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
+import { LoadFailure } from "@/components/chrome/LoadFailure";
 import { SiteFooter } from "@/components/chrome/SiteFooter";
+import { MAIN_CONTENT_ID } from "@/components/chrome/SkipLink";
 import { AuthControl } from "@/components/auth/AuthControl";
 import { SiteHeader } from "@/components/header/SiteHeader";
 import { useRequireLogin } from "@/components/auth/useRequireLogin";
@@ -18,6 +20,8 @@ import { isAuthRequired, isRateLimited } from "@/lib/auth/auth-error";
 import { store } from "@/lib/data";
 import type { Clip, ContributorClip, PublicContributor } from "@/lib/data/types";
 import { pluralize } from "@/lib/format";
+import { nameInitial } from "@/lib/ui/nameInitial";
+import { useDocumentTitle } from "@/lib/ui/useDocumentTitle";
 import { slugToTitle } from "@/lib/wiki/topicRoute";
 
 // The public contributor profile (issue #54 / D3, AC1–AC7). A client view (paralleling TopicView)
@@ -25,7 +29,8 @@ import { slugToTitle } from "@/lib/wiki/topicRoute";
 // contributor's curated clips through the seam — ANONYMOUS, no login (AC1/AC2) — and renders ONE
 // of four states (design §3):
 //   - loading   → a neutral skeleton (never a "not found" flash, §3.5)
-//   - not-found → "No such contributor" (unknown username OR the `@prototype` stub — AC3/AC4)
+//   - not-found → "No such contributor" (unknown username OR the `@prototype` stub — AC3/AC4); a
+//     FAILED read is a different thing and says so, with a "Try again"
 //   - empty     → the identity header + an "hasn't curated any clips yet" line (real, zero clips)
 //   - populated → the identity header + the curated-clip list with topic context
 //
@@ -59,6 +64,12 @@ export function ProfileView() {
   const [profile, setProfile] = useState<PublicContributor | null>(null);
   const [clips, setClips] = useState<ContributorClip[]>([]);
   const [readError, setReadError] = useState(false);
+  // Each "Try again" on a failed read re-runs it.
+  const [attempt, setAttempt] = useState(0);
+
+  // The tab carries the name as its owner spells it, once it is known (the address writes a space as
+  // "_"). Until then the server's title, taken from the address, stands.
+  useDocumentTitle(profile?.username ?? null);
 
   // Modal state — the same shape TopicView uses for the owner Edit/Delete, plus the player.
   const [player, setPlayer] = useState<Clip | null>(null);
@@ -91,8 +102,9 @@ export function ProfileView() {
         setClips(cl);
         setState(cl.length > 0 ? "populated" : "empty");
       } catch {
-        // A read failure (DB down) must not crash to a blank page; surface an honest line but
-        // keep a coherent profile shell. Degrade to not-found-shaped read error (rare).
+        // A read failure (DB down) must not crash to a blank page: the shell stays, and says the
+        // PROFILE couldn't be loaded. That is not the same as "no such contributor", which would be
+        // a claim about a person that we haven't checked.
         if (alive) {
           setReadError(true);
           setState("notfound");
@@ -102,7 +114,7 @@ export function ProfileView() {
     return () => {
       alive = false;
     };
-  }, [username]);
+  }, [username, attempt]);
 
   // Owner = the signed-in viewer is THIS profile's owner (Decision 2 / §7.3). Same id-based
   // compare the server gate uses (no username-collision corner case). Drives the framing + the
@@ -204,9 +216,18 @@ export function ProfileView() {
   return (
     <>
       <ProfileHeader />
-      <main className="mx-auto max-w-[760px] px-5 py-8">
+      <main
+        id={MAIN_CONTENT_ID}
+        tabIndex={-1}
+        className="mx-auto max-w-[760px] px-5 py-8"
+      >
         {state === "loading" && <ProfileSkeleton />}
-        {state === "notfound" && <NotFoundBody readError={readError} />}
+        {state === "notfound" &&
+          (readError ? (
+            <ReadErrorBody onRetry={() => setAttempt((n) => n + 1)} />
+          ) : (
+            <NotFoundBody />
+          ))}
         {(state === "empty" || state === "populated") && profile && (
           <>
             <IdentityHeader profile={profile} isOwner={isOwner} />
@@ -292,7 +313,7 @@ function IdentityHeader({
   profile: PublicContributor;
   isOwner: boolean;
 }) {
-  const initial = profile.username.slice(0, 1).toUpperCase();
+  const initial = nameInitial(profile.username);
   return (
     <header className="flex items-center gap-4">
       {profile.avatarUrl ? (
@@ -333,20 +354,33 @@ function IdentityHeader({
 
 // ── §3.4 not-found (unknown username OR `@prototype`, AC3/AC4). Same body for both — the stub is
 // not profiled, not explained (Decision 4): a clear, calm page, never a 500 / blank / stack trace.
-function NotFoundBody({ readError }: { readError: boolean }) {
+function NotFoundBody() {
   return (
     <div className="py-10">
       <h1 className="plus-disp text-2xl font-bold text-ink-plus">No such contributor</h1>
       <p className="mt-2 text-sm text-ink2">
-        {readError
-          ? "Couldn't load that contributor right now — please try again."
-          : "We couldn't find a contributor with that username."}
+        We couldn&apos;t find a contributor with that username.
       </p>
       <p className="mt-3 text-sm">
         <Link href="/" className="text-link underline">
           Back home
         </Link>
       </p>
+    </div>
+  );
+}
+
+/** The profile couldn't be read: its own headline, and a way to try again without a reload. */
+function ReadErrorBody({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="py-10">
+      <h1 className="plus-disp mb-2 text-2xl font-bold text-ink-plus">
+        Couldn&apos;t load this profile
+      </h1>
+      <LoadFailure
+        message="Something went wrong loading this contributor's curations."
+        onRetry={onRetry}
+      />
     </div>
   );
 }

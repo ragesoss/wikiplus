@@ -90,14 +90,25 @@ export function CurationChips({
  * Returns `null` when the note is empty (§6 empty-note guard) — the caller's expander then has
  * nothing to expand to.
  */
-export function CuratorNote({ clip }: { clip: Clip }) {
+export function CuratorNote({
+  clip,
+  preview = false,
+}: {
+  clip: Clip;
+  /** Show the first three lines only — for a card that links to the full curation. */
+  preview?: boolean;
+}) {
   if (!clip.contextNote) return null;
   return (
     <div className="mt-2 border-l-4 border-brand bg-surface-2 py-2 pl-3 pr-2">
       <p className="text-[10px] font-bold uppercase tracking-wide text-violet">
         Curator note
       </p>
-      <p className="mt-0.5 text-[12px] leading-snug text-ink2">
+      <p
+        className={`mt-0.5 text-[12px] leading-snug text-ink2 ${
+          preview ? "line-clamp-3" : ""
+        }`}
+      >
         {clip.contextNote}
       </p>
     </div>

@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { AuthControl } from "@/components/auth/AuthControl";
 import { Centerpiece } from "@/components/about/Centerpiece";
 import { DEFAULT_TITLE, TITLE_FIT_CAP } from "@/components/about/copy";
 import { SiteFooter } from "@/components/chrome/SiteFooter";
+import { MAIN_CONTENT_ID } from "@/components/chrome/SkipLink";
 import { SiteHeader } from "@/components/header/SiteHeader";
 import { listCuratedTopicsAction } from "@/lib/server/actions";
 
@@ -78,17 +80,39 @@ export default async function AboutPage({
 
       {/* The full-bleed theater field (one warm-dark room). The content is vertically centered in it so
           the composition floats in the room; the field fills the viewport below the slim flat header. */}
-      <main className="about-theater-field flex min-h-[calc(100vh-56px)] flex-col justify-center px-4 py-12 sm:py-16">
+      <main
+        id={MAIN_CONTENT_ID}
+        tabIndex={-1}
+        className="about-theater-field flex min-h-[calc(100vh-56px)] flex-col justify-center px-4 py-12 sm:py-16"
+      >
         <div className="mx-auto w-full max-w-[1400px]">
           <Centerpiece
             titlePool={titlePool}
             fallbackTitle={DEFAULT_TITLE}
             initialTitle={initialTitle}
           />
+          {/* Having read how it works, the reader is one press from doing it (docs/design/
+              ux-joy-pass.md §9). Below the composition, so the poster's geometry is its own. White
+              lines on the dark room: an ink border and offset shadow would not read here. */}
+          <div className="mt-12 flex flex-wrap justify-center gap-4">
+            <Link
+              href="/"
+              className="inline-flex min-h-[48px] items-center gap-2 border-2 border-white bg-brand px-5 py-2.5 text-base font-bold text-white hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+            >
+              Find a topic <span aria-hidden>→</span>
+            </Link>
+            <Link
+              href="/recent"
+              className="inline-flex min-h-[48px] items-center border-2 border-white/70 px-5 py-2.5 text-base font-bold text-white hover:border-white hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+            >
+              See recent curations
+            </Link>
+          </div>
         </div>
       </main>
 
-      <SiteFooter containerClassName="mx-auto max-w-[1400px] px-4" />
+      {/* The footer keeps the header's column, so the logo and the first link share an edge. */}
+      <SiteFooter containerClassName="mx-auto max-w-[1200px] px-5" />
     </>
   );
 }

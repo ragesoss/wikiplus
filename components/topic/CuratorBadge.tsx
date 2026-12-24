@@ -3,6 +3,7 @@ import {
   contextByAccessibleName,
   isStubCurator,
 } from "@/lib/curation/curator-attribution";
+import { nameInitial } from "@/lib/ui/nameInitial";
 import { contributorHref } from "@/lib/wiki/topicRoute";
 
 // The compact curator credit for a curated General-strip tile (design general-strip-fullbleed.md §2.1).
@@ -22,7 +23,7 @@ export function CuratorBadge({
 }) {
   if (isStubCurator(curatedBy)) return null;
   const username = curatedBy as string;
-  const initial = username.slice(0, 1).toUpperCase();
+  const initial = nameInitial(username);
   return (
     <Link
       href={contributorHref(username)}
