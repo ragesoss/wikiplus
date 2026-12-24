@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ContributorClip } from "@/lib/data/types";
 import { AccuracyChip, StanceChip } from "@/components/topic/Chips";
 import { CreatorCredit } from "@/components/topic/CreatorCredit";
+import { HeldMarking } from "@/components/topic/HeldMarking";
 import { VideoThumb } from "@/components/topic/VideoThumb";
 import { topicHref } from "@/lib/wiki/topicRoute";
 
@@ -62,6 +63,8 @@ export function ProfileClipRow({
       {/* §5.2 creator credit — links OUT to the platform (CURATION §5.2, unchanged; the OUT half
           of the distinctness pair). The clip card's own credit. */}
       <CreatorCredit video={clip} className="mt-2" />
+
+      {clip.held && <HeldMarking />}
 
       {/* §5.3 chips + context note — reused unchanged from the clip card. */}
       <div className="mt-2 flex flex-wrap gap-1.5">

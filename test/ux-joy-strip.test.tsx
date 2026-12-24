@@ -409,6 +409,29 @@ describe("A creator we know only by name (AC9)", () => {
   });
 });
 
+describe("A video in review on its curator's page", () => {
+  const row = (held?: true) =>
+    render(
+      <ProfileClipRow
+        clip={{ ...clip, held, topicTitle: "Cat" }}
+        onPlay={vi.fn()}
+      />,
+    );
+
+  it("says so, above its chips and note", () => {
+    row(true);
+    const marking = screen.getByText("In review · not yet vouched");
+    expect(
+      marking.compareDocumentPosition(screen.getByText("Curator note")),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("and one that passed says nothing", () => {
+    row();
+    expect(screen.queryByText(/In review/)).toBeNull();
+  });
+});
+
 describe("The overview card (AC10)", () => {
   const card = (suggestionCount: number, over = {}) =>
     render(
