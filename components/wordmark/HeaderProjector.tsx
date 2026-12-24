@@ -31,7 +31,7 @@
 // inline geometry numbers at the call site. The DYNAMIC behavior (live column-ratio measurement,
 // runtime re-projection) is NOT implemented — only the API shape.
 
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { computeWordmarkAnchor, DEFAULT_NARROW_BELOW } from "@/lib/header/anchor";
 
 // ── The four tiers (design §5.1 / VISUAL_IDENTITY §6.2). ──────────────────────
@@ -592,7 +592,6 @@ export function HeaderProjector({
   // measure — it comes from the shrink-to-fit Lockup). SSR/first paint uses the tight WIKI_W_EST
   // (~95px) + a sensible cw fallback so it is correct without JS; the measure refines it.
   const wikiRef = useRef<HTMLSpanElement>(null);
-  const bandRef = useRef<HTMLDivElement>(null);
   const [apertureX, setApertureX] = useState<number>(APERTURE_X_EST);
   const [cw, setCw] = useState<number>(CW_FALLBACK);
   // FIRST PAINT (docs/design/ux-joy-pass.md §4.1): the server can't know the band's width, so until
@@ -620,10 +619,14 @@ export function HeaderProjector({
   // Track the band's real width (resize-aware) so the beam stays true-scale to the actual viewport
   // and the apex tracks the layout-driven aperture. The centered ↔ left-anchored decision is made
   // from `cw` against the `narrowBelow` threshold by `computeWordmarkAnchor` below (#144).
-  useLayoutEffect(() => {
+  //
+  // The header has three forms, each with its own element: the full band, the small mark (`squeeze`), and
+  // the empty layer while the phone search is open (`suppressWordmark`). This ref goes on all three, and
+  // the measuring moves with it, so the header still fits after a phone is turned. React attaches a ref
+  // in the same step as a layout effect, before the browser paints.
+  const measureRef = useCallback((el: HTMLElement | null) => {
+    if (!el) return;
     const measure = () => {
-      const el = bandRef.current;
-      if (!el) return;
       const w = el.getBoundingClientRect().width;
       // Guard on w>0: jsdom (and pre-layout) reports 0 — keep the SSR fallback (centered desktop)
       // rather than flip to narrow on a bogus zero width.
@@ -633,17 +636,13 @@ export function HeaderProjector({
       }
     };
     measure();
-    let ro: ResizeObserver | undefined;
-    if (typeof ResizeObserver !== "undefined" && bandRef.current) {
-      ro = new ResizeObserver(measure);
-      ro.observe(bandRef.current);
-    } else if (typeof window !== "undefined") {
+    if (typeof ResizeObserver === "undefined") {
       window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
     }
-    return () => {
-      if (ro) ro.disconnect();
-      else if (typeof window !== "undefined") window.removeEventListener("resize", measure);
-    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, []);
 
   // The live apex x in px (= the aperture x), via the pure placement helper (lib/header/anchor.ts —
@@ -690,6 +689,7 @@ export function HeaderProjector({
   if (scrollAware && suppressWordmark) {
     return (
       <div
+        ref={measureRef}
         aria-hidden="true"
         className={`header-projector forced-colors-flat pointer-events-none ${className}`}
       />
@@ -757,7 +757,7 @@ export function HeaderProjector({
   if (scrollAware && squeeze) {
     return (
       <div className={`header-projector forced-colors-flat pointer-events-none ${className}`}>
-        <div className="relative w-full" style={{ minHeight: cyMid * 2 }}>
+        <div ref={measureRef} className="relative w-full" style={{ minHeight: cyMid * 2 }}>
           <a
             href={href ?? "/"}
             aria-label={accessibleName}
@@ -798,7 +798,7 @@ export function HeaderProjector({
         }}
       >
         {/* The full-bleed two-temperature header band. min-height holds the flare room. */}
-        <div ref={bandRef} className="projector-band relative w-full" style={{ minHeight: burnY }}>
+        <div ref={measureRef} className="projector-band relative w-full" style={{ minHeight: burnY }}>
           {/* cool fluorescent field above the burn boundary. #96 crux (§4.2): on the scroll-aware
               host the boundary is the LIVE band height (`--topic-burn-y`), not a fixed `burnY`, so
               the cool→white internal edge is pinned to the band's bottom edge at every `p` and no
