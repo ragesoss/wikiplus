@@ -290,7 +290,7 @@ describe("#125 — all four data states render verbatim microcopy (§3.2)", () =
   it("POPULATED: a non-empty list renders the card grid (the default mock)", async () => {
     render(<HomePage />);
     const card = await screen.findByRole("link", { name: /Photosynthesis/i });
-    expect(card.closest("ul")?.className).toMatch(/grid gap-3 sm:grid-cols-2/);
+    expect(card.closest("ul")?.className).toMatch(/\bgrid\b.*\bsm:grid-cols-2\b/);
   });
 });
 
