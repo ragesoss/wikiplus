@@ -1,16 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
 import { LOGIN_FAILED_COOKIE } from "../lib/auth/login-failure";
 
-// In a feed, the whole video, its title, its creator, and the way to the next video are in view together, in every
-// window from 320 × 568 up. Under a status message, the video, the title, and the way on still are
-// (docs/specs/ux-joy-pass.md AC4). It takes a real browser: what is tested is the layout.
+// In a feed, the whole video, its title, the first line of the curator's note, and the way to the next video are in
+// view together, in every window from 320 × 568 up. Under a status message, the video, the title, and the way on
+// still are (docs/specs/ux-joy-pass.md AC4). It takes a real browser: what is tested is the layout.
 
 const WINDOWS = [
   [320, 568],
+  [360, 560],
   [375, 553],
   [390, 664],
   [390, 844],
   [568, 320],
+  [844, 390],
   [768, 1024],
   [820, 620],
   [900, 600],
@@ -46,11 +48,10 @@ const look = (page: Page, shape: "landscape" | "vertical") =>
       box(el).left >= -1 &&
       box(el).right <= window.innerWidth + 1;
 
-    // The part of the panel that scrolls: the title, then the creator, the chips, and the note in one box.
+    // The part of the panel that scrolls: the title, then the curation card, where the note comes first.
     const panel = item.querySelector(".feed-panel > div")!;
     const [title, curation] = panel.children;
     const words = document.createTreeWalker(curation, NodeFilter.SHOW_TEXT);
-    const creator = words.nextNode()!;
     while (words.nextNode()!.textContent !== "Curator note");
     const note = words.nextNode()!;
     const inPanel = ({ top, bottom }: DOMRect) =>
@@ -67,7 +68,6 @@ const look = (page: Page, shape: "landscape" | "vertical") =>
       panel: inView(panel),
       panelIsBeside: box(panel).left >= box(frame).right - 1,
       title: inPanel(box(title)),
-      creator: inPanel(firstLine(creator)),
       note: inPanel(firstLine(note)),
       next: inView(next),
       nextInReach: next.contains(
@@ -79,7 +79,7 @@ const look = (page: Page, shape: "landscape" | "vertical") =>
   }, shape);
 
 for (const withMessage of [false, true])
-  test(`a feed shows the whole video, whose it is, and the way on${withMessage ? ", with the longest message there is" : ""} (AC4)`, async ({
+  test(`a feed shows the whole video, ${withMessage ? "its title, and the way on, with the longest message there is" : "what its curator says, and the way on"} (AC4)`, async ({
     page,
     context,
     baseURL,
@@ -116,9 +116,7 @@ for (const withMessage of [false, true])
           pageScrolls: false,
         });
         if (!withMessage || !low) expect(seen.title, where).toBe(true);
-        if (!withMessage) expect(seen.creator, where).toBe(true);
-        if (!withMessage && !low && (beside || height >= 760))
-          expect(seen.note, where).toBe(true);
+        if (!withMessage) expect(seen.note, where).toBe(true);
         expect(seen.shape, where).toBeCloseTo(
           shape === "landscape" ? 16 / 9 : 9 / 16,
           1,

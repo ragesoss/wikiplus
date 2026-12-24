@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import type { ContributorClip } from "@/lib/data/types";
-import { CurationBlock } from "@/components/topic/CurationBlock";
+import { CreatorCredit } from "@/components/topic/CreatorCredit";
+import {
+  CurationChips,
+  CurationContextBy,
+  CuratorNote,
+} from "@/components/topic/CurationBlock";
+import { HeldMarking } from "@/components/topic/HeldMarking";
 import { UpvoteControl } from "@/components/topic/UpvoteControl";
 import { ClipStage } from "@/components/recent/ClipStage";
 import { topicHref } from "@/lib/wiki/topicRoute";
@@ -16,17 +22,17 @@ import { topicHref } from "@/lib/wiki/topicRoute";
 //     (owned by the parent — single active player + auto-pause, §3.3) the embed takes the poster's
 //     place in the SAME box. The frame is sized to the stage in both directions, so the video is
 //     never cropped, whatever the window's shape.
-//   • The curation panel (§2.1 / §2.2): the clip caption, then the shared `CurationBlock` rendered
-//     VERBATIM (signedIn, NO onJoin — §6.4), then the read-only upvote count (§6.2). That part is the
-//     item's sole internal scroll region (§3.1). Beneath it, always in view, the pinned row: the way
-//     to the topic (§2.4) and the way to the next curation (docs/design/ux-joy-pass.md §3.4).
+//   • The curation panel (§2.1 / §2.2): the clip caption, then the curation card with the note first,
+//     then the read-only upvote count (§6.2). That part is the item's sole internal scroll region
+//     (§3.1), and its spacing leaves the note's first line in view in every window. Beneath it, always
+//     in view, the pinned row: the way to the topic (§2.4) and the way to the next curation
+//     (docs/design/ux-joy-pass.md §3.4).
 
 const STEP_BUTTON =
   "inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1 border-2 border-hardbox bg-surface-raised px-3 text-sm font-bold text-ink-plus hover:shadow-[2px_2px_0_var(--color-hardbox-offset)]";
 
 export function RecentFeedItem({
   clip,
-  signedIn,
   index,
   total,
   isPlaying,
@@ -36,7 +42,6 @@ export function RecentFeedItem({
   registerStage,
 }: {
   clip: ContributorClip;
-  signedIn: boolean;
   /** 1-based position, for the item's accessible label ("…, curation N of M"). */
   index: number;
   /** Total loaded count, for the accessible label (it grows as pages load — honest "of N so far"). */
@@ -72,17 +77,27 @@ export function RecentFeedItem({
       </div>
 
       <div className="feed-panel bg-[var(--color-content-white)]">
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
           {/* The caption — the clip's own title, bold, ≤2 lines (§2.2 item 2). Distinct from the
-              CurationBlock's creator credit. */}
+              card's creator credit. */}
           <p className="line-clamp-2 text-[15px] font-bold leading-snug text-ink-plus">
             {clip.caption}
           </p>
 
-          {/* The shared curation block, VERBATIM (§2.1): creator credit → held marking → chips → full
-              note → "context by @curator". signedIn keeps it honest; NO onJoin so no join nudge in
-              the feed (§6.4) — the feed's join path is the topic link + header auth. */}
-          <CurationBlock clip={clip} signedIn={signedIn} />
+          {/* The curation card (§2.1): the parts the topic page uses, in the feed's own order. The note
+              comes first, because it says what a video nobody asked for is worth, and a phone has room
+              for little else. The creator stands below the line: above it is what the curator says,
+              below it whose video this is. No join nudge (§6.4): the feed's join path is the topic
+              link + header auth. */}
+          <div className="mt-2 border-2 border-hardbox bg-surface-raised p-3 text-left [&>:first-child]:mt-0">
+            {clip.held && <HeldMarking />}
+            <CuratorNote clip={clip} />
+            <CurationContextBy clip={clip} />
+            <CurationChips clip={clip} />
+            <div className="mt-3 border-t border-hardbox/15 pt-3">
+              <CreatorCredit video={clip} />
+            </div>
+          </div>
 
           {/* Read-only social proof (§6.2): the static, non-interactive, unfocusable "N upvotes"
               label — the SAME read-only rendering UpvoteControl gives logged-out (signedIn=false

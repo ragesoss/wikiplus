@@ -10,7 +10,9 @@ import { HeldMarking } from "./HeldMarking";
 // surface's metadata, rendered by BOTH the desktop `PlayerModal` and the mobile
 // `MobilePlayerDock`. It is the rail `ClipCard`'s reading order lifted into the player (minus
 // the upvote/manage rows — the player is a read-only viewing surface): creator credit → held
-// marking → stance/accuracy chips → full "Curator note" → "context by" attribution.
+// marking → stance/accuracy chips → full "Curator note" → "context by" attribution. The feeds
+// (`RecentFeedItem`) and the home page's featured curation put the same pieces in an order of
+// their own.
 //
 // CURATION §1–§5: the note separates fact from the creator's opinion; the chips carry the
 // fact-vs-opinion signal; the creator credit is the CC BY-SA attribution (links OUT to the

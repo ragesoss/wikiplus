@@ -213,6 +213,34 @@ describe("AC4 — the feeds say what they are and how to move", () => {
     await act(async () => {});
   });
 
+  it("puts the curator's note first, and whose video it is last", async () => {
+    store.listRecentCurations.mockResolvedValue({
+      items: [clip("a"), clip("b", { held: true })],
+      nextCursor: null,
+    });
+    render(<RecentFeedView />);
+    const [published, held] = await screen.findAllByRole("article");
+    const inOrder = (item: HTMLElement, texts: (string | RegExp)[]) => {
+      const parts = texts.map((text) => within(item).getByText(text));
+      for (const [i, part] of parts.slice(1).entries())
+        expect(
+          parts[i].compareDocumentPosition(part) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+          `${texts[i + 1]} comes after ${texts[i]}`,
+        ).toBeTruthy();
+    };
+    const card = (id: string) => [
+      "Curator note",
+      `Note for ${id}`,
+      "Ragesoss",
+      /explainer/i,
+      "Maker",
+    ];
+    inOrder(published, ["Clip a", ...card("a")]);
+    // What a reader has to know before they take the note as vouched for comes before it.
+    inOrder(held, ["Clip b", "In review · not yet vouched", ...card("b")]);
+  });
+
   it("Next goes to the following curation's play button, then to the end; Previous goes back", async () => {
     store.listRecentCurations.mockResolvedValue({
       items: [clip("a"), clip("b")],

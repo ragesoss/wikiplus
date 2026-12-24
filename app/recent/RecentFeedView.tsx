@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { focusMainContent } from "@/components/chrome/SkipLink";
 import {
@@ -121,10 +120,6 @@ function useReducedMotion(): boolean {
 }
 
 export function RecentFeedView({ scope = recentScope }: { scope?: FeedScope }) {
-  // The signed-in viewer (already-authenticated client session — no read-path cost). Used ONLY to
-  // pass `signedIn` to the CurationBlock (it renders the same feed either way — §6.3); never a gate.
-  const { data: session } = useSession();
-  const signedIn = typeof session?.user?.contributorId === "number";
   const reduced = useReducedMotion();
 
   const [feedState, setFeedState] = useState<FeedState>("loading");
@@ -353,7 +348,6 @@ export function RecentFeedView({ scope = recentScope }: { scope?: FeedScope }) {
           <li key={clip.id} className="h-full snap-start">
             <RecentFeedItem
               clip={clip}
-              signedIn={signedIn}
               index={i + 1}
               total={items.length}
               isPlaying={playingId === clip.id}
