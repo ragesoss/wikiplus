@@ -113,7 +113,8 @@ came for, which is the videos.
 
 ### Curating
 - **AC15. Adding by link.** Pressing Enter in the link field looks the video up. Pasting a link we
-  recognize looks it up without another click.
+  recognize looks it up without another click. A short share link, such as the one TikTok's "Copy link"
+  gives on a phone, gets an answer that says how to turn it into one we can use.
 - **AC16. Notes are safe.** Closing the curate, add, or edit window with an unsaved note asks before
   discarding it, and so does leaving the page. Looking up another link keeps the note.
 - **AC29. The cursor stays put.** While a window is open, nothing but the reader moves the focus in it:
@@ -185,4 +186,6 @@ When analytics arrive, watch the share of topic visits that play a video, and ho
   Indigo Press identity, not replacing it.
 - **Follow-up:** `/about/data` does not mention that watched topics are stored. The wording is
   canonical, so the owner should approve any change.
+- **Follow-up:** follow a short share link to its video on the server, so that nobody has to. It needs a
+  request to TikTok with its own security review, and a test against the real site.
 - **Follow-up:** decide whether to load the design's fonts (Source Sans and Open Sans) site-wide.

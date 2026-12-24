@@ -370,6 +370,11 @@ the newest curation:
 
 - **Add by link (AC15).** Enter looks the link up. Pasting a recognized YouTube, TikTok, or Instagram
   link looks it up at once. The "Fetch details" button stays.
+- **Short share links (AC15).** `vm.tiktok.com/…`, `vt.tiktok.com/…`, `tiktok.com/t/…`, and
+  `instagram.com/share/…` don't say which video they lead to. Pasting one answers at once, in the same red
+  box as an unrecognized link: "This is a short share link, and we can't tell which video it leads to. Paste
+  it into your browser's address bar, then copy the full address that appears." `/contribute` says the same.
+- **YouTube live links** (`youtube.com/live/…`) are recognized like any other.
 - **Unsaved note (AC16).** If the note has text that isn't saved, then Esc, a click outside, ✕, Cancel,
   and the browser's Back show a panel over the window, with the note still visible behind it. The
   buttons are **Keep writing** (focused) and **Discard**. Esc or a click outside means keep writing, and
