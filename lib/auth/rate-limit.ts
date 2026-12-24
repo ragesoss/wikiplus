@@ -43,6 +43,7 @@ export type WriteKind =
   | "upsert"
   | "upvote"
   | "dismiss"
+  | "undismiss"
   | "edit"
   | "delete"
   // D5b (issue #58): the two role-gated review-hold writes. Counted gated writes like the rest —

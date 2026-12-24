@@ -108,6 +108,7 @@ export function buildDataMock() {
     // Issue #159: set/clear the "marked complete" flag (reference impl over localStorage).
     setTopicClosedToSuggestions: (qid: string, closed: boolean) =>
       local.setTopicClosedToSuggestions(qid, closed),
+    getTopicPage: (qid: string) => local.getTopicPage(qid),
     listClips: (qid: string) => local.listClips(qid),
     listCandidates: (qid: string) => local.listCandidates(qid),
     suggestCandidates: (input: Parameters<typeof runCandidatePipeline>[0]) =>
@@ -120,6 +121,8 @@ export function buildDataMock() {
     deleteClip: (id: string) => local.deleteClip(id),
     recordDismissal: (input: Parameters<typeof local.recordDismissal>[0]) =>
       local.recordDismissal(input),
+    undoDismissal: (input: Parameters<typeof local.undoDismissal>[0]) =>
+      local.undoDismissal(input),
     dismissedKeys: (qid: string) => local.dismissedKeys(qid),
   };
   return {

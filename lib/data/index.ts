@@ -23,6 +23,8 @@ import {
   setTopicClosedToSuggestionsAction,
   setTopicHeroAction,
   toggleUpvoteAction,
+  topicPageAction,
+  undoDismissalAction,
   updateClipAction,
   upsertTopicAction,
   votedClipIdsAction,
@@ -64,6 +66,7 @@ const clientStore: DataStore = {
   // the write CURATOR-only (reject a logged-out caller) + enforces eligibility server-side. The
   // host's optimistic-with-rollback toggle calls this — never a client role flag.
   setTopicHero: (qid, clipId) => setTopicHeroAction(qid, clipId),
+  getTopicPage: (topicQid) => topicPageAction(topicQid),
   listClips: (topicQid) => listClipsAction(topicQid),
   // Seeded/fallback candidates are not DB rows (ARCHITECTURE: candidates are computed +
   // cached, only promote/dismiss persists). The server returns []; the live pipeline below
@@ -124,6 +127,7 @@ const clientStore: DataStore = {
   toggleUpvote: (clipId) => toggleUpvoteAction(clipId),
   votedClipIds: (clipIds) => votedClipIdsAction(clipIds),
   recordDismissal: (input) => recordDismissalAction(input),
+  undoDismissal: (input) => undoDismissalAction(input),
   dismissedKeys: (topicQid) => dismissedKeysAction(topicQid),
   // Issue #143: the per-user skin preference write. The client forwards only the chosen skin value —
   // the boundary resolves the contributor (the seam's `contributorId` param is server-internal,

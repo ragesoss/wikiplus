@@ -9,6 +9,7 @@ import type {
   PublicContributor,
   RecentCurationsPage,
   Topic,
+  TopicPageData,
   TopicWithStats,
   UpvoteToggle,
   WatchlistCurationsPage,
@@ -161,6 +162,14 @@ export class LocalStorageDataStore implements DataStore {
     return read<Clip>(CLIPS_KEY)
       .filter((c) => c.topicQid === topicQid && !isRemoved(c))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async getTopicPage(topicQid: string): Promise<TopicPageData> {
+    return {
+      topic: await this.getTopic(topicQid),
+      clips: await this.listClips(topicQid),
+      dismissedKeys: await this.dismissedKeys(topicQid),
+    };
   }
 
   async listCandidates(topicQid: string): Promise<Candidate[]> {
@@ -449,6 +458,20 @@ export class LocalStorageDataStore implements DataStore {
       all.push({ k });
       write(DISMISSED_KEY, all);
     }
+  }
+
+  // One browser, one person: every dismissal here is the caller's own, so undoing always succeeds.
+  async undoDismissal(input: {
+    topicQid: string;
+    platform: string;
+    videoId: string;
+  }): Promise<boolean> {
+    const k = `${input.topicQid}|${input.platform}|${input.videoId}`;
+    write(
+      DISMISSED_KEY,
+      read<{ k: string }>(DISMISSED_KEY).filter((e) => e.k !== k)
+    );
+    return true;
   }
 
   async dismissedKeys(topicQid: string): Promise<string[]> {

@@ -6,6 +6,7 @@ import type {
   PublicContributor,
   RecentCurationsPage,
   Topic,
+  TopicPageData,
   TopicWithStats,
   UpvoteToggle,
   WatchlistCurationsPage,
@@ -82,6 +83,11 @@ export interface DataStore {
    */
   setTopicHero(qid: string, clipId: string | null): Promise<Topic>;
 
+  /**
+   * Everything the Topic page reads about one topic, in one request: `getTopic`, `listClips`, and
+   * `dismissedKeys` together. Anonymous and the same for every viewer.
+   */
+  getTopicPage(topicQid: string): Promise<TopicPageData>;
   /** Curated clips for a topic. Empty ⇒ the page renders the empty/uncurated state. */
   listClips(topicQid: string): Promise<Clip[]>;
   /**
@@ -353,6 +359,20 @@ export interface DataStore {
     },
     contributorId?: number
   ): Promise<void>;
+  /**
+   * Take back a dismissal, for everyone. Only the person who recorded it can: the store deletes the
+   * record only where it belongs to `contributorId` (the boundary passes the signed-in contributor).
+   * Resolves `true` when the candidate is no longer hidden, `false` when someone else's record still
+   * hides it. Asking twice is harmless.
+   */
+  undoDismissal(
+    input: {
+      topicQid: string;
+      platform: string;
+      videoId: string;
+    },
+    contributorId?: number
+  ): Promise<boolean>;
   /** The set of dismissed `platform:videoId` keys for a topic (for filtering candidates). */
   dismissedKeys(topicQid: string): Promise<string[]>;
 }

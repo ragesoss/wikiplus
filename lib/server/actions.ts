@@ -8,6 +8,7 @@ import type {
   PublicContributor,
   RecentCurationsPage,
   Topic,
+  TopicPageData,
   TopicWithStats,
   UpvoteToggle,
   WatchlistCurationsPage,
@@ -159,6 +160,11 @@ export async function listCuratedTopicsAction(): Promise<TopicWithStats[]> {
 
 export async function getTopicAction(qid: string): Promise<Topic | null> {
   return store().getTopic(qid);
+}
+
+/** The Topic page's one read: the topic, its curated clips, and its hidden suggestions. Anonymous. */
+export async function topicPageAction(qid: string): Promise<TopicPageData> {
+  return store().getTopicPage(qid);
 }
 
 export async function getTopicByTitleAction(
@@ -750,6 +756,26 @@ export async function recordDismissalAction(input: {
   await checkWriteRateLimit(db, contributorId);
   await store().recordDismissal(input, contributorId);
   await recordWriteEvent(db, contributorId, "dismiss");
+}
+
+/**
+ * Undo a "Not relevant" (docs/TOPIC_PAGE_DESIGN.md, "Status message"). The gate→limit→write contract of
+ * every other counted write applies: an anonymous or expired caller is rejected before any DB touch, and
+ * an over-cap caller changes nothing. The store removes the record only where it belongs to the signed-in
+ * contributor, so one person can never bring back what another hid. Resolves `false` when someone else's
+ * record still hides the candidate.
+ */
+export async function undoDismissalAction(input: {
+  topicQid: string;
+  platform: string;
+  videoId: string;
+}): Promise<boolean> {
+  const { contributorId } = await requireContributor();
+  const db = getDb();
+  await checkWriteRateLimit(db, contributorId);
+  const restored = await store().undoDismissal(input, contributorId);
+  await recordWriteEvent(db, contributorId, "undismiss");
+  return restored;
 }
 
 export async function dismissedKeysAction(topicQid: string): Promise<string[]> {

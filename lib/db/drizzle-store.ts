@@ -22,6 +22,7 @@ import type {
   PublicContributor,
   RecentCurationsPage,
   Topic,
+  TopicPageData,
   TopicWithStats,
   UpvoteToggle,
   WatchlistCurationsPage,
@@ -319,6 +320,15 @@ export class DrizzleDataStore implements DataStore {
       .from(clipVote)
       .where(eq(clipVote.clipId, clipId));
     return baseline + Number(voteRows[0]?.n ?? 0);
+  }
+
+  async getTopicPage(topicQid: string): Promise<TopicPageData> {
+    const [topicRecord, clips, dismissedKeys] = await Promise.all([
+      this.getTopic(topicQid),
+      this.listClips(topicQid),
+      this.dismissedKeys(topicQid),
+    ]);
+    return { topic: topicRecord, clips, dismissedKeys };
   }
 
   async listCandidates(_topicQid: string): Promise<Candidate[]> {
@@ -769,6 +779,38 @@ export class DrizzleDataStore implements DataStore {
           dismissedCandidate.providerVideoId,
         ],
       });
+  }
+
+  async undoDismissal(
+    input: {
+      topicQid: string;
+      platform: string;
+      videoId: string;
+    },
+    contributorId?: number
+  ): Promise<boolean> {
+    const topicId = await this.topicIdForQid(input.topicQid);
+    if (topicId === null) return true; // an unknown topic hides nothing
+    const ownerId = contributorId ?? (await getStubContributorId(this.db));
+    if (ownerId === null) {
+      throw new Error("undoDismissal: no contributor to match the record to.");
+    }
+    const thisCandidate = and(
+      eq(dismissedCandidate.topicId, topicId),
+      eq(dismissedCandidate.provider, input.platform),
+      eq(dismissedCandidate.providerVideoId, input.videoId)
+    );
+    // The ownership check is part of the delete, so there is no gap between checking and deleting.
+    await this.db
+      .delete(dismissedCandidate)
+      .where(and(thisCandidate, eq(dismissedCandidate.contributorId, ownerId)));
+    // A record that survives belongs to someone else, and the candidate stays hidden.
+    const remaining = await this.db
+      .select({ id: dismissedCandidate.id })
+      .from(dismissedCandidate)
+      .where(thisCandidate)
+      .limit(1);
+    return remaining.length === 0;
   }
 
   async dismissedKeys(topicQid: string): Promise<string[]> {

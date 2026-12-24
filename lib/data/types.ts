@@ -226,6 +226,17 @@ export interface UpvoteToggle {
 }
 
 /**
+ * What the Topic page asks the server for, in one request: the topic's own record, its curated clips,
+ * and the suggestions hidden as not relevant (`platform:videoId` keys). Browsers send Server Actions one
+ * at a time, so separate reads would queue behind each other and delay the first video.
+ */
+export interface TopicPageData {
+  topic: Topic | null;
+  clips: Clip[];
+  dismissedKeys: string[];
+}
+
+/**
  * A clip as listed on a contributor's PUBLIC PROFILE (issue #54 / D3, AC1). It is an ordinary
  * `Clip` carried OUT of its Topic-page setting, so it additionally names its parent topic for
  * the profile row's "On <Topic>" link (design §5.1): the topic title (display) drives the link
