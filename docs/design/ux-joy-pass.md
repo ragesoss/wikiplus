@@ -142,7 +142,8 @@ each other.
   and up. Touch readers swipe.
 - **Resting place.** A swipe, a wheel, or a button press comes to rest with a card (or the search
   buttons that lead an uncurated row) at the content edge, never halfway through one. The row always
-  opens at its beginning.
+  opens at its beginning, and stays there when something comes in ahead of its first item (the search
+  buttons arrive with the reader's session; a newly curated video goes first).
 - **Curator badge.** The note keeps enough space on its right for the badge, so no words sit under it.
   The badge shows the first letter or number of the name, skipping a leading "@".
 - **Even cards.** Curated cards in the row share one height, and notes line up along the bottom.

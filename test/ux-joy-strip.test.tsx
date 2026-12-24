@@ -183,6 +183,40 @@ describe("The strip's buttons (AC7)", () => {
   });
 });
 
+describe("The strip's beginning (AC7)", () => {
+  const items = (...names: string[]) => (
+    <StripRow prefersReduced>
+      {names.map((name) => (
+        <li key={name}>{name}</li>
+      ))}
+    </StripRow>
+  );
+  const frame = () => new Promise((done) => requestAnimationFrame(done));
+  const snapping = () => screen.getByRole("list").style.scrollSnapType;
+
+  it("lets go of the first item while another comes in ahead of it", async () => {
+    const { rerender } = render(items("card"));
+    expect(snapping()).toBe("");
+    rerender(items("search buttons", "card"));
+    expect(snapping()).toBe("none");
+    await frame(); // The new item is laid out right after this one.
+    expect(snapping()).toBe("none");
+    await frame();
+    expect(snapping()).toBe("");
+  });
+
+  it("goes on resting on an item when something comes in after it, or once the reader has moved on", () => {
+    const { rerender } = render(items("card"));
+    rerender(items("card", "another"));
+    expect(snapping()).toBe("");
+    const row = screen.getByRole("list");
+    row.scrollLeft = 300;
+    fireEvent.scroll(row);
+    rerender(items("search buttons", "card", "another"));
+    expect(snapping()).toBe("");
+  });
+});
+
 describe("An empty General strip (AC8, AC30)", () => {
   const strip = (over: Partial<Parameters<typeof GeneralStrip>[0]> = {}) =>
     render(

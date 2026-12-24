@@ -212,7 +212,8 @@ The button at an end the reader has reached goes away and hands its focus to the
 are for a mouse or trackpad at 768px and up: a finger swipes the row, and the keyboard brings each card
 into view by itself (`components/topic/StripRow.tsx`). A swipe, a wheel, or a press comes to rest with an
 item at the content edge. **Every item is a resting place**, including the Find more buttons that lead an
-uncurated row: the row always opens at its beginning.
+uncurated row: the row always opens at its beginning. It stays there when something comes in ahead of its
+first item, such as those buttons, which arrive with the reader's session.
 
 **One height.** The curated cards in the row share one height, with their notes lined up along the
 bottom.

@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -52,6 +53,24 @@ export function StripRow({
     return () => watcher.disconnect();
   }, [measure]);
   useEffect(measure);
+
+  // The row opens at its beginning, and stays there when something comes in ahead of its first item: the
+  // search buttons arrive with the reader's session, and a newly curated video goes first. Snapping would
+  // follow the item it rests on and leave the new one out of view, so it lets go while that is laid out.
+  const first = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const before = first.current;
+    first.current = el.firstElementChild;
+    if (!before || before === first.current || more.before) return;
+    el.style.scrollSnapType = "none";
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        el.style.scrollSnapType = "";
+      }),
+    );
+  });
 
   // The pressed button can be the one that leaves the page. Its partner takes the focus, so a keyboard
   // user isn't dropped at the top of the document.
