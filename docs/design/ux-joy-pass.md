@@ -633,8 +633,10 @@ nothing can be seen, so nothing can be reached either: the page and its header a
 docked again or closed, and "Skip to content" is gone. Tab goes from the play button straight to the player.
 
 **An on-screen keyboard is not a turned phone.** Some browsers make the window shorter while the keyboard is up,
-and then it is wider than it is tall. The player stays docked then: the window has kept its width, and somebody
-is typing. Filling the window would take the field away in the middle of a word.
+and then it is wider than it is tall. The player stays docked then, because filling the window would take the
+search field away in the middle of a word. The width tells the two apart: a phone on its side is at least 500 px
+wide, and an upright one never is. A window with a mouse has no such keyboard, so there any width counts, down
+to a page that is zoomed in to 400%.
 
 **In the strip**, moving to a card that is partly outside the row brings the whole card into view, clear of the
 "›" button. The browser alone leaves it there once 32 px of it show.
