@@ -292,6 +292,21 @@ this exact order and text. (Inline links named below; the rest is plain prose.)
 > logging in**. Reading stores no identity about you and sets no login cookie. The article text is
 > fetched straight from Wikipedia as you read it.
 >
+> As web servers usually do, ours writes a log. For each page it sends, that is the address of the page,
+> the time, your IP address, and which browser you use.
+>
+> **H2 — "What stays in your browser"**
+>
+> Logged in or not, your own browser keeps a few things for wiki+:
+>
+> - **What you were doing** — such as your place on a page, or a clip you haven't added yet. It goes when
+>   you close the tab.
+> - **Suggested videos** — the ones found for each topic you open, so they aren't looked up every time.
+>   They stay until you clear your browser's data for this site.
+> - **Your choice of light or dark** — for a year.
+> - **Cookies from the login software** — they are set even if you never log in, and they don't say who
+>   you are. They go when you close the browser.
+>
 > **H2 — "What logging in and contributing stores"**
 >
 > You only log in when you want to **contribute** — add a clip, write a context note, upvote, or rule
@@ -305,8 +320,8 @@ this exact order and text. (Inline links named below; the rest is plain prose.)
 > - **A session cookie** — a signed cookie in your browser that keeps you logged in. There is no
 >   server-side session record; signing out clears it.
 > - **Your curation contributions** — the clips and context notes you publish, the curation actions
->   you take (such as upvotes and ruled-out suggestions), and any reviewer role you may be granted.
->   Your published clips and notes are credited to your username.
+>   you take (such as upvotes and ruled-out suggestions), the time of each, and any reviewer role you
+>   may be granted. Your published clips and notes are credited to your username.
 > - **Your watchlist and your choice of light or dark** — the topics you watch, until you stop watching
 >   them, and the look you picked while logged in.
 >
@@ -328,7 +343,8 @@ this exact order and text. (Inline links named below; the rest is plain prose.)
 
 Mapping to the ACs:
 
-- **AC3 (accurate, four categories, no table names):** the four bullets are exactly **account /
+- **AC3 (accurate, four categories, no table names):** the four bullets under "What logging in and
+  contributing stores" are exactly **account /
   session cookie / curation contributions / watchlist and look** in plain language; the moderator
   flag, votes, dismissals, and the write-event ledger are **folded** into "the curation actions you
   take… and any reviewer role you may be granted" — per the Product spec's instruction not to enumerate
@@ -338,7 +354,8 @@ Mapping to the ACs:
   promise — consistent with `rowToPublicContributor` / the `PublicContributor` contract. It does not
   imply email is shown.
 - **AC5 (reading anonymous, explicit & true):** the "Reading is anonymous" section is unambiguous —
-  no login, no identity stored, no login cookie on the read path; and "You only log in when you want
+  no login, no identity stored, no login cookie on the read path. It also says what is there all the
+  same: the server's log, and what stays in the reader's own browser. And "You only log in when you want
   to contribute" makes the one write the inventory describes the *only* identity-creating act.
 - **AC6 (no overclaim, prototype framing):** the intro says it's a prototype, **not** a legal policy,
   and **explicitly disclaims** export/deletion requests rather than promising them. The closing line

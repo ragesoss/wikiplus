@@ -251,7 +251,8 @@ a suggestion, watching, "Mark topic complete", and "Make hero" all hang on that 
   description differs from the article's, it is brought up to date. Otherwise nothing is saved.
 - It waits for both the article and the topic's own data, so it knows what is already there. A signed-out
   reader saves nothing and asks for nothing.
-- Without a short description in the article, the one on record stays.
+- Without a short description in the article, the one on record stays. A line break inside one is a space, as it is
+  for Wikipedia's API, so the two can agree.
 - The page uses the record it just made, so every button works right away.
 - If making the record fails, the next save tries again first. Without a record, "Not relevant" and Watch
   would say they worked and save nothing.
@@ -261,9 +262,17 @@ a suggestion, watching, "Mark topic complete", and "Make hero" all hang on that 
   the two, it asks Wikipedia for the article under the title it was sent. If that article has the topic's Wikidata
   ID, its title and its description are saved. What the browser sent is only what to look for. If nothing would
   change, nobody is asked.
-- **No answer, or another article.** A topic that exists keeps its record, and whatever the reader was saving goes
-  on: a note must never wait for a title. A topic that is new isn't made, so the save fails with the words it always
-  had ("Couldn't publish…"), the note stays, and trying again asks again. Wikipedia gets five seconds.
+- **A note never waits for a title.** For a topic on record, the server answers with the record it has and asks
+  Wikipedia afterwards. A new title or description is there for the next reader. Without an answer, or with another
+  article's, the record stays as it is.
+- **A new topic waits, but only once.** Without an answer it isn't made, so the save fails with the words it always
+  had ("Couldn't publish…"), the note stays, and trying again asks again. Wikipedia gets five seconds. The page is
+  already making the record when the reader starts, so whatever they save meanwhile waits for that same answer and
+  doesn't ask for one of its own. A link they follow opens at once.
+- **Only an article is a topic.** Categories, help pages, and the like have Wikidata IDs, too. The server doesn't
+  take them, and `/topic/Category:…` says that there is no such article.
+- **Saves that arrive together take turns at the write limit.** Checking it and counting are one step for a topic,
+  since each one can make the server ask Wikipedia.
 - The home page's "Recently curated" is ordered by each topic's newest video, then by title. A video that
   is held for review doesn't count. So the order agrees with "Latest curation" beside the intro: that
   video's topic comes first.
@@ -448,7 +457,7 @@ information.", without a way back. Leaving Wikipedia's permission page open for 
   silence for a logout.
 - **A page that can't be found again** (the browser kept no trace of it) gives way to the home page.
 - **What happened** gets to the page as one word in a cookie, which the page deletes when it reads it, and which
-  is gone after a minute anyway. It holds nothing about the reader, so what `/about/data` says stays true.
+  is gone after a minute anyway. It holds nothing about the reader, so `/about/data` doesn't name it.
 - `/contribute` looked for an error in its own address, where none ever arrived. It uses the message like every
   other page.
 
@@ -740,7 +749,7 @@ Wikipedia's own line breaks.
 |---|---|---|---|---|
 | Topic | §4.1 | §4.4 | §4.4 (suggestions), §4.7, §4.9 | §4.2–§4.6 |
 | Status message | Undo button disabled | nothing shown | problem type | §5.1 |
-| Feeds | existing skeleton under the name row | existing panel under the name row | existing panel with Try again | §3.4 |
+| Feeds | existing skeleton under the name row, with the note first (§3.4) | existing panel under the name row | existing panel with Try again | §3.4 |
 | Home curation | outline and bars | column absent | column absent | §6 |
 | Contents (phones) | skeleton | not shown without sections | not affected | closed, then open |
 
@@ -760,3 +769,5 @@ Wikipedia's own line breaks.
   and each line of it is compared with the boxes around it.
 - In the browser tests and the gallery, a stand-in answers the server's questions to Wikipedia, as fixtures already
   answer the browser's. The unit tests cover each kind of answer: this article, another one, none, an error, silence.
+- Two browser tests need the real server and database: a topic on record is watched at once while Wikipedia is
+  silent, and of a hundred saves sent at the same moment only as many go through as the write limit allows.

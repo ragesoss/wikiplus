@@ -74,6 +74,17 @@ list is flagged below.
 | **Watched topic** | `watchlist` row `(contributorId, topicId)` + `watched_at` — `lib/db/schema.ts`, `unique(contributor_id, topic_id)` | When the contributor watches a topic (`setWatchAction`); deleted when they stop | The contributor's choice | **No** — read only for the contributor themselves |
 | **Light or dark look** | `contributor.skinPreference` — `lib/db/schema.ts`, repeated in the session cookie | When the contributor switches the look while logged in (`setSkinPreferenceAction`) | The contributor's choice | **No** — never on a public path |
 | **Write-event** ledger (rate-limit audit) | `write_event` `(contributorId, kind, created_at)` — `lib/db/schema.ts:320–343` | One row per counted gated write | Server (rate limiter) | **No** — internal, never surfaced |
+| **Access log** — page address, time, IP address, browser | Caddy's log, on the server — `deploy/Caddyfile` | Every request, logged in or not | The web server | **No** |
+
+### What stays in the visitor's own browser
+
+| Datum | Where | Until |
+|---|---|---|
+| Place on a page; place to come back to after a login; suggestions reopened on a complete topic | The history entry and `sessionStorage` — `lib/ui/historyEntry.ts`, `app/topic/TopicView.tsx` | The tab is closed |
+| A half-written clip on `/contribute` | `sessionStorage` — `lib/ui/useDraft.ts` | It is added, or the tab is closed |
+| Suggested videos per topic | `localStorage` — `lib/candidates/cache.ts` | The visitor clears the site's data |
+| Light or dark look | The `wikiplus-skin` cookie — `lib/skin/client.ts` | A year |
+| CSRF token and return address | Auth.js cookies, set on the first visit | The browser is closed |
 
 > **The notice need not enumerate every internal table.** Faithful, plain-language coverage of the
 > four categories the issue names — **account / contributor / session cookie / curation

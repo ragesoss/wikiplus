@@ -267,7 +267,8 @@ curated before sign-in existed. See *Authentication & identity*.
     | `dismiss` | `edit` | `delete` | `topic-complete` | `hero` | `watch` | …), `created_at`
   - **`index(contributor_id, created_at)`** — supports the hot window check
     `COUNT(... WHERE contributor_id = ? AND created_at > now() - W)`. One row per **successful**
-    counted gated write; the per-identity cap (default **N=60 / W=60s**, env-overridable) is enforced
+    counted gated write (saving a topic: per attempt); the per-identity cap (default **N=60 / W=60s**,
+    env-overridable) is enforced
     in `lib/server/actions.ts` AFTER the auth gate, BEFORE the write (over cap → `RateLimitedError`,
     writes nothing). **One shared per-identity budget** across all kinds (`kind` carried so a future
     per-action split needs no migration). **Postgres-backed, NOT Redis** (Redis stays reserved for
@@ -745,7 +746,7 @@ contract). This section is the durable record of the canonical wording + where i
   no fetch) so it has **no loading / empty / error states and always renders** (a data notice that
   could fail to load would undermine the trust it exists to build). It is **anonymous-reachable**
   (no auth gate, like topic/profile reads), so the gate's link to it is readable **before** sign-in.
-  Single centered `max-w-[640px]` reading column; one `<h1>` + three sequential `<h2>`s; AA contrast,
+  Single centered `max-w-[640px]` reading column; one `<h1>` + four sequential `<h2>`s; AA contrast,
   focus-visible links, text-labeled (never color, never gold).
 - **Three links into that one surface** (so the wording can't drift):
   1. **`SiteFooter`** (`components/chrome/SiteFooter.tsx`) — the **primary persistent,
@@ -770,7 +771,9 @@ contract). This section is the durable record of the canonical wording + where i
     is never shown. Reading needs no login and stores no identity."**; link label **"About your
     data"**.
   - **`/about/data` page**: H1 "About your data"; an intro framing it as a prototype, **not** a legal
-    policy, with no export/deletion requests; H2 "Reading is anonymous"; H2 "What logging in and
+    policy, with no export/deletion requests; H2 "Reading is anonymous" (and what the web server logs all
+    the same); H2 "What stays in your browser" (four bullets: what you were doing, suggested videos, the look,
+    and the login software's cookies); H2 "What logging in and
     contributing stores" (four plain-language bullets — **a link to your Wikimedia account** /
     **a session cookie** / **your curation contributions** / **your watchlist and your choice of light
     or dark** — the moderator flag, votes, dismissals, and write-event ledger folded into "the curation
@@ -779,7 +782,8 @@ contract). This section is the durable record of the canonical wording + where i
     suggestions, watched topics, and a reviewer role are not on the public page); a closing line
     deferring upstream-account questions to Wikimedia's own policy; a "← Back to wiki+" link to `/`. The
     full verbatim text lives in `app/about/data/page.tsx` and `docs/design/privacy-notice.md` §4.2.
-    **The page calls itself the whole picture. Anything new that is stored about a person goes into both.**
+    **The page calls itself the whole picture. Anything new that is stored about a person, on the server or in
+    their browser, goes into both.**
 - **Wikimedia email-scope note (the §4.2 hedge):** the Wikimedia provider uses the **default
   identify-only scope** (no scope override — `lib/auth/config.ts`); the `jwt` callback stores
   `account.email` only **if** the provider returns one (`p.email ?? null`). The page wording hedges
@@ -1091,11 +1095,17 @@ database** on the VPS, so everyone on `wikiplus.video` reads and writes the **sa
   `upsertTopicAction` asks Wikipedia for the article under that title (redirects followed). If the article has the
   topic's Wikidata ID, its own title and description are saved.
   - **The question** goes to one fixed address, with the title and nothing about the person. It isn't asked when
-    nothing would change. It ends after 5 seconds. It counts toward the write limit before it goes out, unlike any
-    other write, so nobody can make the server send requests without end.
-  - **Without an answer, or with another article's**, a topic on record stays as it is and the call succeeds: a
-    curation must not wait for a title. A new topic isn't made. The error is `NoArticleError` when Wikipedia has no
-    such article, where trying again doesn't help, and any other error when it didn't answer.
+    nothing would change. It ends after 5 seconds. Only an article counts as an answer, not a category or another
+    page outside the articles.
+  - **It counts toward the write limit before it goes out**, unlike any other write, and `claimWrite` counts it in the
+    same step as it checks the limit. So nobody can make the server send requests without end, not even by sending
+    many saves at once.
+  - **A topic on record** comes back as it is, and the question is asked afterwards (`after` from `next/server`): a
+    curation must not wait for a title. Without an answer, or with another article's, the record stays.
+  - **A new topic** waits for the answer and isn't made without one. The error is `NoArticleError` when Wikipedia has
+    no such article, where trying again doesn't help, and any other error when it didn't answer. A browser sends its
+    Server Actions one after another, so the Topic page asks for a record once at a time (`saveRecord` in
+    `app/topic/TopicView.tsx`), and whatever else needs the record waits for that call.
   - **Ask Wikipedia, not Wikidata.** The Topic page compares the record with the article. Wikidata can still link
     the article's old title after a rename, and its description is a text of its own.
 - **The server decides what a clip plays, shows, and links to** (`lib/embed/clip-media.ts`). Every
@@ -1456,8 +1466,8 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
   budget**. The **order is gate→limit→write** (`lib/auth/rate-limit.ts`): `requireContributor()` first,
   then `checkWriteRateLimit` (a pure read — over the cap throws **`RateLimitedError`** with no side
   effect, so the rejected write writes nothing), then validation + the write, then `recordWriteEvent`
-  appends ONE ledger row AFTER the write lands (counting only **successful** writes; saving a topic counts
-  before it, see *A topic is called what Wikipedia calls it*). `RateLimitedError`
+  appends ONE ledger row AFTER the write lands (counting only **successful** writes). Saving a topic does both at
+  once, before it does anything else (`claimWrite`, see *A topic is called what Wikipedia calls it*). `RateLimitedError`
   mirrors `AuthRequiredError` (its marker is its `digest`, the one field a production browser receives —
   see *Errors the browser must recognize*); the client-safe **`isRateLimited`** detector sits beside
   `isAuthRequired` in `lib/auth/auth-error.ts`. Each gated-write call-site (`runUpvote`, `runDismiss`, the modal submit,
