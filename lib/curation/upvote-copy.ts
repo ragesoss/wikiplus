@@ -37,11 +37,12 @@ export function readonlyUpvoteCount(count: number): string {
 }
 
 /**
- * The signed-in control's accessible name per state (design §6.1 — verbatim). The visible text is
- * the count (+ the "Voted" word); this label carries the full meaning to AT. (The logged-out reader
+ * The signed-in control's accessible name per state (docs/design/upvotes.md §6.1). It contains the
+ * words the control shows, the count (+ the "Voted" word), so voice control finds it by them
+ * (docs/design/ux-joy-pass.md §10), and carries the full meaning to AT. (The logged-out reader
  * gets no control — only the static `readonlyUpvoteCount` figure, #71 §4.)
  *   - not voted (3a):  "Upvote this clip — <N> upvotes"            · aria-pressed="false"
- *   - voted     (3b):  "You upvoted this clip — <N> upvotes. Activate to remove your upvote."
+ *   - voted     (3b):  "Voted — <N> upvotes. Activate to remove your upvote."
  *                                                                  · aria-pressed="true"
  */
 export function upvoteAccessibleName(
@@ -51,7 +52,7 @@ export function upvoteAccessibleName(
   const noun = upvotesNoun(count);
   switch (state) {
     case "voted":
-      return `You upvoted this clip — ${noun}. Activate to remove your upvote.`;
+      return `Voted — ${noun}. Activate to remove your upvote.`;
     case "not-voted":
     default:
       return `Upvote this clip — ${noun}`;

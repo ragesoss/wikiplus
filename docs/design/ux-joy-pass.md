@@ -441,6 +441,7 @@ name.
 | Show suggestions anyway | Show suggestions anyway — for this topic, in this session |
 | Remove (moderator) | Remove (moderator): *title of the video* |
 | Curated on Photosynthesis → | Curated on Photosynthesis |
+| ▲ 6 · Voted | Voted — 6 upvotes. Activate to remove your upvote. |
 
 **High contrast (AC33).** A play sign made of borders turns into a square there, which means "stop". The
 sign is a drawn triangle that takes the text color, the same everywhere it appears.

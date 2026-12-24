@@ -765,7 +765,7 @@ describe("The article stays put (AC27)", () => {
     const lead = screen.getByText("The lead paragraph.");
     await userEvent.click(vote);
     await screen.findByRole("button", {
-      name: /^You upvoted this clip — 4 upvotes/,
+      name: /^Voted — 4 upvotes/,
     });
     expect(screen.getByText("The lead paragraph.")).toBe(lead);
   });
@@ -928,7 +928,7 @@ describe("The phone player's vote (AC17)", () => {
     await userEvent.click(vote);
     // The card and the player are two views of one vote.
     const voted = await screen.findAllByRole("button", {
-      name: /You upvoted this clip — 4 upvotes/,
+      name: /^Voted — 4 upvotes/,
     });
     expect(voted).toHaveLength(2);
     expect(voted).toContain(vote);
