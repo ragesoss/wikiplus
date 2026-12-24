@@ -256,14 +256,18 @@ loading it from Wikipedia a second time.
 |---|---|
 | Topic | The section at the top of the window and how far into it, and the open sections on a phone. |
 | `/recent`, `/watchlist` | The video that was in the window. |
-| Home, a profile | The height. |
+| Every other page | The height. |
 
-- **Following a link starts at the top,** with the sections closed, also to a page that was open before.
+- **Following a link starts at the top,** with the sections closed, also to a page that was open before. The
+  top means the whole header, unfolded. The router leaves the window where it is when the start of the text
+  is in it already, so on the baseline a topic opened from a scrolled home page starts 38 px down.
 - The place is kept in the browser's own history entry, so every visit has its own, and none of it leaves
   the browser.
 - **The page holds the place while it settles.** Videos, pictures, and the cards above can arrive later and
   push the text down. The page corrects for that until the reader does anything (scrolls, taps, presses a
   key), and for five seconds at most once the text is there. A reader who has moved on is never moved back.
+  The browser's own ways of keeping a place stand back meanwhile. On "How it works" they aren't enough: the
+  page is 1,223 px tall when it comes back and 1,614 px a moment later, and the reader ends up 78 px off.
 - **The last six topics stay in memory** in this tab, so going back to one shows it at once and asks
   Wikipedia for nothing. Its videos are read again, because they may have changed.
 - **The wordmark opens the home page inside the app,** as the other links do. On the baseline it loads the

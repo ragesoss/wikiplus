@@ -160,8 +160,8 @@ came for, which is the videos.
   from what the reader is doing by then.
 - **AC37. Back takes you back.** After Back, Forward, or a reload, a reader is where they were: at the same
   place in the article, with the same sections open on a phone; at the same video in a feed; at the same
-  height on the home page and a profile. Following a link starts at the top. A topic just left comes back
-  at once, without asking Wikipedia again.
+  height on every other page. Following a link starts at the top. A topic just left comes back at once,
+  without asking Wikipedia again.
 - **AC38. A half-written clip stays.** What was typed on `/contribute` is still there after following a
   link or going back, for as long as the tab is open.
 
