@@ -115,17 +115,36 @@ describe("the way back from a login that didn't work (AC42)", () => {
     expect(to).toBe("/topic/Cat/?x=1");
   });
 
+  it("does so on the home page, too, which looks like any page after a trip through Wikipedia", () => {
+    const { to } = comeBack({
+      error: "undefined",
+      cookies: { [KEPT]: `${SITE}/topic/An_earlier_login/` },
+      headers: { referer: `${SITE}/`, "sec-fetch-site": "same-origin" },
+    });
+    expect(to).toBe("/");
+  });
+
   it.each([
-    ["Wikipedia's page", "https://en.wikipedia.org/"],
-    ["Wikipedia's page, with its path", "https://en.wikipedia.org/wiki/Login"],
-    ["our site, cut short on the way through Wikipedia", `${SITE}/`],
-    ["nothing readable", "x"],
+    ["Wikipedia's page", "https://en.wikipedia.org/", "cross-site"],
+    [
+      "Wikipedia's page, with its path",
+      "https://en.wikipedia.org/wiki/Login",
+      "cross-site",
+    ],
+    [
+      "our site, cut short on the way through Wikipedia",
+      `${SITE}/`,
+      "cross-site",
+    ],
+    ["the same, and is an older one that says no more", `${SITE}/`, ""],
+    ["another host, and claims that it is ours", "https://x.y/", "same-origin"],
+    ["nothing readable", "x", "none"],
   ])(
     "goes by the page that was kept when the browser names %s",
-    (_, referer) => {
+    (_, referer, site) => {
       const { to } = comeBack({
         cookies: { [KEPT]: `${SITE}/topic/Cat/` },
-        headers: { referer },
+        headers: { referer, "sec-fetch-site": site },
       });
       expect(to).toBe("/topic/Cat/");
     },

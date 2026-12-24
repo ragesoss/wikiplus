@@ -1,4 +1,5 @@
 import { devices, expect, test, type Page } from "@playwright/test";
+import { signIn } from "./auth";
 import { stubCommon } from "./fixtures";
 
 // Back, Forward, a reload, and a login return readers to the spot they left (docs/TOPIC_PAGE_DESIGN.md,
@@ -86,22 +87,24 @@ async function followLink(page: Page, section: string) {
 }
 
 /**
- * Stands in for Wikipedia's login page, which here sends the reader straight back with `answer`. Auth.js is the
- * real one. `meanwhile` is what happens while the reader is on that page.
+ * Stands in for Wikipedia's login page, which here sends the reader straight back with `answer`, if there is one.
+ * Auth.js is the real one. `meanwhile` is what happens while the reader is on that page. It has to be a page: when
+ * a test redirects a request, the browser believes that the reader never left our site.
  */
 const stubLoginPage = (
   page: Page,
-  answer: string,
+  answer?: string,
   meanwhile = async () => {},
 ) =>
   page.route("https://en.wikipedia.org/w/rest.php/oauth2/**", async (route) => {
     const { searchParams } = new URL(route.request().url());
-    const back = searchParams.get("redirect_uri");
+    const back = `${searchParams.get("redirect_uri")}?${answer}`;
     await meanwhile();
-    if (!back) return route.abort();
     return route.fulfill({
-      status: 302,
-      headers: { location: `${back}?${answer}` },
+      contentType: "text/html",
+      body: answer
+        ? `<script>location.replace(${JSON.stringify(back)})</script>`
+        : "Wikipedia's login page",
     });
   });
 const logIn = (page: Page) =>
@@ -282,6 +285,73 @@ test("a cancelled login keeps a form's address, and is no news on the next page 
   await expect(page).toHaveURL("/contribute/?qid=Q146");
   await page.getByRole("link", { name: "wiki+" }).first().click();
   await expect(page).toHaveURL("/");
+  await expect(message(page)).toHaveCount(0);
+});
+
+for (const [what, words] of [
+  ["cancelled at Wikipedia", "Login cancelled."],
+  ["lost on the way there", "Couldn't sign in just now"],
+] as const)
+  test(`a topic that corrects its own address goes on saying that a login was ${what} (AC42)`, async ({
+    page,
+  }) => {
+    await stubWikipedia(page);
+    // Wikipedia is slow to say how the title is written, so the reader is quicker.
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    await page.route("https://en.wikipedia.org/w/api.php**", async (route) => {
+      await answered;
+      await route.fallback();
+    });
+    if (what === "cancelled at Wikipedia")
+      await stubLoginPage(page, "error=access_denied");
+    else await page.route("**/api/auth/signin/**", (route) => route.abort());
+    await page.goto("/topic/photosynthesis/");
+    await logIn(page).click();
+    await expect(message(page)).toContainText(words);
+    await expect(page).toHaveURL("/topic/photosynthesis/");
+    answer();
+    await expect(page).toHaveURL("/topic/Photosynthesis/");
+    await expect(heading(page, PART)).toBeVisible();
+    await expect(message(page)).toContainText(words);
+    await followLink(page, PART);
+    await expect(message(page)).toHaveCount(0);
+  });
+
+test("a login request that gets lost on the home page stays there, whatever login came before (AC42)", async ({
+  page,
+}) => {
+  await stubLoginPage(page);
+  await page.goto("/about/");
+  await logIn(page).click();
+  await expect(page.getByText("Wikipedia's login page")).toBeVisible();
+  await page.goto("/");
+  await page.route("**/api/auth/providers", (route) => route.abort());
+  await logIn(page).click();
+  await expect(message(page)).toContainText("Couldn't sign in just now");
+  await expect(page).toHaveURL("/");
+});
+
+test("a logout that gets lost says so, and the next one works (AC42)", async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, baseURL);
+  await page.goto("/recent/");
+  const logOut = async () => {
+    await page.getByRole("button", { name: /^Account:/ }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+  };
+  // Auth.js refuses a logout without what this request brings.
+  await page.route("**/api/auth/csrf", (route) => route.abort());
+  await logOut();
+  await expect(message(page)).toContainText("Couldn't sign you out just now");
+  await expect(page).toHaveURL("/recent/");
+  await page.reload();
+  await page.unroute("**/api/auth/csrf");
+  await logOut();
+  await expect(page).toHaveURL("/");
+  await expect(logIn(page)).toBeVisible();
   await expect(message(page)).toHaveCount(0);
 });
 

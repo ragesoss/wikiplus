@@ -1,10 +1,10 @@
 "use client";
 
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { signOut, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { useLogIn } from "@/lib/auth/log-in";
+import { logOut, useLogIn } from "@/lib/auth/log-in";
 import { nameInitial } from "@/lib/ui/nameInitial";
 import { contributorHref } from "@/lib/wiki/topicRoute";
 import { tellLoginFailed } from "./LoginFailed";
@@ -221,7 +221,9 @@ function SignedIn({
           </DropdownMenu.Item>
           <DropdownMenu.Separator className="my-1 h-px bg-hardbox/15" />
           <DropdownMenu.Item
-            onSelect={() => void signOut({ callbackUrl: "/" })}
+            onSelect={() =>
+              void logOut().catch(() => tellLoginFailed("stillSignedIn"))
+            }
             className={MENU_ITEM}
           >
             Sign out

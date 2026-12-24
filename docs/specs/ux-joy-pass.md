@@ -233,6 +233,8 @@ When analytics arrive, watch the share of topic visits that play a video, and ho
 - **A phone player on a wide, short window.** It fills every window under 1,024 px that is wider than tall. That
   is right for a phone on its side, and hides the page in half a laptop screen.
 - **A Content-Security-Policy** for the whole site, as a second line of defense.
+- **Browser tests in the PR checks.** `.github/workflows/pr-ci.yml` leaves them out until they pass. On this
+  branch all of them do, in about a minute and a half.
 
 **Known gaps, none of them new**
 

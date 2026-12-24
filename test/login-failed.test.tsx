@@ -10,7 +10,7 @@ import userEvent from "@testing-library/user-event";
 import * as nextAuth from "next-auth/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthControl } from "@/components/auth/AuthControl";
-import { LoginFailed } from "@/components/auth/LoginFailed";
+import { keepLoginFailed, LoginFailed } from "@/components/auth/LoginFailed";
 import { LoginPromptDialog } from "@/components/auth/LoginPrompt";
 import { AppMessage } from "@/components/chrome/AppMessage";
 import {
@@ -140,10 +140,39 @@ describe("back from a login that didn't work (AC42)", () => {
     expect(said()).toHaveTextContent("Your note is lost.");
   });
 
-  it("goes when the reader logs in from another tab", () => {
+  it("stays when the page corrects its own address, and goes when the reader goes on", () => {
+    leaveWord("cancelled");
+    page = "/topic/cat/";
+    const { rerender } = render(app());
+    keepLoginFailed();
+    page = "/topic/Cat/";
+    rerender(app());
+    expect(said()).toHaveTextContent(CANCELLED);
+    page = "/recent/";
+    rerender(app());
+    expect(said()).toBeNull();
+  });
+
+  it("isn't told on the next page either, when the reader is quicker than their session", () => {
+    leaveWord("cancelled");
+    session("loading");
+    const { rerender } = render(app());
+    page = "/recent/";
+    rerender(app());
+    session("unauthenticated");
+    rerender(app());
+    expect(said()).toBeNull();
+    expect(document.cookie).not.toContain(LOGIN_FAILED_COOKIE);
+  });
+
+  it("goes for good when the reader logs in from another tab", () => {
     leaveWord("cancelled");
     const { rerender } = render(app());
     session("authenticated");
+    rerender(app());
+    expect(said()).toBeNull();
+    // That login has run out.
+    session("unauthenticated");
     rerender(app());
     expect(said()).toBeNull();
   });
@@ -215,13 +244,121 @@ describe("a request for Wikipedia's page that doesn't get through (AC42)", () =>
     expect(logInButton()).toHaveFocus();
   });
 
+  it("stays, too, when the page corrects its address", async () => {
+    signIn().mockRejectedValue(new TypeError("Failed to fetch"));
+    page = "/topic/cat/";
+    const { rerender } = render(app(<AuthControl variant="home" />));
+    await userEvent.click(logInButton());
+    await waitFor(() => expect(said()).toHaveTextContent(BROKEN));
+    keepLoginFailed();
+    page = "/topic/Cat/";
+    rerender(app(<AuthControl key="anew" variant="home" />));
+    expect(said()).toHaveTextContent(BROKEN);
+    page = "/recent/";
+    rerender(app(<AuthControl variant="home" />));
+    expect(said()).toBeNull();
+  });
+
+  it("takes the word of an earlier login away, so that the page doesn't say two things", async () => {
+    signIn().mockReturnValue(new Promise(() => {}));
+    leaveWord("cancelled");
+    render(
+      app(
+        <LoginPromptDialog title="Log in" body="First." onClose={() => {}} />,
+      ),
+    );
+    expect(document.body).toHaveTextContent(CANCELLED);
+    await userEvent.click(logInButton());
+    expect(document.body).not.toHaveTextContent(CANCELLED);
+  });
+
   it("doesn't take the reader to the browser's error page when there is no connection", async () => {
     const request = signIn();
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Offline"));
     render(app(<AuthControl variant="home" />));
     fireEvent.click(logInButton());
     await waitFor(() => expect(said()).toHaveTextContent(BROKEN));
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it("goes ahead when the browser only thinks that there is no connection", async () => {
+    const request = signIn().mockReturnValue(new Promise(() => {}));
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}"));
+    render(app(<AuthControl variant="home" />));
+    fireEvent.click(logInButton());
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+    expect(said()).toBeNull();
+  });
+
+  it("says so in a browser that keeps no cookies, where every login ends in nothing", async () => {
+    const request = signIn();
+    vi.spyOn(navigator, "cookieEnabled", "get").mockReturnValue(false);
+    render(app(<AuthControl variant="home" />));
+    fireEvent.click(logInButton());
+    await waitFor(() => expect(said()).toHaveTextContent(BROKEN));
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
+describe("a logout that doesn't work (AC42)", () => {
+  const signOut = (answer: () => Promise<{ url: string }>) =>
+    vi.spyOn(nextAuth, "signOut").mockImplementation(answer);
+  async function logOut() {
+    screen.getByRole("button", { name: "Account: Ada" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "Sign out" }),
+    );
+  }
+  beforeEach(() => void session("authenticated"));
+
+  it.each([
+    ["gets lost", async () => Promise.reject(new TypeError("Failed to fetch"))],
+    [
+      "is refused, because the one before it got lost",
+      async () => ({
+        url: "https://wikiplus.example/login-failed/?error=MissingCSRF",
+      }),
+    ],
+  ])("says so when the request %s", async (_, answer) => {
+    signOut(answer);
+    const { rerender } = render(app(<AuthControl variant="home" />));
+    await logOut();
+    await waitFor(() =>
+      expect(said()).toHaveTextContent(
+        "Couldn't sign you out just now — please try again.",
+      ),
+    );
+    expect(said()).toHaveAttribute("data-kind", "problem");
+    // They have logged out in another tab.
+    session("unauthenticated");
+    rerender(app(<AuthControl variant="home" />));
+    expect(said()).toBeNull();
+  });
+
+  it("says it once, however often it happens", async () => {
+    const request = signOut(async () => Promise.reject(new TypeError()));
+    render(app(<AuthControl variant="home" />));
+    for (const times of [1, 2]) {
+      await logOut();
+      await waitFor(() => expect(request).toHaveBeenCalledTimes(times));
+      expect(await screen.findByText(/^Couldn't sign you out/)).toBeVisible();
+    }
+    await userEvent.click(
+      screen.getByRole("button", { name: "Dismiss message" }),
+    );
+    expect(said()).toBeNull();
+  });
+
+  it("goes where the server says when it does work", async () => {
+    signOut(async () => ({ url: "#logged-out" }));
+    render(app(<AuthControl variant="home" />));
+    await logOut();
+    await waitFor(() => expect(window.location.hash).toBe("#logged-out"));
+    expect(said()).toBeNull();
+    window.location.hash = "";
   });
 });
 

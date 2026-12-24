@@ -321,9 +321,16 @@ test("Tab brings the whole note field of a form into view", async ({
   await page.goto("/contribute/");
   const note = page.getByLabel(/^Context note/);
   await expect(note).toBeVisible();
+  const goToTop = () =>
+    page.evaluate(async () => {
+      window.scrollTo(0, 0);
+      // The header is taller there, which moves the form. That takes a moment.
+      for (let frame = 0; frame < 3; frame++)
+        await new Promise(requestAnimationFrame);
+    });
   for (const height of [420, 480, 540, 600, 660]) {
     await page.setViewportSize({ width: 1280, height });
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await goToTop();
     await page
       .getByLabel("Creator handle")
       .evaluate((el) => el.focus({ preventScroll: true }));
@@ -331,6 +338,13 @@ test("Tab brings the whole note field of a form into view", async ({
     await expect(note).toBeFocused();
     await expect(note, `${height}px tall`).toBeInViewport({ ratio: 1 });
   }
+  // Whoever comes to this browser tab with Ctrl+Tab finds it as they left it.
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await goToTop();
+  await expect(note).not.toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Control+Tab");
+  await expect(note).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
 test.describe("a small phone", () => {

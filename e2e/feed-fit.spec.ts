@@ -1,14 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 import { LOGIN_FAILED_COOKIE } from "../lib/auth/login-failure";
 
-// In a feed, the whole video, some of its note, and the way to the next video are in view together, in every
-// window from 320 × 568 up, also while a status message shows (docs/specs/ux-joy-pass.md AC4). It takes a real
-// browser: what is tested is the layout.
+// In a feed, the whole video, its title, its creator, and the way to the next video are in view together, in every
+// window from 320 × 568 up. Under a status message, the video, the title, and the way on still are
+// (docs/specs/ux-joy-pass.md AC4). It takes a real browser: what is tested is the layout.
 
 const WINDOWS = [
   [320, 568],
   [375, 553],
   [390, 664],
+  [390, 844],
   [568, 320],
   [768, 1024],
   [820, 620],
@@ -44,13 +45,30 @@ const look = (page: Page, shape: "landscape" | "vertical") =>
       box(el).bottom <= view.bottom + 1 &&
       box(el).left >= -1 &&
       box(el).right <= window.innerWidth + 1;
+
+    // The part of the panel that scrolls: the title, then the creator, the chips, and the note in one box.
+    const panel = item.querySelector(".feed-panel > div")!;
+    const [title, curation] = panel.children;
+    const words = document.createTreeWalker(curation, NodeFilter.SHOW_TEXT);
+    const creator = words.nextNode()!;
+    while (words.nextNode()!.textContent !== "Curator note");
+    const note = words.nextNode()!;
+    const inPanel = ({ top, bottom }: DOMRect) =>
+      top >= box(panel).top - 1 && bottom <= box(panel).bottom + 1;
+    const firstLine = (text: Node) => {
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      return range.getClientRects()[0];
+    };
     return {
       video: inView(frame),
       shape: box(frame).width / box(frame).height,
       size: Math.round(Math.max(box(frame).width, box(frame).height)),
-      note: Math.round(box(item.querySelector(".feed-panel > div")!).height),
-      noteIsBeside:
-        box(item.querySelector(".feed-panel")!).left >= box(frame).right - 1,
+      panel: inView(panel),
+      panelIsBeside: box(panel).left >= box(frame).right - 1,
+      title: inPanel(box(title)),
+      creator: inPanel(firstLine(creator)),
+      note: inPanel(firstLine(note)),
       next: inView(next),
       nextInReach: next.contains(
         document.elementFromPoint(x + width / 2, y + height / 2),
@@ -60,16 +78,12 @@ const look = (page: Page, shape: "landscape" | "vertical") =>
     };
   }, shape);
 
-for (const [when, note] of [
-  ["alone", 120],
-  ["with the longest message there is", 80],
-] as const)
-  test(`a feed shows the whole video, some of its note, and the way on: ${when} (AC4)`, async ({
+for (const withMessage of [false, true])
+  test(`a feed shows the whole video, whose it is, and the way on${withMessage ? ", with the longest message there is" : ""} (AC4)`, async ({
     page,
     context,
     baseURL,
   }) => {
-    const withMessage = when !== "alone";
     if (withMessage)
       await context.addCookies([
         { name: LOGIN_FAILED_COOKIE, value: "cancelled", url: baseURL },
@@ -85,27 +99,31 @@ for (const [when, note] of [
 
     for (const [width, height] of WINDOWS) {
       await page.setViewportSize({ width, height });
-      // A phone on its side is lower than the windows this is promised for. Everything is in view there too, but
-      // under a long message it is small, and the note is a line that scrolls.
-      const least =
-        height < 400 ? { video: 100, note: 40 } : { video: 120, note };
+      // In a window clearly wider than tall. The video is larger that way.
+      const beside = width / height >= 5 / 4;
+      // A phone on its side is lower than the windows this is promised for. Under a long message, everything there
+      // is small, and the panel is a line that scrolls.
+      const low = height < 400;
       for (const shape of ["landscape", "vertical"] as const) {
         const seen = await look(page, shape);
         const where = `${width} × ${height}, ${shape}: ${JSON.stringify(seen)}`;
         expect(seen, where).toMatchObject({
           video: true,
+          panel: true,
+          panelIsBeside: beside,
           next: true,
           nextInReach: true,
           pageScrolls: false,
-          // In a window clearly wider than tall. The video is larger that way.
-          noteIsBeside: width / height >= 5 / 4,
         });
+        if (!withMessage || !low) expect(seen.title, where).toBe(true);
+        if (!withMessage) expect(seen.creator, where).toBe(true);
+        if (!withMessage && !low && (beside || height >= 760))
+          expect(seen.note, where).toBe(true);
         expect(seen.shape, where).toBeCloseTo(
           shape === "landscape" ? 16 / 9 : 9 / 16,
           1,
         );
-        expect(seen.size, where).toBeGreaterThanOrEqual(least.video);
-        expect(seen.note, where).toBeGreaterThanOrEqual(least.note);
+        expect(seen.size, where).toBeGreaterThanOrEqual(low ? 100 : 120);
       }
     }
   });

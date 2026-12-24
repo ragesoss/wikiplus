@@ -376,9 +376,11 @@ export default function ContributePage() {
         </p>
         <form
           onSubmit={onSubmit}
-          // Tab by itself brings only the line with the cursor into view, not the whole field.
-          onKeyUp={({ key, target }) => {
-            if (key === "Tab" && target instanceof HTMLElement)
+          // Tab by itself brings only the line with the cursor into view, not the whole field. Together with one of
+          // these, it has switched to this tab or window from another.
+          onKeyUp={({ key, ctrlKey, altKey, metaKey, target }) => {
+            const switched = ctrlKey || altKey || metaKey;
+            if (key === "Tab" && !switched && target instanceof HTMLElement)
               target.scrollIntoView({ block: "nearest" });
           }}
           className="mt-6 space-y-5"

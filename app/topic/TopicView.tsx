@@ -62,6 +62,7 @@ import {
 import { SiteHeader, TopicHeaderSearch } from "@/components/header/SiteHeader";
 import { HeaderAuth } from "@/components/header/HeaderAuth";
 import { useSession } from "next-auth/react";
+import { keepLoginFailed } from "@/components/auth/LoginFailed";
 import { liveCandidatesEnabled } from "@/lib/candidates";
 import {
   curatedVideoKeys,
@@ -341,9 +342,13 @@ export function TopicView() {
     // titleToSlug(canonicalTitle) (AC1–AC4). Already-canonical arrivals replace ZERO times (AC5);
     // `replace` (never `push`) so Back doesn't bounce through the typed/typo URL (AC7). Built via
     // topicHref → trailing slash + (optional) basePath.
+    const correctAddress = (title: string) => {
+      keepLoginFailed();
+      router.replace(topicHref(title));
+    };
     const canonicalize = (title: string) => {
       if (currentTopicSlug(pathname ?? "") !== titleToSlug(title))
-        router.replace(topicHref(title));
+        correctAddress(title);
     };
     if (recalled && recalled.topic.canonicalTitle === routeTitle) {
       rememberTopic(recalled.topic);
@@ -428,7 +433,7 @@ export function TopicView() {
           // Canonicalize: swap ?qid= for the title-based URL (QID drops out of the
           // bar). The ?qid= entry has no separate display title (out of scope #23) —
           // the heading uses the title until the article fetch refines it.
-          router.replace(topicHref(title));
+          correctAddress(title);
           setResolved({ qid: qidParam, canonicalTitle: title, displayTitle: title });
         } else {
           // A `?qid=` that resolved to no title → "missing" (no attempted title to echo;

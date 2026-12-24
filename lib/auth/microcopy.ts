@@ -67,6 +67,7 @@ export const AUTH_COPY = {
   errors: {
     cancelled: "Login cancelled. You can try again whenever you're ready.",
     provider: "Couldn't sign in just now — please try again.",
+    stillSignedIn: "Couldn't sign you out just now — please try again.",
     expiredSession: "Your session ended — please log in again.",
   },
 

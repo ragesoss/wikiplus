@@ -11,10 +11,12 @@ const START_COOKIES = ["__Secure-authjs.callback-url", "authjs.callback-url"];
 /** The page a login was started from. */
 function startOf({ headers, cookies }: NextRequest) {
   // A login that fails before Wikipedia comes straight from its page, which Auth.js may not have kept yet.
-  // On the way back from Wikipedia, browsers leave the path out here.
+  // On the way back from Wikipedia, browsers leave the path out here. That looks like the home page, which has
+  // none, so for that one they also have to say that the reader never left the site.
   const referer = headers.get("referer");
   const [, , host, path] = referer?.split("/") ?? [];
-  if (path && host === headers.get("host")) return referer;
+  const straight = path || headers.get("sec-fetch-site") === "same-origin";
+  if (straight && host === headers.get("host")) return referer;
   return START_COOKIES.map((name) => cookies.get(name)?.value).find(Boolean);
 }
 

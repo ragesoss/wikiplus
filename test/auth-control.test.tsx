@@ -127,7 +127,8 @@ describe("AuthControl — signed-in (AC2 / AC5)", () => {
   // menu-button), so the sign-out path is testable without a running app. This closes the
   // gap: opening the menu and activating "Sign out" must call signOut({ callbackUrl: "/" })
   // — the call that clears the session and returns the UI to the anonymous state (AC5).
-  it("opening the menu and activating 'Sign out' calls signOut({ callbackUrl: '/' }) (AC5)", async () => {
+  it("opening the menu and activating 'Sign out' calls signOut({ callbackUrl: '/' }) and goes there (AC5)", async () => {
+    signOut.mockResolvedValue({ url: "http://localhost/" });
     render(<AuthControl variant="home" />);
     const trigger = screen.getByRole("button", { name: "Account: Ragesoss" });
     // Keyboard-open the menu-button (WAI-ARIA: Enter opens), then click the item.
@@ -135,8 +136,9 @@ describe("AuthControl — signed-in (AC2 / AC5)", () => {
     const item = await screen.findByText("Sign out");
     fireEvent.click(item);
     await waitFor(() =>
-      expect(signOut).toHaveBeenCalledWith({ callbackUrl: "/" })
+      expect(signOut).toHaveBeenCalledWith({ callbackUrl: "/", redirect: false })
     );
+    expect(window.location.href).toBe("http://localhost/");
   });
 
   // D3 (issue #54, AC5): the SignedIn menu offers "My curations" → the viewer's OWN profile.

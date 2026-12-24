@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as nextAuth from "next-auth/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -53,9 +53,13 @@ describe("The account menu (AC3)", () => {
   });
 
   it("signs out to the home page", async () => {
-    const signOut = vi.spyOn(nextAuth, "signOut");
+    const signOut = vi
+      .spyOn(nextAuth, "signOut")
+      .mockResolvedValue({ url: "#home" });
     await userEvent.click(within(await openMenu()).getByRole("menuitem", { name: "Sign out" }));
-    expect(signOut).toHaveBeenCalledWith({ callbackUrl: "/" });
+    expect(signOut).toHaveBeenCalledWith({ callbackUrl: "/", redirect: false });
+    await waitFor(() => expect(window.location.hash).toBe("#home"));
+    window.location.hash = "";
     expect(router.push).not.toHaveBeenCalled();
   });
 });
