@@ -65,9 +65,9 @@ no extra request.
 - "Skip to content" is the first Tab stop on every page. It is hidden until focused, then appears at
   the top left as a white hardbox button with a 2 px ink border.
 - It moves focus to `#main-content`.
-- Each page has one `<main>`, and the header and footer sit outside it. On the topic page, `<main>`
-  covers the intro, the General strip, and the article with its side column. The article sections keep
-  the name "Wikipedia article" as a region.
+- Each page has one `<main>`. The header is a `<header>` and the footer a `<footer>`, both outside it. On
+  the topic page, `<main>` covers the intro, the General strip, and the article with its side column. The
+  article sections keep the name "Wikipedia article" as a region.
 
 ### 3.3 Menu and footer (AC3)
 

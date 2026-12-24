@@ -334,7 +334,7 @@ function PageSiteHeader({
 // landing look/behavior — it is a screenshot-diff guardrail (§4.5). ───────────────────────────
 function HomeSiteHeader({ auth }: { auth: ReactNode }) {
   return (
-    <div className="relative bg-[var(--color-header-field)]">
+    <header className="relative bg-[var(--color-header-field)]">
       <HeaderProjector variant="projector" as="a" href="/" />
       {/* The single AuthControl, right-anchored on the SAME row as the lockup at every width. The
           slot sits in the cool fluorescent band above the burn boundary, vertically centred on the
@@ -348,7 +348,7 @@ function HomeSiteHeader({ auth }: { auth: ReactNode }) {
       >
         {auth}
       </div>
-    </div>
+    </header>
   );
 }
 
@@ -362,7 +362,7 @@ function HomeSiteHeader({ auth }: { auth: ReactNode }) {
 // slim row. ──────────────────────────────────────────────────────────────────────────────────────
 function FlatSiteHeader({ auth }: { auth: ReactNode }) {
   return (
-    <div className="relative bg-[var(--color-header-field)]">
+    <header className="relative bg-[var(--color-header-field)]">
       <div
         className="mx-auto flex max-w-[1200px] items-center px-5"
         style={{ minHeight: SLIM_BAR_HEIGHT }}
@@ -373,7 +373,7 @@ function FlatSiteHeader({ auth }: { auth: ReactNode }) {
           {auth}
         </div>
       </div>
-    </div>
+    </header>
   );
 }
 

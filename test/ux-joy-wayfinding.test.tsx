@@ -1,11 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  act,
-  cleanup,
-  render,
-  screen,
-  within,
-} from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ContributorClip } from "@/lib/data/types";
 
@@ -169,9 +163,7 @@ describe("AC2 — skip link and landmarks", () => {
       expect(screen.getAllByRole("main")).toHaveLength(1);
       expect(main).toHaveAttribute("id", MAIN_CONTENT_ID);
       expect(main).toHaveAttribute("tabindex", "-1");
-      expect(
-        main.querySelector("header.header-shared, .projector-band"),
-      ).toBeNull();
+      expect(main).not.toContainElement(screen.getByRole("banner"));
       expect(main.querySelector("footer")).toBeNull();
       expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
       await act(async () => {}); // let the page's own reads settle inside act()

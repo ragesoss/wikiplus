@@ -185,7 +185,7 @@ body {
    document scroller out of scroll anchoring on exactly those pages, so scrollY is the sole, stable
    input to the transition. The opt-out must sit on BOTH the root element AND `body`: for the
    document (root) scroller Chromium reads `overflow-anchor: none` off `body`, and the root element
-   alone does not stop the nudge. Home (a non-collapsing `div` header, not `header.header-shared`)
+   alone does not stop the nudge. Home (a header that does not collapse, without `.header-shared`)
    keeps anchoring. */
 html:has(header.header-shared),
 html:has(header.header-shared) body {

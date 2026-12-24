@@ -74,10 +74,6 @@ export default async function AboutPage({
   return (
     <>
       <SiteHeader host="flat" auth={<AuthControl variant="home" />} />
-      {/* Visually-hidden top-level heading so the document has an <h1> landmark; the card's heading is
-          the page's primary VISIBLE heading (an <h2>), mirroring the home page's sr-only <h1>. */}
-      <h1 className="sr-only">How it works — wiki+</h1>
-
       {/* The full-bleed theater field (one warm-dark room). The content is vertically centered in it so
           the composition floats in the room; the field fills the viewport below the slim flat header. */}
       <main
@@ -85,6 +81,9 @@ export default async function AboutPage({
         tabIndex={-1}
         className="about-theater-field flex min-h-[calc(100vh-56px)] flex-col justify-center px-4 py-12 sm:py-16"
       >
+        {/* Visually-hidden top-level heading; the card's heading is the page's primary VISIBLE heading (an
+            <h2>), mirroring the home page's sr-only <h1>. */}
+        <h1 className="sr-only">How it works — wiki+</h1>
         <div className="mx-auto w-full max-w-[1400px]">
           <Centerpiece
             titlePool={titlePool}
