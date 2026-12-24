@@ -78,11 +78,12 @@ describe("the /about/data persistent notice page", () => {
     const h2s = screen.getAllByRole("heading", { level: 2 });
     expect(h2s.map((h) => h.textContent)).toEqual([
       "Reading is anonymous",
+      "What stays in your browser",
       "What logging in and contributing stores",
       "What's public, and what's never shown",
     ]);
     // (The intro paragraph carries the "not a legal policy" framing before the first h2 — AC6.)
-    expect(h2s).toHaveLength(3);
+    expect(h2s).toHaveLength(4);
   });
 
   it("states the email-never-shown positive promise (AC4)", () => {
@@ -107,7 +108,7 @@ describe("the /about/data persistent notice page", () => {
 
   it("names the four stored categories in plain language, no table names (AC3)", () => {
     render(<AboutDataPage />);
-    const list = screen.getByRole("list");
+    const [, list] = within(screen.getByRole("main")).getAllByRole("list");
     const items = within(list).getAllByRole("listitem");
     expect(items).toHaveLength(4);
     expect(within(list).getByText(/A link to your Wikimedia account/i)).toBeInTheDocument();
@@ -122,6 +123,20 @@ describe("the /about/data persistent notice page", () => {
         /clip_vote|dismissed_candidate|write_event|providerAccountId|skin_preference/i
       )
     ).toBeNull();
+  });
+
+  it.each([
+    "ours writes a log of the pages it sends. For each, that includes the address of the page, the time, your IP address, and which browser you use.",
+    "Logged in or not, your own browser keeps a few things for wiki+:",
+    "What you were doing — such as your place on a page, or a clip you haven't added yet. It goes when you close the tab.",
+    "Suggested videos — the ones found for each topic you open, so they aren't looked up every time. They stay until you clear your browser's data for this site.",
+    "Your choice of light or dark — for a year.",
+    "Cookies from the login software — they are set even if you never log in, and they don't say who you are. They go when you close the browser.",
+    "the curation actions you take (such as upvotes and ruled-out suggestions), the time of each, and any reviewer role",
+    "and the look you picked while logged in.",
+  ])("says: %s", (words) => {
+    render(<AboutDataPage />);
+    expect(screen.getByRole("main")).toHaveTextContent(words);
   });
 
   it("says that watched topics are stored, for how long, and that nobody else sees them", () => {

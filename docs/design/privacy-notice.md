@@ -292,8 +292,8 @@ this exact order and text. (Inline links named below; the rest is plain prose.)
 > logging in**. Reading stores no identity about you and sets no login cookie. The article text is
 > fetched straight from Wikipedia as you read it.
 >
-> As web servers usually do, ours writes a log. For each page it sends, that is the address of the page,
-> the time, your IP address, and which browser you use.
+> As web servers usually do, ours writes a log of the pages it sends. For each, that includes the address
+> of the page, the time, your IP address, and which browser you use.
 >
 > **H2 — "What stays in your browser"**
 >

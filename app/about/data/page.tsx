@@ -17,11 +17,12 @@ import { SiteHeader } from "@/components/header/SiteHeader";
 // renders. (A data notice that could fail to load would undermine the trust it exists to build.)
 //
 // Copy is VERBATIM from design §4.2; it is not paraphrased here. Layout (design §5.1): a single
-// centered max-w-[640px] reading column, one <h1>, three sequential <h2>s, the four bullets, the
+// centered max-w-[640px] reading column, one <h1>, four sequential <h2>s, the
 // closing line, and a "Back to wiki+" link to /. The shared SiteHeader (home link + auth state) so
 // a cold-arriving shared link can get home; the SiteFooter at the bottom for consistency.
 //
-// The page calls itself the whole picture: whatever else gets stored about a person is named here too.
+// The page calls itself the whole picture: whatever else gets stored about a person, on the server or in
+// the browser, is named here too. e2e/about-data.spec.ts notices what is new in the browser.
 
 export const metadata: Metadata = {
   title: "About your data",
@@ -54,6 +55,37 @@ export default function AboutDataPage() {
           identity about you and sets no login cookie. The article text is fetched straight from
           Wikipedia as you read it.
         </p>
+        <p className="mt-3 text-[0.95rem] leading-relaxed text-ink2">
+          As web servers usually do, ours writes a log of the pages it sends. For each, that includes the
+          address of the page, the time, your IP address, and which browser you use.
+        </p>
+
+        <h2 className="mt-8 text-lg font-semibold text-ink-plus sm:text-xl">
+          What stays in your browser
+        </h2>
+        <p className="mt-3 text-[0.95rem] leading-relaxed text-ink2">
+          Logged in or not, your own browser keeps a few things for wiki+:
+        </p>
+        <ul className="mt-3 list-disc space-y-3 pl-6 text-[0.95rem] leading-relaxed text-ink2">
+          <li>
+            <strong className="font-semibold text-ink-plus">What you were doing</strong> — such as your
+            place on a page, or a clip you haven&apos;t added yet. It goes when you close the tab.
+          </li>
+          <li>
+            <strong className="font-semibold text-ink-plus">Suggested videos</strong> — the ones found for
+            each topic you open, so they aren&apos;t looked up every time. They stay until you clear your
+            browser&apos;s data for this site.
+          </li>
+          <li>
+            <strong className="font-semibold text-ink-plus">Your choice of light or dark</strong> — for a
+            year.
+          </li>
+          <li>
+            <strong className="font-semibold text-ink-plus">Cookies from the login software</strong> — they
+            are set even if you never log in, and they don&apos;t say who you are. They go when you close
+            the browser.
+          </li>
+        </ul>
 
         <h2 className="mt-8 text-lg font-semibold text-ink-plus sm:text-xl">
           What logging in and contributing stores
@@ -82,8 +114,8 @@ export default function AboutDataPage() {
           <li>
             <strong className="font-semibold text-ink-plus">Your curation contributions</strong> — the
             clips and context notes you publish, the curation actions you take (such as upvotes and
-            ruled-out suggestions), and any reviewer role you may be granted. Your published clips
-            and notes are credited to your username.
+            ruled-out suggestions), the time of each, and any reviewer role you may be granted. Your
+            published clips and notes are credited to your username.
           </li>
           <li>
             <strong className="font-semibold text-ink-plus">

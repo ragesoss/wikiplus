@@ -74,7 +74,7 @@ list is flagged below.
 | **Watched topic** | `watchlist` row `(contributorId, topicId)` + `watched_at` — `lib/db/schema.ts`, `unique(contributor_id, topic_id)` | When the contributor watches a topic (`setWatchAction`); deleted when they stop | The contributor's choice | **No** — read only for the contributor themselves |
 | **Light or dark look** | `contributor.skinPreference` — `lib/db/schema.ts`, repeated in the session cookie | When the contributor switches the look while logged in (`setSkinPreferenceAction`) | The contributor's choice | **No** — never on a public path |
 | **Write-event** ledger (rate-limit audit) | `write_event` `(contributorId, kind, created_at)` — `lib/db/schema.ts:320–343` | One row per counted gated write | Server (rate limiter) | **No** — internal, never surfaced |
-| **Access log** — page address, time, IP address, browser | Caddy's log, on the server — `deploy/Caddyfile` | Every request, logged in or not | The web server | **No** |
+| **Access log** — address, time, IP address, and the request's headers (browser, languages, the page before), without cookies | Caddy's log, on the server — `deploy/Caddyfile` | Every request, logged in or not | The web server | **No** |
 
 ### What stays in the visitor's own browser
 
