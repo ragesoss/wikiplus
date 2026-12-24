@@ -102,7 +102,9 @@ came for, which is the videos.
   button loads them without a page refresh.
 - **AC25. You keep your place.** Closing a player returns keyboard focus to the control that opened
   it. Removing a card moves focus to a neighboring card. Neither one scrolls the page away from what
-  the reader was looking at. When the video that is playing is removed, its player closes.
+  the reader was looking at. When the video that is playing is removed, its player closes. A button
+  that saves keeps the focus while it works and after, whether or not the save succeeds, and only the
+  button that was pressed says it is working, in words that match what it is doing.
 
 - **AC28. The right words when a login runs out.** In a production build, an action taken after the
   login has run out opens the login prompt, and the write limit shows its calm notice. A form with a

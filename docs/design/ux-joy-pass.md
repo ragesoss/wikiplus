@@ -303,8 +303,18 @@ because the button itself shows the result.
   where the reader is now, and the page shouldn't jump to it.
 - **A player goes with its video.** Whatever removes the card, from the player or from the page, also
   closes the player that is showing it. Undo brings back the card, not the player.
-- None of these scroll the page. The one exception: if the neighboring card is out of view, the page
-  moves just enough to show it.
+- **A button that saves keeps the focus** while it works and after, also when the save fails. It is marked
+  `aria-disabled`, never `disabled`, which drops the focus to the top of the page. Pressing it again does
+  nothing.
+- **Only the button that was pressed says it is working**, and the word names what is happening: "Adding…"
+  or "Removing…" for Watch, "Marking…" or "Reopening…" for complete, "Setting…" or "Clearing…" for the
+  hero. While the word shows, it is also the button's name. The other hero buttons dim and keep their
+  words.
+- **A video that becomes the hero takes the focus along**, to its "Unmark hero" button. Clearing it takes
+  the focus back to its "Make hero" button in the row, and so does a save that fails.
+- **Tab stays inside an open window**, also when nothing in the window has the focus.
+- None of these scroll the page. The one exception: if the card that gets the focus is out of view, the
+  page moves just enough to show it.
 
 ### 5.5 When a login runs out (AC28)
 
