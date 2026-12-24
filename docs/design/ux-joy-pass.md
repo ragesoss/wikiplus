@@ -637,6 +637,7 @@ reader's name of about twelve letters or more was printed across the logo.
   the name shows up to 128 px of itself, then an ellipsis. The account menu begins with the whole name.
 - **Profile.** The heading shows the whole name, on as many lines as it takes.
 - **Feeds.** The topic's name takes the room that's left beside Previous and Next, which never shrink.
+- **Windows.** The reader's name in a title bar gives way before the title and the ✕ do.
 
 ## 11. Every state, at a glance
 
