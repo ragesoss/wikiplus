@@ -28,6 +28,8 @@ came for, which is the videos.
 | An empty topic says so three times and offers no next step. | "0 uncurated videos", the band line, and the rail line. |
 | Some text is too faint. | The Wikipedia attribution on the dark skin is 2.5:1. The minimum is 4.5:1. |
 | The home page promises video and shows none. | "Wiki, plus video." sits beside an empty half page on desktop. |
+| Closing a video on a phone loses your place. | A video played 4,008 px down the page: closing it scrolled the page up to 610 px. |
+| Videos wait in a queue. | A topic makes four server requests, one after another, before its first video can show: 871 ms on a connection with a 150 ms round trip. |
 
 ## 2. Who gains what
 
@@ -69,6 +71,8 @@ came for, which is the videos.
   creator's name links to the creator; the video title does not leave the site.
 - **AC10. Overview card.** The counts have even spacing above and below, and "1 uncurated video" is
   singular.
+- **AC26. Videos arrive sooner.** Once a topic is identified, its curated videos, stored suggestions,
+  and hidden suggestions come from one server request.
 
 ### Knowing what happened
 - **AC11. Failures are always visible.** When a topic-page action fails, its message appears inside
@@ -82,6 +86,9 @@ came for, which is the videos.
   the existing write limit.
 - **AC14. Retry.** When the topic's videos or the home page's topic list fail to load, a "Try again"
   button loads them without a page refresh.
+- **AC25. You keep your place.** Closing a player returns keyboard focus to the control that opened
+  it. Removing a side-column card moves focus to a neighboring card. Neither one scrolls the page away
+  from what the reader was looking at.
 
 ### Curating
 - **AC15. Adding by link.** Pressing Enter in the link field looks the video up. Pasting a link we

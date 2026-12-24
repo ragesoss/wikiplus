@@ -116,6 +116,10 @@ The header logo follows the same rule on every page. The server can't know the w
 until the app has measured it, CSS alone places the logo at the spot the measured layout will use. The
 beam needs the real width, so it stays dark until then and lights up once.
 
+Once the topic is identified, one request brings its curated videos, stored suggestions, and hidden
+suggestions (AC26). The browser sends server calls one at a time, so three calls would wait for each
+other.
+
 ### 4.2 Contents on phones (AC6)
 
 - Below 1024 px the "Contents" bar is a button: the word Contents, the number of sections, and a
@@ -211,6 +215,7 @@ Failure wording is unchanged. New confirmations:
 | Not relevant | Hidden for everyone as not relevant. | Undo |
 | Undo worked | Restored. It's back in the suggestions. | |
 | Undo failed | Couldn't undo that — please try again. | Undo |
+| Undo, but someone else hid it too | Someone else also marked this as not relevant, so it stays hidden. | |
 
 Buttons that already change in place (Watch, Mark complete, upvote, hero) get no message on success,
 because the button itself shows the result.
@@ -223,7 +228,22 @@ because the button itself shows the result.
 - If saving the undo fails, the suggestion is hidden again and the "Couldn't undo" message shows. The
   screen always matches what is stored.
 - If the session has expired, the usual login prompt opens.
-- Server rule: a signed-in person can remove only a record they created.
+- Server rule: a signed-in person can remove only a record they created. If the record belongs to
+  someone else, nothing changes and the message says the suggestion stays hidden.
+- Ctrl+Z (⌘Z on a Mac) does the same thing while the Undo button is showing, so a keyboard user far
+  down the page doesn't have to walk back to the button. It does nothing while typing in a field or
+  while a window is open.
+
+### 5.4 Keeping your place (AC25)
+
+- **Closing a player** changes nothing on the page, so focus goes back to the control that opened it.
+  If that control is gone, focus goes to the band heading.
+- **Removing a side-column card** (not relevant, publish, delete, moderator remove) moves focus to the
+  next card in the column, or the one before it if it was the last. A curator can work down the list.
+- **Removing a card in the strip, or from inside a player,** moves focus to the band heading, right
+  above the strip.
+- None of these scroll the page. The one exception: if the neighboring card is out of view, the page
+  moves just enough to show it.
 
 ## 6. Home (AC18)
 
