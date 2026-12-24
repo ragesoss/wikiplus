@@ -30,6 +30,8 @@ came for, which is the videos.
 | The home page promises video and shows none. | "Wiki, plus video." sits beside an empty half page on desktop. |
 | Closing a video on a phone loses your place. | A video played 4,008 px down the page: closing it scrolled the page up to 610 px. |
 | Videos wait in a queue. | A topic makes four server requests, one after another, before its first video can show: 871 ms on a connection with a 150 ms round trip. |
+| The article is rebuilt while you read it. | Scrolling a long article past 40 steps rebuilt 19,638 page elements. Selected text was lost, a wide table snapped back to its first column, and pressing Tab at the end of a section went back to the start of that section, so a keyboard reader could never leave it. |
+| When a login runs out, the site gives the wrong advice. | Every action says "please try again", which can't work. The login prompt and the "too fast" notice written for these cases never appear in production, because the server's error arrives there without its name or text. |
 
 ## 2. Who gains what
 
@@ -71,8 +73,12 @@ came for, which is the videos.
   creator's name links to the creator; the video title does not leave the site.
 - **AC10. Overview card.** The counts have even spacing above and below, and "1 uncurated video" is
   singular.
-- **AC26. Videos arrive sooner.** Once a topic is identified, its curated videos, stored suggestions,
-  and hidden suggestions come from one server request.
+- **AC26. Videos arrive sooner.** Once a topic is identified, its settings, its curated videos, and the
+  list of suggestions hidden as not relevant come from one server request.
+
+- **AC27. The article stays put.** Scrolling, voting, and other page updates never rebuild the article.
+  Selected text, keyboard focus, and a wide table's sideways scroll stay, and Tab moves through the
+  whole article.
 
 ### Knowing what happened
 - **AC11. Failures are always visible.** When a topic-page action fails, its message appears inside
@@ -87,8 +93,12 @@ came for, which is the videos.
 - **AC14. Retry.** When the topic's videos or the home page's topic list fail to load, a "Try again"
   button loads them without a page refresh.
 - **AC25. You keep your place.** Closing a player returns keyboard focus to the control that opened
-  it. Removing a side-column card moves focus to a neighboring card. Neither one scrolls the page away
-  from what the reader was looking at.
+  it. Removing a card moves focus to a neighboring card. Neither one scrolls the page away from what
+  the reader was looking at.
+
+- **AC28. The right words when a login runs out.** In a production build, an action taken after the
+  login has run out opens the login prompt, and the write limit shows its calm notice. A form with a
+  note in it stays open, keeps the note, and offers a way to log in from a new tab.
 
 ### Curating
 - **AC15. Adding by link.** Pressing Enter in the link field looks the video up. Pasting a link we

@@ -116,9 +116,9 @@ The header logo follows the same rule on every page. The server can't know the w
 until the app has measured it, CSS alone places the logo at the spot the measured layout will use. The
 beam needs the real width, so it stays dark until then and lights up once.
 
-Once the topic is identified, one request brings its curated videos, stored suggestions, and hidden
-suggestions (AC26). The browser sends server calls one at a time, so three calls would wait for each
-other.
+Once the topic is identified, one request brings its settings, its curated videos, and the list of
+hidden suggestions (AC26). The browser sends server calls one at a time, so three calls would wait for
+each other.
 
 ### 4.2 Contents on phones (AC6)
 
@@ -172,6 +172,12 @@ contents badges use real plurals ("3 curated videos").
 The side column says "Couldn't load curated videos." with a **Try again** button. The button loads the
 topic's videos again without touching the article. The home page keeps its line word for word and adds
 the same button after it.
+
+### 4.8 The article stays put (AC27)
+
+The article's own HTML is put on the page once and left alone until the article itself changes.
+Scrolling past a heading, voting, or a finished video search updates only what they are about. A
+reader's selected text, keyboard focus, and position in a wide table are theirs to keep.
 
 ## 5. Knowing what happened
 
@@ -238,12 +244,28 @@ because the button itself shows the result.
 
 - **Closing a player** changes nothing on the page, so focus goes back to the control that opened it.
   If that control is gone, focus goes to the band heading.
-- **Removing a side-column card** (not relevant, publish, delete, moderator remove) moves focus to the
-  next card in the column, or the one before it if it was the last. A curator can work down the list.
-- **Removing a card in the strip, or from inside a player,** moves focus to the band heading, right
-  above the strip.
+- **Removing a card** (not relevant, publish, delete, moderator remove) moves focus to the next card in
+  the same list, or the one before it if it was the last. The strip and the side column work the same
+  way, so a curator can work through either one. With no card left, focus goes to the band heading.
+- **Removing a card from inside a player** moves focus to the band heading. The card may be far from
+  where the reader is now, and the page shouldn't jump to it.
 - None of these scroll the page. The one exception: if the neighboring card is out of view, the page
   moves just enough to show it.
+
+### 5.5 When a login runs out (AC28)
+
+- **A single action** (a vote, "Not relevant", Watch): the action is rolled back and the login prompt
+  opens. Its words fit any action. Title: "Log in again". Text: "Your session ended, so that didn't go
+  through. Log in, and you'll come right back to this page."
+- **A form with a note in it** (curate, add, edit): the form stays open with everything in it. Above
+  the buttons, in the calm blue style and with focus on it: "Your session ended — please log in again.
+  Your note is still here." and a link, **Log in from a new tab ↗**. The new tab opens the same page,
+  where the login button is. The form then works from where it was left. Closing the form for the login
+  prompt would throw the note away.
+- **Delete and moderator remove** have nothing to lose, so they close and the login prompt opens.
+
+This replaces the earlier design for the three forms (`curate-add-persistence.md` §7.2,
+`clip-edit-delete.md` §8), which closed them.
 
 ## 6. Home (AC18)
 
