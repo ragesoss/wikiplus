@@ -17,9 +17,11 @@ import { SiteHeader } from "@/components/header/SiteHeader";
 // renders. (A data notice that could fail to load would undermine the trust it exists to build.)
 //
 // Copy is VERBATIM from design §4.2; it is not paraphrased here. Layout (design §5.1): a single
-// centered max-w-[640px] reading column, one <h1>, four sequential <h2>s, the three bullets, the
+// centered max-w-[640px] reading column, one <h1>, three sequential <h2>s, the four bullets, the
 // closing line, and a "Back to wiki+" link to /. The shared SiteHeader (home link + auth state) so
 // a cold-arriving shared link can get home; the SiteFooter at the bottom for consistency.
+//
+// The page calls itself the whole picture: whatever else gets stored about a person is named here too.
 
 export const metadata: Metadata = {
   title: "About your data",
@@ -59,10 +61,11 @@ export default function AboutDataPage() {
         <p className="mt-3 text-[0.95rem] leading-relaxed text-ink2">
           You only log in when you want to{" "}
           <strong className="font-semibold text-ink-plus">contribute</strong> — add a clip, write a
-          context note, upvote, or rule a suggestion out. Logging in uses your{" "}
-          <strong className="font-semibold text-ink-plus">Wikimedia account</strong> (the same one you
-          use to edit Wikipedia); wiki+ never sees or stores a password. When you log in and
-          contribute, wiki+ stores:
+          context note, upvote, or rule a suggestion out — or to keep a{" "}
+          <strong className="font-semibold text-ink-plus">watchlist</strong> of topics. Logging in uses
+          your <strong className="font-semibold text-ink-plus">Wikimedia account</strong> (the same one
+          you use to edit Wikipedia); wiki+ never sees or stores a password. When you log in and do any
+          of this, wiki+ stores:
         </p>
         <ul className="mt-3 list-disc space-y-3 pl-6 text-[0.95rem] leading-relaxed text-ink2">
           <li>
@@ -81,6 +84,13 @@ export default function AboutDataPage() {
             clips and context notes you publish, the curation actions you take (such as upvotes and
             ruled-out suggestions), and any reviewer role you may be granted. Your published clips
             and notes are credited to your username.
+          </li>
+          <li>
+            <strong className="font-semibold text-ink-plus">
+              Your watchlist and your choice of light or dark
+            </strong>{" "}
+            — the topics you watch, until you stop watching them, and the look you picked while logged
+            in.
           </li>
         </ul>
 
@@ -101,7 +111,8 @@ export default function AboutDataPage() {
             email is never displayed anywhere on wiki+
           </strong>
           , and neither are the other private details from your account. Which videos you upvoted or
-          ruled out, and any reviewer role you hold, are not shown on your public page either.
+          ruled out, which topics you watch, and any reviewer role you hold, are not shown on your
+          public page either.
         </p>
 
         <p className="mt-8 text-[0.95rem] leading-relaxed text-ink2">

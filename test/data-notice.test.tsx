@@ -105,16 +105,33 @@ describe("the /about/data persistent notice page", () => {
     expect(screen.queryByRole("button", { name: /delete|export/i })).toBeNull();
   });
 
-  it("names the three stored categories in plain language, no table names (AC3)", () => {
+  it("names the four stored categories in plain language, no table names (AC3)", () => {
     render(<AboutDataPage />);
     const list = screen.getByRole("list");
     const items = within(list).getAllByRole("listitem");
-    expect(items).toHaveLength(3);
+    expect(items).toHaveLength(4);
     expect(within(list).getByText(/A link to your Wikimedia account/i)).toBeInTheDocument();
     expect(within(list).getByText(/A session cookie/i)).toBeInTheDocument();
     expect(within(list).getByText(/Your curation contributions/i)).toBeInTheDocument();
+    expect(
+      within(list).getByText(/Your watchlist and your choice of light or dark/i)
+    ).toBeInTheDocument();
     // No internal table/column names leak into the user-facing prose.
-    expect(screen.queryByText(/clip_vote|dismissed_candidate|write_event|providerAccountId/i)).toBeNull();
+    expect(
+      screen.queryByText(
+        /clip_vote|dismissed_candidate|write_event|providerAccountId|skin_preference/i
+      )
+    ).toBeNull();
+  });
+
+  it("says that watched topics are stored, for how long, and that nobody else sees them", () => {
+    render(<AboutDataPage />);
+    const main = screen.getByRole("main");
+    expect(main).toHaveTextContent(/or to keep a watchlist of topics\./);
+    expect(main).toHaveTextContent(/the topics you watch, until you stop watching them,/);
+    expect(main).toHaveTextContent(
+      /which topics you watch, and any reviewer role you hold, are not shown on your public page/
+    );
   });
 
   it("offers a back-link home to / (AC2 reachability)", () => {

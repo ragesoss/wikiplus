@@ -329,9 +329,10 @@ this exact order and text. (Inline links named below; the rest is plain prose.)
 Mapping to the ACs:
 
 - **AC3 (accurate, four categories, no table names):** the four bullets are exactly **account /
-  session cookie / curation contributions / what people set for themselves** in plain language; the moderator flag, votes, dismissals,
-  and the write-event ledger are **folded** into "the curation actions you take… and any reviewer role
-  you may be granted" — per the Product spec's instruction not to enumerate internal tables.
+  session cookie / curation contributions / watchlist and look** in plain language; the moderator
+  flag, votes, dismissals, and the write-event ledger are **folded** into "the curation actions you
+  take… and any reviewer role you may be granted" — per the Product spec's instruction not to enumerate
+  internal tables.
 - **AC4 (email-never-exposed, positive promise + the public/private split):** the "What's public /
   Never shown" section states it both ways and makes "email is never displayed anywhere" a flat
   promise — consistent with `rowToPublicContributor` / the `PublicContributor` contract. It does not
