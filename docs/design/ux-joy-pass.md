@@ -303,7 +303,7 @@ A single status message replaces the six notices that sat in the page flow.
 - **How long:** "Done" with no button leaves after 6 seconds, and waits while the pointer or keyboard
   focus is on it. Anything with a button, and every problem or notice, stays until it is closed,
   replaced, or acted on. Nobody has to race a timer.
-- **One at a time.** A new message replaces the old one.
+- **One at a time.** A new message replaces the old one, except one about lost words, which comes back (§5.6).
 - **Close:** a 44 px ✕ button named "Dismiss message".
 - **Motion:** it slides up 8 px and fades in over 160 ms. With reduced motion it just appears.
 - **Focus** does not move to it. It is a labeled region ("Status message") placed just before the
@@ -410,12 +410,20 @@ was lost:
 
 | What failed | Message |
 |---|---|
-| Publishing, adding | Couldn't publish. Your note wasn't saved. |
-| Saving an edit | Couldn't save your changes. |
-| Deleting | Couldn't delete that — please try again. |
-| Moderator remove | Couldn't remove that — please try again. |
-| Publishing, adding, or an edit, over the write limit | You're doing that a bit too fast — give it a moment, then try again. Your note wasn't saved. (or: Your changes weren't saved.) |
-| The same, after the login ran out | Your session ended, so your note wasn't saved. (or: your changes weren't saved.) |
+| Publishing, adding | Couldn't publish “*title*”. Your note wasn't saved. |
+| Saving an edit | Couldn't save your changes to “*title*”. |
+| Deleting | Couldn't delete “*title*” — please try again. |
+| Moderator remove | Couldn't remove “*title*” — please try again. |
+| Publishing, adding, or an edit, over the write limit | You're doing that a bit too fast — give it a moment, then try again. Your note on “*title*” wasn't saved. (or: Your changes to “*title*” weren't saved.) |
+| The same, after the login ran out | Your session ended, so your note on “*title*” wasn't saved. (or: your changes to “*title*” weren't saved.) |
+
+**The title** is the video's own, cut at 60 characters. By the time the message shows, the reader may be
+writing the next note, and "your note wasn't saved" would read as if it meant that one (AC40).
+
+**A loss waits its turn (AC40).** A message about a lost note or lost changes is the only sign that something
+the reader wrote is gone, and it can arrive behind an open window. So a later message covers it, but doesn't
+replace it: when the later one leaves, the loss is back, and it is announced again. It goes when the reader
+closes it. Several losses line up the same way, the newest on top.
 
 After the login ran out, the login prompt opens with these words and the button to log in. While a window
 that holds a note is open, the prompt would cover it, and logging in there would load a new page over the
@@ -556,6 +564,40 @@ name.
 **High contrast (AC33).** A play sign made of borders turns into a square there, which means "stop". The
 sign is a drawn triangle that takes the text color, the same everywhere it appears.
 
+### 10.1 Seeing where the keyboard is (AC39)
+
+**What was wrong.** The page-wide ring is indigo. On the indigo band and in the windows' title bars it was
+indigo on indigo. The cards cut it off around their pictures. On the players' dark bars it came to 2.9:1. A
+component that asked for a ring of another color didn't get it, because the page-wide rule won.
+
+**One ring, everywhere.** 3 px, `--color-focus-ring`, 2 px away from the control, as before. New: a 2 px line in
+the page's own light or dark color fills the gap (`--color-focus-line`: white, and near-black on the dark
+skin). On the page and on cards the line blends in and the ring shows. On the band or a bar, the line shows.
+
+**Inside the control**, where a ring around it would be cut off or fall on two surfaces:
+
+| Control | Ring |
+|---|---|
+| ✕ in a window's title bar, the phone player's buttons, ✕ and Undo on a status message, the feeds' names, the strip's ‹ and ›, the curator badge, the account menu's items | 3 px, in the color of the control's own text |
+| A video's picture, and the logo | a white and an ink line side by side, because any color can be behind them |
+
+A component only says which of these it needs (`focus-inside`, `focus-on-picture`). It never styles a ring of its
+own.
+
+**Two quiet cues stay.** The search field's border turns indigo and thickens, like Wikipedia's own search. The
+account button keeps its thin line, now dark enough to see (3.9:1, from 2.6:1).
+
+**In view.** Moving to a control with Tab or Shift+Tab brings it 72 px below the window's top edge, clear of the
+sticky header, and 12 px above its bottom edge. A docked player's height, or a status message's, is added at
+the edge where it sits.
+
+**Behind a video that fills the window** (a phone on its side, or a page zoomed in until it is as short as one)
+nothing can be seen, so nothing can be reached either: the page is `inert` until the player is docked again or
+closed. Tab goes from the play button straight to the player.
+
+**In the strip**, moving to a card that is partly outside the row brings the whole card into view, clear of the
+"›" button. The browser alone leaves it there once 32 px of it show.
+
 ## 11. Every state, at a glance
 
 | Surface | Loading | Empty | Error | Populated |
@@ -574,3 +616,7 @@ sign is a drawn triangle that takes the text color, the same everywhere it appea
   The home and empty-topic scenes show their new state.
 - The same 66 captures and the same contrast, target-size, and position measurements as the review,
   run before and after.
+- The focus ring is measured, not judged by eye: every Tab stop on every page, both skins, phone and desktop,
+  is photographed with and without the focus. A stop passes when an area at least as large as a 2 px line
+  around the control changes by 3:1 or more. A second run tabs forward and back through every page and
+  measures how much of each focused control can be seen.

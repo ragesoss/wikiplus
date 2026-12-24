@@ -164,6 +164,12 @@ came for, which is the videos.
   without asking Wikipedia again.
 - **AC38. A half-written clip stays.** What was typed on `/contribute` is still there after following a
   link or going back, for as long as the tab is open.
+- **AC39. The keyboard's place is always in view.** The control that has the keyboard focus is marked by a
+  ring that stands out from everything around it by at least 3:1, on every surface and in both skins. Tab and
+  Shift+Tab never leave that control under the header, a docked player, or a status message, or mostly
+  outside the window.
+- **AC40. Lost words are never lost quietly.** When a note or an edit isn't saved after its window has
+  closed, the message names the video. A later success doesn't wipe it away.
 
 ### Safety
 - **AC24. Nothing else breaks.** Type check, unit tests, end-to-end tests, and the build pass. No new
