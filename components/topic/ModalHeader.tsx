@@ -11,6 +11,7 @@ export function ModalHeader({
   titleId: string;
   title: string;
   onClose: () => void;
+  /** Give it `min-w-0 truncate`: it makes room for the name and the ✕. */
   children?: ReactNode;
 }) {
   return (
@@ -18,13 +19,13 @@ export function ModalHeader({
       <h2 id={titleId} className="plus-disp py-2 text-lg font-bold">
         {title}
       </h2>
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="flex min-w-11 flex-1 items-center justify-end gap-1">
         {children}
         <button
           type="button"
           onClick={onClose}
           aria-label="Cancel"
-          className="focus-inside grid h-11 w-11 place-items-center text-lg font-bold"
+          className="focus-inside grid h-11 w-11 shrink-0 place-items-center text-lg font-bold"
         >
           ✕
         </button>

@@ -108,7 +108,7 @@ for (const [size, use] of [
       page,
       baseURL,
     }) => {
-      await signIn(page, baseURL);
+      await signIn(page, baseURL, NAME);
       await stubCommon(page, {
         wikidata: {},
         resolve: () => ({ title: "Turgor", qid: "Q900000002" }),
@@ -122,11 +122,23 @@ for (const [size, use] of [
         }),
       );
       await page.goto("/topic/Turgor/");
+      const dialog = page.getByRole("dialog");
+      await page.getByRole("button", { name: "Add video" }).first().click();
+      await expect(dialog).toContainText(`signed in as ${NAME}`);
+      const close = dialog.getByRole("button", { name: "Cancel" }).first();
+      const [window, button] = await Promise.all([
+        dialog.boundingBox(),
+        close.boundingBox(),
+      ]);
+      expect(button!.x + button!.width).toBeLessThanOrEqual(
+        window!.x + window!.width,
+      );
+      await close.click();
+
       await page
         .getByRole("button", { name: /^Curate this clip/ })
         .first()
         .click();
-      const dialog = page.getByRole("dialog");
       await expect(dialog).toContainText(WORD);
       expect(await spilled(page)).toEqual([]);
 

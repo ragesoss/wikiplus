@@ -238,7 +238,7 @@ export function AddModal({
       >
         <ModalHeader titleId={titleId} title="Add a video" onClose={requestClose}>
           {identityHandle && (
-            <span className="border border-white/60 px-1.5 py-0.5 text-[10px] font-bold">
+            <span className="min-w-0 truncate border border-white/60 px-1.5 py-0.5 text-[10px] font-bold">
               signed in as {identityHandle}
             </span>
           )}
