@@ -333,7 +333,7 @@ describe("The overview card (AC10)", () => {
     card(0);
     expect(screen.queryByText("0")).toBeNull();
     expect(
-      screen.getByRole("button", { name: /Watch this topic/ }),
+      screen.getByRole("button", { name: /Watch topic/ }),
     ).toBeInTheDocument();
   });
 

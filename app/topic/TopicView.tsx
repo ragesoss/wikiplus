@@ -595,27 +595,48 @@ export function TopicView() {
       const full = await fetchFullArticle(resolvedTitle, resolvedDisplayTitle);
       setArticle(full);
       setFetchState("ready");
-      // Keep the store's CANONICAL title in sync with the live article (no-op for seeded
-      // topics whose title already matches). This is now a server-boundary WRITE (issue #45)
-      // and is BEST-EFFORT: a failed title-sync must NOT flip the (successful) article render
-      // into the error state, so it has its own try/catch and is swallowed.
-      if (qid && (!topic || topic.title !== full.title)) {
-        try {
-          await store.upsertTopic({ qid, title: full.title });
-        } catch {
-          /* title-sync is non-fatal — the article already rendered */
-        }
-      }
     } catch {
       setFetchState("error");
     }
-    // `topic` intentionally excluded: it's a sync-target, not an input that should re-fetch.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resolvedTitle, resolvedDisplayTitle, qid]);
+  }, [resolvedTitle, resolvedDisplayTitle]);
 
   useEffect(() => {
     void loadArticle();
   }, [loadArticle]);
+
+  // Keep the topic's record in step with the article: make it when somebody signed in is the first to open
+  // the topic (hiding a suggestion, watching, and what curators set all hang on it), and follow a changed
+  // title or short description. A record that is already right is not saved again: reading isn't editing,
+  // and every save counts toward the reader's own write limit. That takes both the article and the
+  // topic's own data, so this waits for both. The article is on the page either way, so a failure is quiet.
+  useEffect(() => {
+    if (typeof myContributorId !== "number") return;
+    if (!qid || !storeReady || storeError || fetchState !== "ready" || !article)
+      return;
+    const title = article.title;
+    const description = article.lead.description || undefined;
+    if (
+      topic?.title === title &&
+      (!description || topic.description === description)
+    )
+      return;
+    let alive = true;
+    store
+      .upsertTopic({ qid, title, description })
+      .then((saved) => {
+        if (!alive) return;
+        // Only these two fields were saved, so what a curator just set on the topic stays.
+        setTopic((prev) =>
+          prev
+            ? { ...prev, title: saved.title, description: saved.description }
+            : saved
+        );
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [myContributorId, qid, storeReady, storeError, fetchState, article, topic]);
 
   // "Try again" in the article column: whichever request failed. The loading skeleton takes the button's
   // place, so focus moves to the page's main content.
@@ -696,6 +717,14 @@ export function TopicView() {
     article?.title ?? topic?.title ?? resolvedTitle ?? qid ?? "";
   const displayTitle =
     article?.displayTitle ?? resolvedDisplayTitle ?? canonicalTitle;
+
+  // Everything saved about a topic hangs on its record, and a save against a missing record is dropped
+  // without a word. The page makes the record when it opens; if that didn't work, the first save does.
+  const ensureTopic = useCallback(async () => {
+    if (!qid || topic) return;
+    const saved = await store.upsertTopic({ qid, title: canonicalTitle });
+    setTopic((prev) => prev ?? saved);
+  }, [qid, topic, canonicalTitle]);
 
   // The browser tab mirrors Wikipedia: "<Article> - Wiki+plus". The server already named it from the
   // address (generateMetadata, app/topic/[[...slug]]/page.tsx); once the article resolves, use its
@@ -1199,6 +1228,7 @@ export function TopicView() {
       clearFailure();
       void (async () => {
         try {
+          await ensureTopic();
           await store.recordDismissal({
             topicQid: c.topicQid,
             platform: c.platform,
@@ -1232,6 +1262,7 @@ export function TopicView() {
       clearFailure,
       undoDismiss,
       reportFailure,
+      ensureTopic,
     ]
   );
 
@@ -1400,9 +1431,9 @@ export function TopicView() {
   // the server-side curator re-check inside `setTopicClosedToSuggestionsAction` (it rejects a
   // logged-out caller regardless of the button — AC4).
   const toggleComplete = useCallback(() => {
-    if (!qid || !topic) return;
+    if (!qid) return;
     if (markingComplete) return; // double-submit guard (§2.3)
-    const wasClosed = topic.closedToSuggestions;
+    const wasClosed = topic?.closedToSuggestions ?? false;
     const willClose = !wasClosed;
     clearFailure();
     setMarkingComplete(true);
@@ -1410,12 +1441,13 @@ export function TopicView() {
     setTopic((prev) => (prev ? { ...prev, closedToSuggestions: willClose } : prev));
     void (async () => {
       try {
+        await ensureTopic();
         const updated = await store.setTopicClosedToSuggestions(qid, willClose);
         // Reconcile to the server's authoritative topic (the flag is the only field that changed).
         setTopic((prev) =>
           prev
             ? { ...prev, closedToSuggestions: updated.closedToSuggestions }
-            : prev
+            : updated
         );
       } catch (err) {
         // Roll back the optimistic flip to the pre-click truth (the page re-derives back).
@@ -1432,7 +1464,7 @@ export function TopicView() {
         setMarkingComplete(false);
       }
     })();
-  }, [qid, topic, markingComplete, clearFailure, reportFailure]);
+  }, [qid, topic, markingComplete, clearFailure, reportFailure, ensureTopic]);
 
   // ── Mark / unmark hero (issue #158 / design §4 — clones the optimistic write posture). ──
   // OPTIMISTIC-WITH-ROLLBACK (mirroring `toggleComplete`): set/clear `topic.heroClipId` in the
@@ -1500,6 +1532,7 @@ export function TopicView() {
     setWatching(willWatch); // optimistic flip
     void (async () => {
       try {
+        await ensureTopic();
         if (willWatch) await store.addWatch(qid);
         else await store.removeWatch(qid);
       } catch (err) {
@@ -1515,7 +1548,7 @@ export function TopicView() {
         setWatchInFlight(false);
       }
     })();
-  }, [qid, watching, watchInFlight, clearFailure, reportFailure]);
+  }, [qid, watching, watchInFlight, clearFailure, reportFailure, ensureTopic]);
 
   // Entry point (design §2.4): gate first. Signed in → run the optimistic watch toggle; logged out →
   // the watch login gate (no optimistic flip — the boundary would reject a logged-out write).
@@ -1554,14 +1587,12 @@ export function TopicView() {
       opts: {
         /** What the status message says once the clip is saved. */
         confirmation: string;
-        /** Run before the add (add-by-link upserts the topic if it is not yet in the store). */
-        before?: () => Promise<void>;
         /** Dedup the live suggestion set after the add (AC3/AC5); return the focus follow-up. */
         afterAdd?: (added: Clip) => void;
       }
     ): Promise<SubmitOutcome> => {
       try {
-        await opts.before?.();
+        await ensureTopic();
         // The boundary stamps attribution (curatorId/curatedBy) + the note-license agreement from
         // the consent boolean; the client supplies neither (C AC6 / D1 §3.5 / AC7).
         const added = await store.addClip(clip, undefined, undefined, agreed);
@@ -1573,7 +1604,7 @@ export function TopicView() {
         return failedSave(err, "Couldn't publish. Your note wasn't saved.");
       }
     },
-    [show, failedSave]
+    [show, failedSave, ensureTopic]
   );
 
   // Promote a candidate (design §2.1 / AC1–AC3). On success: drop the promoted candidate from the
@@ -1612,21 +1643,13 @@ export function TopicView() {
     [curateFor, persistClip, planFocusAfterRemoving, focusBandHeading, closePlayerOf]
   );
 
-  // Add-by-link (design §2.2 / AC4/AC5). Upsert the topic first if it is not yet in the store
-  // (the page's QID is resolved), then add the clip. On success, also dedup a duplicate live
-  // suggestion for the same `platform:videoId` if one was showing (§4.3 / AC5). The "＋ Add video"
-  // trigger is NOT removed, so focus-return is the normal `ModalShell` `prevActive`.
+  // Add-by-link (design §2.2 / AC4/AC5). On success, also dedup a duplicate live suggestion for the
+  // same `platform:videoId` if one was showing (§4.3 / AC5). The "＋ Add video" trigger is NOT
+  // removed, so focus-return is the normal `ModalShell` `prevActive`.
   const onAddSubmit = useCallback(
     (clip: Omit<Clip, "id" | "createdAt">, agreed: boolean): Promise<SubmitOutcome> => {
       return persistClip(clip, agreed, {
         confirmation: "Added. Your video and note are now live on this topic.",
-        before: async () => {
-          // Ensure the parent topic exists (addClip's prerequisite). Idempotent upsert; skipped
-          // when the topic is already loaded. Both upsert + add are auth-gated at the boundary.
-          if (qid && !topic) {
-            await store.upsertTopic({ qid, title: canonicalTitle });
-          }
-        },
         afterAdd: (added) => {
           const videoId = videoIdOf(added);
           if (videoId) {
@@ -1638,7 +1661,7 @@ export function TopicView() {
         },
       });
     },
-    [persistClip, qid, topic, canonicalTitle]
+    [persistClip]
   );
 
   // ── Owner-only edit / delete (issue #53 / D2, design §§2–9). ───────────────────────────

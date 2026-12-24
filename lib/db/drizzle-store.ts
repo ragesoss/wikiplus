@@ -101,8 +101,10 @@ export class DrizzleDataStore implements DataStore {
     // a clip with no curator handle adds to `videos` but not `curators`, matching `deriveStats`.
     //
     // FILTER (§4.1): an INNER join means a topic with no non-removed clip contributes no rows and
-    // never appears — i.e. the section shows only topics with `videos ≥ 1`, for free. ORDERING:
-    // the #125 `updated_at desc, title` recency order is applied to this surviving (curated) set.
+    // never appears — i.e. the section shows only topics with `videos ≥ 1`, for free. ORDERING: by
+    // the topic's newest vouched-for video (a held one waits for review), then title. The topic row's
+    // own `updated_at` is not a curation date: it also moves when a title is brought up to date or a
+    // topic is marked complete.
     const rows = await this.db
       .select({
         qid: topic.wikidataQid,
@@ -123,10 +125,12 @@ export class DrizzleDataStore implements DataStore {
         topic.wikidataQid,
         topic.title,
         topic.description,
-        topic.closedToSuggestions,
-        topic.updatedAt
+        topic.closedToSuggestions
       )
-      .orderBy(desc(topic.updatedAt), topic.title);
+      .orderBy(
+        sql`max(${clip.createdAt}) filter (where ${clip.vetted}) desc nulls last`,
+        topic.title
+      );
     return rows.map((r) => ({
       qid: r.qid,
       title: r.title,
@@ -174,7 +178,8 @@ export class DrizzleDataStore implements DataStore {
         target: topic.wikidataQid,
         set: {
           title: input.title,
-          description: input.description ?? null,
+          // A caller without a description leaves the one on record alone.
+          ...(input.description ? { description: input.description } : {}),
           updatedAt: new Date(),
         },
       })

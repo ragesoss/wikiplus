@@ -105,11 +105,11 @@ describe("GeneralStrip — hero control gating (AC9 logged-out parity)", () => {
     renderStrip({ heroClipId: "hero1", signedIn: true, onSetHero: vi.fn(), onClearHero: vi.fn() });
     // The hero block carries the Unmark control.
     expect(
-      screen.getByRole("button", { name: /Unmark this video as the topic's hero/i })
+      screen.getByRole("button", { name: /Unmark hero/i })
     ).toBeInTheDocument();
     // The peer tile carries a Make-hero control.
     expect(
-      screen.getByRole("button", { name: /Mark as this topic's hero video: A peer clip/i })
+      screen.getByRole("button", { name: /Make hero: A peer clip/i })
     ).toBeInTheDocument();
   });
 
@@ -118,11 +118,11 @@ describe("GeneralStrip — hero control gating (AC9 logged-out parity)", () => {
     const onClearHero = vi.fn();
     renderStrip({ heroClipId: "hero1", signedIn: true, onSetHero, onClearHero });
     await userEvent.click(
-      screen.getByRole("button", { name: /Mark as this topic's hero video: A peer clip/i })
+      screen.getByRole("button", { name: /Make hero: A peer clip/i })
     );
     expect(onSetHero).toHaveBeenCalledWith(peer);
     await userEvent.click(
-      screen.getByRole("button", { name: /Unmark this video as the topic's hero/i })
+      screen.getByRole("button", { name: /Unmark hero/i })
     );
     expect(onClearHero).toHaveBeenCalledTimes(1);
   });
@@ -130,7 +130,7 @@ describe("GeneralStrip — hero control gating (AC9 logged-out parity)", () => {
   it("with no hero set, signed-in: every general tile offers 'Make hero'", () => {
     renderStrip({ heroClipId: undefined, signedIn: true, onSetHero: vi.fn() });
     expect(
-      screen.getAllByRole("button", { name: /Mark as this topic's hero video/i })
+      screen.getAllByRole("button", { name: /Make hero/i })
     ).toHaveLength(2);
   });
 
@@ -143,7 +143,7 @@ describe("GeneralStrip — hero control gating (AC9 logged-out parity)", () => {
       settingHero: true,
     });
     expect(
-      screen.getByRole("button", { name: /Unmark this video as the topic's hero/i })
+      screen.getByRole("button", { name: /Unmark hero/i })
     ).toBeDisabled();
   });
 });

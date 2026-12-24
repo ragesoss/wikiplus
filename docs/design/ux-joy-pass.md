@@ -225,8 +225,11 @@ a suggestion, watching, "Mark topic complete", and "Make hero" all hang on that 
   reader saves nothing and asks for nothing.
 - Without a short description in the article, the one on record stays.
 - The page uses the record it just made, so every button works right away.
-- The home page's "Recently curated" is ordered by each topic's newest video, then by title. It agrees with
-  "Latest curation" beside the intro: that video's topic comes first.
+- If making the record fails, the next save tries again first. Without a record, "Not relevant" and Watch
+  would say they worked and save nothing.
+- The home page's "Recently curated" is ordered by each topic's newest video, then by title. A video that
+  is held for review doesn't count. So the order agrees with "Latest curation" beside the intro: that
+  video's topic comes first.
 
 ## 5. Knowing what happened
 
@@ -421,6 +424,9 @@ name.
 | ✓ Mark topic complete | Mark topic complete — close it to suggestions |
 | ★ Make hero | Make hero: *title of the video* |
 | Unmark hero | Unmark hero: *title of the video* |
+| Reopen to suggestions | Reopen to suggestions — un-mark this topic complete |
+| Show suggestions anyway | Show suggestions anyway — for this topic, in this session |
+| Remove (moderator) | Remove (moderator): *title of the video* |
 | Curated on Photosynthesis → | Curated on Photosynthesis |
 
 **High contrast (AC33).** A play sign made of borders turns into a square there, which means "stop". The

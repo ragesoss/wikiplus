@@ -664,22 +664,22 @@ async function articleExpandSection(page: Page, name: RegExp): Promise<void> {
 async function markComplete(page: Page): Promise<void> {
   await topicReady(page);
   const reopen = page.getByRole("button", {
-    name: /Reopen this topic to suggestions/i,
+    name: /Reopen to suggestions/i,
   });
   if (await reopen.count()) {
     await reopen.first().click();
     await page
-      .getByRole("button", { name: /Mark this topic complete/i })
+      .getByRole("button", { name: /Mark topic complete/i })
       .first()
       .waitFor({ timeout: 8000 });
   }
   await page
-    .getByRole("button", { name: /Mark this topic complete/i })
+    .getByRole("button", { name: /Mark topic complete/i })
     .first()
     .click();
   // The foot control flipping to "Reopen to suggestions" confirms the persisted complete state.
   await page
-    .getByRole("button", { name: /Reopen this topic to suggestions/i })
+    .getByRole("button", { name: /Reopen to suggestions/i })
     .first()
     .waitFor({ timeout: 8000 });
   await page.waitForTimeout(250);
@@ -690,7 +690,7 @@ async function markComplete(page: Page): Promise<void> {
 async function markCompleteOverridden(page: Page): Promise<void> {
   await markComplete(page);
   await page
-    .getByRole("button", { name: /Show suggestions for this topic/i })
+    .getByRole("button", { name: /Show suggestions anyway/i })
     .first()
     .click();
   await page

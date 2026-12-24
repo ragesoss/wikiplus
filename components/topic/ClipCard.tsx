@@ -78,7 +78,7 @@ export function ClipCard({
       {/* active nub (decorative) */}
       <span
         aria-hidden
-        className={`pointer-events-none absolute -left-2.5 top-6 border-y-8 border-r-8 border-y-transparent border-r-brand transition-opacity ${
+        className={`pointer-events-none absolute -left-2.5 top-6 border-y-8 border-r-8 border-y-transparent border-r-brand transition-opacity forced-colors:hidden ${
           active ? "opacity-100" : "opacity-0"
         }`}
       />

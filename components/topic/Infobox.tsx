@@ -220,7 +220,7 @@ export function Infobox({
                 aria-label={
                   watching
                     ? "Watching this topic — tap to remove from your watchlist"
-                    : "Watch this topic — follow it in your watchlist"
+                    : "Watch topic — follow it in your watchlist"
                 }
                 className={`block w-full border-2 border-hardbox px-3 py-2 text-center plus-sans text-[13px] font-bold transition disabled:cursor-default disabled:opacity-60 ${
                   watching
@@ -267,8 +267,8 @@ export function Infobox({
                 disabled={marking}
                 aria-label={
                   closedToSuggestions
-                    ? "Reopen this topic to suggestions — un-mark complete"
-                    : "Mark this topic complete — close it to suggestions"
+                    ? "Reopen to suggestions — un-mark this topic complete"
+                    : "Mark topic complete — close it to suggestions"
                 }
                 className="block w-full border-2 border-hardbox bg-surface-raised px-3 py-2 text-center plus-sans text-[13px] font-bold text-ink-plus transition hover:bg-surface-2 disabled:cursor-default disabled:opacity-60"
               >

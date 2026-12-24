@@ -443,7 +443,7 @@ export function GeneralStrip({
                       type="button"
                       onClick={onClearHero}
                       disabled={settingHero}
-                      aria-label="Unmark this video as the topic's hero"
+                      aria-label={`Unmark hero: ${heroClip.caption}`}
                       className="inline-flex min-h-[44px] items-center border-2 border-hardbox bg-surface-raised px-2.5 py-1 text-[12px] font-bold text-ink-plus hover:shadow-[2px_2px_0_var(--color-hardbox-offset)] disabled:cursor-default disabled:opacity-60"
                     >
                       {settingHero ? "Clearing…" : "Unmark hero"}
@@ -583,7 +583,7 @@ export function GeneralStrip({
                               type="button"
                               onClick={() => onSetHero(clip)}
                               disabled={settingHero}
-                              aria-label={`Mark as this topic's hero video: ${clip.caption}`}
+                              aria-label={`Make hero: ${clip.caption}`}
                               className="inline-flex min-h-[44px] items-center border-2 border-hardbox bg-surface-raised px-2 py-1 text-[11px] font-bold text-ink-plus hover:shadow-[2px_2px_0_var(--color-hardbox-offset)] disabled:cursor-default disabled:opacity-60"
                             >
                               {settingHero ? "Setting…" : <><span aria-hidden className="mr-1">★</span>Make hero</>}

@@ -452,6 +452,13 @@ query to a Wikipedia article (MediaWiki `opensearch`/search API) → wiki+ topic
 created on visit); internal wikilinks (above) are the other main path. This is what makes the
 empty state matter — most arrivals land on an uncurated topic and are invited to curate it.
 
+**Reading isn't editing.** Opening a topic writes at most one thing: its `topic` row, when somebody
+signed in opens a topic that has none, or whose stored title or short description differs from the
+article's. The page waits for both the article and the topic's own data before it decides, and a
+signed-out reader sends nothing. `upsertTopic` without a description leaves the one on record alone. Every
+save on the page first makes sure the row exists (`ensureTopic` in `TopicView`), because a dismissal or a
+watch against a missing row is dropped without an error.
+
 **Navbar topic search** (`components/search/TopicSearch.tsx` + `lib/wiki/suggest.ts`): typeahead
 suggestions come from Wikipedia's REST title-completion endpoint
 **`/w/rest.php/v1/search/title?q=&limit=`** (namespace 0, articles), which returns ranked title
@@ -1092,8 +1099,9 @@ database** on the VPS, so everyone on `wikiplus.video` reads and writes the **sa
   - **Recently-curated read.** The homepage "Recently curated" grid reads **`listCuratedTopics()`** —
     a method DISTINCT from `listTopics()` (which stays the unfiltered, no-stats `Topic[]` other callers
     depend on). It returns `TopicWithStats[]` (topic + `{ videos, creators, curators }`) via **ONE
-    grouped aggregate** over `clip` INNER-joined to `topic` (`GROUP BY topic`, `ORDER BY updated_at
-    desc, title`) — never N per-topic reads. The **INNER join + the join predicate are the filter and
+    grouped aggregate** over `clip` INNER-joined to `topic` (`GROUP BY topic`) — never N per-topic
+    reads. **Order: the topic's newest vouched-for clip first, then title.** Not `topic.updated_at`, which
+    moves for reasons that aren't curation. The **INNER join + the join predicate are the filter and
     the parity rule at once:**
     - **Filter (§4.1):** a topic with no matching clip contributes no rows and never appears — i.e.
       the section shows only topics with **`videos ≥ 1`** (a zero-curation topic isn't "recently

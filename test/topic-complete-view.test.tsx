@@ -230,7 +230,7 @@ describe("Marked complete — default suppression (mixed: curated + suggestions)
     ).toBeTruthy();
     // The reveal toggle (any viewer) is present — in the rail.
     expect(
-      within(rail()).getByRole("button", { name: /Show suggestions for this topic/i })
+      within(rail()).getByRole("button", { name: /Show suggestions anyway/i })
     ).toBeTruthy();
     // NOT in the General band (the band is the video showcase, no complete-state control).
     expect(within(band()!).queryByText(/Marked complete/i)).toBeNull();
@@ -246,7 +246,7 @@ describe("Marked complete — default suppression (mixed: curated + suggestions)
     expect(bandCandcards()).toBe(0);
 
     await user.click(
-      screen.getByRole("button", { name: /Show suggestions for this topic/i })
+      screen.getByRole("button", { name: /Show suggestions anyway/i })
     );
     await waitFor(() => expect(bandCandcards()).toBeGreaterThan(0)); // AC12
 
@@ -259,7 +259,7 @@ describe("Marked complete — default suppression (mixed: curated + suggestions)
     render(<TopicView />);
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: /Reopen this topic to suggestions/i })
+        screen.getByRole("button", { name: /Reopen to suggestions/i })
       ).toBeTruthy()
     );
   });
@@ -287,7 +287,7 @@ describe("Marked complete — default suppression (mixed: curated + suggestions)
     const toc = screen.getByRole("navigation", { name: /Table of contents/i });
     expect(within(toc).queryByText(/suggested, unvetted/i)).toBeNull();
     await user.click(
-      screen.getByRole("button", { name: /Show suggestions for this topic/i })
+      screen.getByRole("button", { name: /Show suggestions anyway/i })
     );
     // After the override, the underlying suggestions present again — so the dashed `~{s}` badge
     // (with its " suggested, unvetted" sr-only word) reappears for this viewer.
@@ -305,7 +305,7 @@ describe("Marked complete — default suppression (mixed: curated + suggestions)
     await new Promise((r) => setTimeout(r, 50));
 
     await user.click(
-      screen.getByRole("button", { name: /Show suggestions for this topic/i })
+      screen.getByRole("button", { name: /Show suggestions anyway/i })
     );
     await waitFor(() => expect(bandCandcards()).toBeGreaterThan(0));
 
@@ -345,7 +345,7 @@ describe("Marked complete — toggle placement in the rail (AC2)", () => {
     const railEl = rail();
     const curatedCard = within(railEl).getByText(/A clear look at glycolysis/i);
     const toggleBtn = within(railEl).getByRole("button", {
-      name: /Show suggestions for this topic/i,
+      name: /Show suggestions anyway/i,
     });
     // The toggle FOLLOWS the curated rail card (AC2 — "after the last curated video").
     expect(
@@ -367,7 +367,7 @@ describe("Marked complete — toggle placement in the rail (AC2)", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(band()).toBeNull(); // band OMITTED (no general curated video, suggestions suppressed)
     expect(
-      within(rail()).getByRole("button", { name: /Show suggestions for this topic/i })
+      within(rail()).getByRole("button", { name: /Show suggestions anyway/i })
     ).toBeTruthy(); // the rail toggle is still the reveal's home
   });
 
@@ -379,12 +379,12 @@ describe("Marked complete — toggle placement in the rail (AC2)", () => {
     render(<TopicView />);
     await waitFor(() =>
       expect(
-        within(rail()).getByRole("button", { name: /Show suggestions for this topic/i })
+        within(rail()).getByRole("button", { name: /Show suggestions anyway/i })
       ).toBeTruthy()
     );
     expect(band()).toBeNull();
     await user.click(
-      within(rail()).getByRole("button", { name: /Show suggestions for this topic/i })
+      within(rail()).getByRole("button", { name: /Show suggestions anyway/i })
     );
     await waitFor(() => expect(band()).not.toBeNull());
     await waitFor(() => expect(bandCandcards()).toBeGreaterThan(0));
@@ -411,7 +411,7 @@ describe("Marked complete + ZERO underlying suggestions — no toggle anywhere (
     await new Promise((r) => setTimeout(r, 50));
     // No underlying suggestion to reveal → the toggle is omitted EVERYWHERE.
     expect(
-      screen.queryByRole("button", { name: /Show suggestions for this topic/i })
+      screen.queryByRole("button", { name: /Show suggestions anyway/i })
     ).toBeNull();
     expect(
       screen.queryByRole("button", { name: /Hide suggestions again/i })
@@ -434,13 +434,13 @@ describe("Marked complete — logged-out viewer", () => {
     render(<TopicView />);
     await waitFor(() => expect(screen.getByText(/Marked complete/i)).toBeTruthy());
     expect(
-      screen.queryByRole("button", { name: /Reopen this topic to suggestions/i })
+      screen.queryByRole("button", { name: /Reopen to suggestions/i })
     ).toBeNull();
     expect(
-      screen.queryByRole("button", { name: /Mark this topic complete/i })
+      screen.queryByRole("button", { name: /Mark topic complete/i })
     ).toBeNull();
     expect(
-      screen.getByRole("button", { name: /Show suggestions for this topic/i })
+      screen.getByRole("button", { name: /Show suggestions anyway/i })
     ).toBeTruthy();
   });
 });
@@ -456,7 +456,7 @@ describe("Marked complete + zero curated videos — band omitted, rail toggle (A
     // The rail toggle is the reveal's home (the rail's first item — there are no curated cards).
     await waitFor(() =>
       expect(
-        within(rail()).getByRole("button", { name: /Show suggestions for this topic/i })
+        within(rail()).getByRole("button", { name: /Show suggestions anyway/i })
       ).toBeTruthy()
     );
     // Give the (suppressed) candidate pipeline a tick — it must NOT resurrect the band.
@@ -475,11 +475,11 @@ describe("Marked complete + zero curated videos — band omitted, rail toggle (A
     render(<TopicView />);
     await waitFor(() =>
       expect(
-        within(rail()).getByRole("button", { name: /Show suggestions for this topic/i })
+        within(rail()).getByRole("button", { name: /Show suggestions anyway/i })
       ).toBeTruthy()
     );
     await user.click(
-      within(rail()).getByRole("button", { name: /Show suggestions for this topic/i })
+      within(rail()).getByRole("button", { name: /Show suggestions anyway/i })
     );
     // Override on → suppression lifts → the band reappears with its general candidate tiles.
     await waitFor(() => expect(band()).not.toBeNull());
@@ -495,7 +495,7 @@ describe("Not marked complete — baseline unchanged", () => {
     await waitFor(() => expect(bandCandcards()).toBeGreaterThan(0));
     // The signed-in curator sees the "Mark topic complete" affordance.
     expect(
-      screen.getByRole("button", { name: /Mark this topic complete/i })
+      screen.getByRole("button", { name: /Mark topic complete/i })
     ).toBeTruthy();
   });
 
@@ -507,7 +507,7 @@ describe("Not marked complete — baseline unchanged", () => {
     await waitFor(() => expect(band()).not.toBeNull());
     await waitFor(() => expect(bandCandcards()).toBeGreaterThan(0));
     expect(
-      screen.queryByRole("button", { name: /Show suggestions for this topic/i })
+      screen.queryByRole("button", { name: /Show suggestions anyway/i })
     ).toBeNull();
     expect(
       screen.queryByRole("button", { name: /Hide suggestions again/i })

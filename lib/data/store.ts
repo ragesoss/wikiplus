@@ -55,6 +55,10 @@ export interface DataStore {
    * title→QID via the Wikipedia API (`titleToQid`). Production: a single indexed lookup.
    */
   getTopicByTitle(title: string): Promise<Topic | null>;
+  /**
+   * Create the topic's row, or bring its title and short description up to date. Without a
+   * description, the one on record stays. What curators set on the topic is never touched.
+   */
   upsertTopic(topic: Topic): Promise<Topic>;
 
   /**

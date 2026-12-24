@@ -88,7 +88,7 @@ export function ReviewRow({
         <button
           type="button"
           onClick={() => onRemove?.(clip)}
-          aria-label={`Remove this clip (moderator action): ${clip.caption}`}
+          aria-label={`Remove (moderator): ${clip.caption}`}
           className={`border-2 border-accred bg-surface-raised ${pad} ${text} font-bold text-accred hover:bg-accred hover:text-white`}
         >
           Remove (moderator)

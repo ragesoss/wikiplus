@@ -54,7 +54,7 @@ describe("Infobox watch control (issue #162 — states + click)", () => {
       />
     );
     const btn = screen.getByRole("button", {
-      name: /Watch this topic — follow it in your watchlist/,
+      name: /Watch topic — follow it in your watchlist/,
     });
     expect(btn).toHaveTextContent("Watch topic");
     expect(
@@ -112,7 +112,7 @@ describe("Infobox watch control (issue #162 — states + click)", () => {
         onToggleWatch={vi.fn()}
       />
     );
-    btn = screen.getByRole("button", { name: /Watch this topic/ });
+    btn = screen.getByRole("button", { name: /Watch topic/ });
     expect(btn).toHaveTextContent("Removing…");
     expect(btn).toBeDisabled();
   });
@@ -120,7 +120,7 @@ describe("Infobox watch control (issue #162 — states + click)", () => {
   it("renders NO watch control when onToggleWatch is absent", () => {
     render(<Infobox hasCurated stats={STATS} suggestionCount={0} />);
     expect(
-      screen.queryByRole("button", { name: /Watch this topic/ })
+      screen.queryByRole("button", { name: /Watch topic/ })
     ).not.toBeInTheDocument();
   });
 });

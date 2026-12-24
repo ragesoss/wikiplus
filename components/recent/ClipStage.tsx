@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { PlayTriangle } from "@/components/topic/PlayTriangle";
 import type { Clip } from "@/lib/data/types";
 
 // ClipStage — a video that plays where it sits: the click-to-play poster FACADE and, once the reader
@@ -104,7 +105,7 @@ function StagePoster({
         className="absolute left-1/2 top-1/2 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white/80 bg-black/55 text-white shadow-[3px_3px_0_rgba(0,0,0,0.4)] transition-transform motion-safe:group-hover:scale-110"
       >
         {embeddable ? (
-          <span className="ml-1 border-y-[10px] border-l-[16px] border-y-transparent border-l-white" />
+          <PlayTriangle className="ml-1 h-5 w-4" />
         ) : (
           <span className="text-2xl leading-none">↗</span>
         )}

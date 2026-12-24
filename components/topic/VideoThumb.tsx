@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { Platform } from "@/lib/data/types";
+import { PlayTriangle } from "./PlayTriangle";
 
 // Click-to-load facade (design §5.7, AC10/AC11). The thumbnail is a <button> —
 // nothing loads until clicked. An in-app-playable clip (YouTube with a thumbnail, or an
@@ -146,7 +147,7 @@ export function VideoThumb({
         aria-hidden
         className="absolute left-1/2 top-1/2 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-hardbox bg-brand text-white shadow-[3px_3px_0_var(--color-hardbox-offset)] transition-transform motion-safe:group-hover:scale-110"
       >
-        <span className="ml-0.5 border-y-[7px] border-l-[11px] border-y-transparent border-l-white" />
+        <PlayTriangle className="ml-0.5 h-3.5 w-[11px]" />
       </span>
       {linksOut && (
         <span className="absolute bottom-1.5 right-1.5 bg-hardbox/80 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">

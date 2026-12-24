@@ -69,9 +69,9 @@ function GateDataNotice() {
       </p>
       <Link
         href="/about/data"
-        className="mt-1 inline-block text-[12px] font-bold text-link hover:underline focus-visible:underline"
+        className="mt-0.5 inline-flex min-h-6 items-center gap-1 text-[12px] font-bold text-link hover:underline focus-visible:underline"
       >
-        {AUTH_COPY.dataNotice.gateLinkLabel}{" "}
+        {AUTH_COPY.dataNotice.gateLinkLabel}
         <span aria-hidden>→</span>
       </Link>
     </div>
@@ -122,7 +122,7 @@ export function LoginPromptPanel({
           {secondaryHref && secondaryLabel && (
             <Link
               href={secondaryHref}
-              className="text-sm font-bold text-link hover:underline"
+              className="inline-flex min-h-[44px] items-center text-sm font-bold text-link hover:underline"
             >
               {secondaryLabel}
             </Link>

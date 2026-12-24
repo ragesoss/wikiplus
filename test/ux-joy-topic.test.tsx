@@ -21,7 +21,8 @@ import type { FullArticle } from "@/lib/wiki/article";
 // The Topic page after the joy pass (docs/specs/ux-joy-pass.md): one status message (AC11, AC12), Undo
 // for "Not relevant" (AC13), a failed read that can be tried again (AC14), the phone player's vote (AC17),
 // focus that keeps the reader's place (AC25), one request for the topic's data (AC26), an article that
-// stays put (AC27), and what the page says when there are no videos or no Wikipedia (AC8, AC30).
+// stays put (AC27), what the page says when there are no videos or no Wikipedia (AC8, AC30), a page that
+// can be looked at without being saved (AC32), and names that contain the words shown (AC33).
 
 const QID = "Q189603";
 const VIEWER = 1;
@@ -112,6 +113,7 @@ const store = vi.hoisted(() => ({
   toggleUpvote: vi.fn(),
   recordDismissal: vi.fn(),
   undoDismissal: vi.fn(),
+  setTopicClosedToSuggestions: vi.fn(),
   addClip: vi.fn(),
   updateClip: vi.fn(),
   deleteClip: vi.fn(),
@@ -1011,5 +1013,175 @@ describe("When Wikipedia can't be reached (AC30)", () => {
     expect(screen.queryByRole("button", { name: /Watch|complete/ })).toBeNull();
     expect(store.getTopicPage).not.toHaveBeenCalled();
     expect(store.suggestCandidates).not.toHaveBeenCalled();
+  });
+});
+
+describe("Looking isn't editing (AC32)", () => {
+  const described: FullArticle = {
+    ...article,
+    lead: { ...article.lead, description: "How cells release energy" },
+  };
+  const record = {
+    ...topic,
+    description: "How cells release energy",
+    closedToSuggestions: false,
+  };
+
+  /** Opens the topic with this record in the database, and waits until the page is complete. */
+  async function open(
+    saved: Partial<typeof record> | null,
+    shown: FullArticle = described,
+  ) {
+    store.getTopicPage.mockResolvedValue({
+      topic: saved,
+      clips: [],
+      dismissedKeys: [],
+    });
+    store.upsertTopic.mockImplementation(async (t) => ({ ...record, ...t }));
+    wikipedia.fetchFullArticle.mockResolvedValue(shown);
+    render(<TopicView />);
+    await screen.findByText("The lead paragraph.");
+    await screen.findByRole("button", { name: /^Watch topic/ });
+    await act(async () => {});
+  }
+
+  it("saves nothing when the record is already right", async () => {
+    await open(record);
+    expect(store.upsertTopic).not.toHaveBeenCalled();
+  });
+
+  it("leaves the description on record alone when the article has none", async () => {
+    await open(record, article);
+    expect(store.upsertTopic).not.toHaveBeenCalled();
+  });
+
+  it("asks for nothing when nobody is signed in", async () => {
+    signedOut();
+    await open(null);
+    expect(store.upsertTopic).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["title", { ...record, title: "Cell respiration" }],
+    ["short description", { ...record, description: "Old words" }],
+    ["missing description", { ...record, description: undefined }],
+  ])("brings a changed %s up to date, once", async (_what, saved) => {
+    await open(saved);
+    expect(store.upsertTopic).toHaveBeenCalledTimes(1);
+    expect(store.upsertTopic).toHaveBeenCalledWith({
+      qid: QID,
+      title: "Cellular respiration",
+      description: "How cells release energy",
+    });
+  });
+
+  it("makes the record of a new topic, and its buttons work without a reload", async () => {
+    store.setTopicClosedToSuggestions.mockImplementation(
+      async (_qid, closed) => ({ ...record, closedToSuggestions: closed }),
+    );
+    await open(null);
+    await userEvent.click(
+      screen.getByRole("button", { name: /^Mark topic complete/ }),
+    );
+    expect(
+      await screen.findByRole("button", { name: /^Reopen to suggestions/ }),
+    ).toBeEnabled();
+    expect(store.setTopicClosedToSuggestions).toHaveBeenCalledWith(QID, true);
+    expect(store.upsertTopic).toHaveBeenCalledTimes(1);
+  });
+
+  it("makes the record before the first save when making it on opening failed", async () => {
+    const saves: string[] = [];
+    store.upsertTopic
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockImplementation(async (t) => {
+        saves.push("record");
+        return { ...record, ...t };
+      });
+    for (const save of ["recordDismissal", "addWatch"] as const)
+      store[save].mockImplementation(async () => void saves.push(save));
+    store.getTopicPage.mockResolvedValue({
+      topic: null,
+      clips: [],
+      dismissedKeys: [],
+    });
+    render(<TopicView />);
+    await notRelevant("First suggestion");
+    await waitFor(() => expect(saves).toEqual(["record", "recordDismissal"]));
+    await userEvent.click(screen.getByRole("button", { name: /^Watch topic/ }));
+    await waitFor(() =>
+      expect(saves).toEqual(["record", "recordDismissal", "addWatch"]),
+    );
+  });
+});
+
+describe("Names and signs (AC33)", () => {
+  const words = (text: string) =>
+    text
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim();
+  /** The words a control shows, without its decoration. */
+  const shown = (control: Element) => {
+    const copy = control.cloneNode(true) as Element;
+    copy
+      .querySelectorAll("[aria-hidden], .sr-only")
+      .forEach((part) => part.remove());
+    return words(copy.textContent ?? "");
+  };
+
+  it.each([false, true])(
+    "names every plus-side control with the words it shows (complete: %s)",
+    async (closedToSuggestions) => {
+      vi.spyOn(nextAuth, "useSession").mockReturnValue({
+        data: {
+          user: { contributorId: VIEWER, username: "Mod", isModerator: true },
+        },
+        status: "authenticated",
+        update: vi.fn(),
+      } as unknown as ReturnType<typeof nextAuth.useSession>);
+      const general = { general: true, sectionSlug: undefined };
+      onPage(
+        [
+          clip("1", "The hero", general),
+          clip("2", "A peer", general),
+          clip("3", "A held one", { ...general, held: true }),
+          clip("4", "In a section"),
+        ],
+        [FIRST],
+      );
+      store.getTopicPage.mockResolvedValue({
+        ...(await store.getTopicPage()),
+        topic: { ...topic, heroClipId: "1", closedToSuggestions },
+      });
+      const { container } = render(<TopicView />);
+      await play("The hero");
+
+      const main = container.querySelector("main")!;
+      const controls = [...main.querySelectorAll("a, button")].filter(
+        (el) =>
+          el.hasAttribute("aria-label") &&
+          !el.closest("header") &&
+          // A video's name is its title; the badge on its picture only says where it plays.
+          !/^(Play|Open on)/.test(el.getAttribute("aria-label")!) &&
+          // A curator badge shows an initial.
+          shown(el).length > 1,
+      );
+      expect(controls.length).toBeGreaterThan(12);
+      const mismatched = controls
+        .filter(
+          (el) => !words(el.getAttribute("aria-label")!).includes(shown(el)),
+        )
+        .map((el) => [shown(el), el.getAttribute("aria-label")]);
+      expect(mismatched).toEqual([]);
+    },
+  );
+
+  it("draws the play sign, so high contrast can't turn it into a square", async () => {
+    onPage([clip("1", "A clip")]);
+    render(<TopicView />);
+    const button = await play("A clip");
+    expect(button.querySelector("svg path")).not.toBeNull();
+    expect(button.querySelector('[class*="border-y-transparent"]')).toBeNull();
   });
 });

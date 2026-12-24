@@ -70,6 +70,11 @@ export class LocalStorageDataStore implements DataStore {
     // distinct creator.handle, curators = distinct non-empty curatedBy) so a card count equals
     // the overview count for the same topic (CARD PARITY, design topic-card-redesign.md §4).
     const clips = read<Clip>(CLIPS_KEY).filter((c) => !isRemoved(c));
+    // When the topic's newest vouched-for video was added; a held one waits for review.
+    const newest = (qid: string) =>
+      clips
+        .filter((c) => c.topicQid === qid && !c.held)
+        .reduce((at, c) => (c.createdAt > at ? c.createdAt : at), "");
     const out: TopicWithStats[] = [];
     for (const t of read<Topic>(TOPICS_KEY)) {
       const own = clips.filter((c) => c.topicQid === t.qid);
@@ -90,7 +95,11 @@ export class LocalStorageDataStore implements DataStore {
         },
       });
     }
-    return out;
+    return out.sort(
+      (a, b) =>
+        newest(b.qid).localeCompare(newest(a.qid)) ||
+        a.title.localeCompare(b.title)
+    );
   }
 
   async getTopic(qid: string): Promise<Topic | null> {
@@ -106,10 +115,17 @@ export class LocalStorageDataStore implements DataStore {
   async upsertTopic(topic: Topic): Promise<Topic> {
     const topics = read<Topic>(TOPICS_KEY);
     const i = topics.findIndex((t) => t.qid === topic.qid);
-    if (i >= 0) topics[i] = topic;
-    else topics.push(topic);
+    if (i < 0) {
+      write(TOPICS_KEY, [...topics, topic]);
+      return topic;
+    }
+    topics[i] = {
+      ...topics[i],
+      title: topic.title,
+      description: topic.description || topics[i].description,
+    };
     write(TOPICS_KEY, topics);
-    return topic;
+    return topics[i];
   }
 
   // Issue #159: set/clear the topic's "marked complete" flag (reference impl). The production

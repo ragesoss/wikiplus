@@ -147,7 +147,7 @@ describe("Infobox QA — the curator control + the empty-card guard", () => {
       />
     );
     expect(
-      screen.getByRole("button", { name: /Reopen this topic to suggestions/i })
+      screen.getByRole("button", { name: /Reopen to suggestions/i })
     ).toBeInTheDocument();
   });
 
@@ -176,7 +176,7 @@ describe("Infobox QA — the curator control + the empty-card guard", () => {
       />
     );
     expect(
-      screen.getByRole("button", { name: /Reopen this topic to suggestions/i })
+      screen.getByRole("button", { name: /Reopen to suggestions/i })
     ).toBeInTheDocument();
     // No counts grid at zero curated video.
     expect(screen.queryByText("Videos")).toBeNull();

@@ -76,6 +76,14 @@ Each clip's accuracy/stance is shown as a **text-labeled chip** (never color alo
 
 The red carries a mild "caution/weigh-this" tone, not "error." Every chip must meet AA contrast.
 
+**Names contain the words shown.** A control's accessible name starts with the words it shows and may add
+to them: "＋ Watch topic" is named "Watch topic — follow it in your watchlist". Someone who says "click
+Watch topic" needs that. A name that rephrases the label breaks it.
+
+**Signs survive high contrast.** Draw a sign as an SVG in `currentColor` (`PlayTriangle`), never from CSS
+borders: high-contrast mode paints every border, and a triangle made of borders becomes a square, which
+reads as "stop".
+
 ## Layout
 
 A two-column layout from the top (article ~1fr, plus rail ~360px):
