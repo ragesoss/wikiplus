@@ -214,7 +214,8 @@ export function StatusMessage({
       {message && (
         <button
           type="button"
-          onClick={onClose}
+          // The second click of a double click would close the message that has only just come up.
+          onClick={(e) => e.detail < 2 && onClose()}
           aria-label="Dismiss message"
           className={`${cell} w-11 text-base`}
         >

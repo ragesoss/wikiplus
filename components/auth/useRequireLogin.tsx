@@ -27,6 +27,8 @@ import { LoginPromptDialog } from "./LoginPrompt";
 interface OpenGate {
   title: string;
   body: string;
+  /** What this prompt says is lost. The words stay while it is open, so a later failure adds to them. */
+  lost?: string;
 }
 
 export function useRequireLogin() {
@@ -51,9 +53,13 @@ export function useRequireLogin() {
   /** Surface the expired-session gate (a boundary rejection mid-action — §2d/§4). `lost` names what went
    *  with a window that had closed by then. */
   const showExpiredGate = useCallback((lost?: string) => {
-    setGate({
-      title: AUTH_COPY.expired.title,
-      body: `${sessionEnded(lost)} ${comeRightBack}`,
+    setGate((open) => {
+      const all = [open?.lost, lost].filter(Boolean).join(", and ") || undefined;
+      return {
+        title: AUTH_COPY.expired.title,
+        body: `${sessionEnded(all)} ${comeRightBack}`,
+        lost: all,
+      };
     });
   }, []);
 

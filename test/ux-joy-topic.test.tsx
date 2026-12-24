@@ -781,6 +781,25 @@ describe("A save that fails after its window closed (AC11, AC28)", () => {
     expect(await message()).toHaveTextContent(lost);
   });
 
+  it("isn't closed by the second click of a double click that closed the message on top of it (AC40)", async () => {
+    onPage([], [FIRST, SECOND]);
+    let fail!: (reason: unknown) => void;
+    store.addClip.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+    render(<TopicView />);
+    await play("First suggestion");
+    await publishNote("First suggestion");
+    await userEvent.click(screen.getByText("Cancel"));
+    await act(async () => fail(new Error("DB down")));
+    await notRelevant("Second suggestion");
+    await screen.findByRole("button", { name: "Undo" });
+    await userEvent.dblClick(
+      screen.getByRole("button", { name: "Dismiss message" }),
+    );
+    expect(await message()).toHaveTextContent(
+      "Couldn't publish “First suggestion”. Your note wasn't saved.",
+    );
+  });
+
   it("quotes a long title only in part", () => {
     expect(quoted(" Short ")).toBe("“Short”");
     expect(quoted("a".repeat(60))).toBe(`“${"a".repeat(60)}”`);
@@ -794,6 +813,39 @@ describe("A save that fails after its window closed (AC11, AC28)", () => {
     expect(
       await screen.findByRole("dialog", { name: "Log in again" }),
     ).toHaveTextContent("so your note on “First suggestion” wasn't saved.");
+  });
+
+  it("stays in the login prompt, whatever else the login takes with it (AC40)", async () => {
+    onPage([clip("1", "A clip")], [FIRST, SECOND]);
+    const fail: ((reason: unknown) => void)[] = [];
+    const underway = () => new Promise((_, reject) => void fail.push(reject));
+    store.addClip.mockImplementation(underway);
+    store.toggleUpvote.mockImplementation(underway);
+    render(<TopicView />);
+    await play("First suggestion");
+    await publishNote("First suggestion");
+    await userEvent.click(screen.getByText("Cancel"));
+    await userEvent.click(screen.getByRole("button", { name: /^Upvote/ }));
+    await publishNote("Second suggestion");
+    await userEvent.click(screen.getByText("Cancel"));
+    const [first, vote, second] = fail.map(
+      (reject) => () => act(async () => reject({ digest: "AUTH_REQUIRED" })),
+    );
+
+    await first();
+    const prompt = await screen.findByRole("dialog", { name: "Log in again" });
+    const lost =
+      "Your session ended, so your note on “First suggestion” wasn't saved";
+    expect(prompt).toHaveTextContent(`${lost}. Log in,`);
+    await vote();
+    expect(prompt).toHaveTextContent(`${lost}. Log in,`);
+    await second();
+    expect(prompt).toHaveTextContent(
+      `${lost}, and your note on “Second suggestion” wasn't saved. Log in,`,
+    );
+    // Closed, and with it what it said.
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("puts no login prompt over a note that is being written", async () => {

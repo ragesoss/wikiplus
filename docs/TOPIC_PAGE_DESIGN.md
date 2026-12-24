@@ -753,7 +753,9 @@ A login can end while the page is open, so any write can be refused for it. "Ple
 then; say what will.
 
 - **A single action** (a vote, Not relevant, Watch, a delete) is rolled back and the login prompt opens,
-  with words that fit any action: "Your session ended, so that didn't go through."
+  with words that fit any action: "Your session ended, so that didn't go through." When a note was lost with
+  its window, the prompt names it instead, and keeps those words while it is open: a second loss is added
+  to them.
 - **A form with a note in it stays open** with everything in it, and shows
   `components/auth/SessionEndedNotice.tsx` above its buttons: the note is still here, and **Log in from a
   new tab ↗**. The tabs share the login, so the form then sends as it is. Logging in from the same tab
