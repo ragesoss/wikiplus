@@ -403,8 +403,8 @@ because the button itself shows the result.
 - **Delete and moderator remove** have nothing to lose, so they close and the login prompt opens.
 
 - **`/contribute`** shows the same notice, and keeps the form on screen while there is a note in it.
-- **Every login button is ready again** for a reader who comes back from Wikipedia without logging in. It
-  doesn't stay on "Connecting…".
+- **Every login button is ready again** for a reader who comes back from Wikipedia without logging in, or
+  whose request to log in didn't get through. It doesn't stay on "Connecting…".
 
 This replaces the earlier design for the three forms (`curate-add-persistence.md` §7.2,
 `clip-edit-delete.md` §8), which closed them.
@@ -432,6 +432,12 @@ the reader wrote is gone, and it can arrive behind an open window. So a later me
 replace it: when the later one leaves, the loss is back, and it is announced again. It goes when the reader
 closes it. Several losses line up the same way, the newest on top. The second click of a double click on ✕
 closes nothing, so it can't close a loss that has only just come up.
+
+**A loss follows the reader (AC40).** A save goes on when the reader leaves the page, and it can still fail. So a
+loss belongs to the app, not to a page: it shows on the page the reader is on by then, and stays through the
+next ones until they close it. A page that has no status message of its own gets one for this. No login prompt
+opens on the new page, because it wasn't asked for there; the message says that the session ended. Anything
+else that failed on a page the reader has left is not told: nothing they wrote is gone.
 
 After the login ran out, the login prompt opens with these words and the button to log in. It keeps them while
 it is open: a second loss is added ("Your session ended, so your note on “*title*” wasn't saved, and your note
@@ -522,13 +528,17 @@ the newest curation:
   would overwrite the title of a topic that already exists.)
 - **What was typed stays (AC38).** The page sends readers to a topic page, so it has to survive the trip.
   Whatever differs from the form as it opened is kept for the tab, and is there again after a link, Back, or
-  a reload. It goes when the clip is added or the tab is closed, and only the person who typed it sees it.
+  a reload. It goes when the clip is added or the tab is closed. It is kept per account: somebody else who
+  opens the page in the same tab starts with an empty form.
   Leaving asks nothing, except when the tab closes or loads another site while there is a note in the form.
   The browser's own question comes up then.
 - **Leaving while the clip is being added** doesn't stop it. Whoever comes back before it is done finds the
   form as they left it, still "Adding…", and then sees how it ends. After it is done, the form is empty. If it
   failed, everything is still in it. Only a reload in that moment can't tell how it ended, so it keeps the
   form: better a clip offered twice than a note lost.
+- **Another account logs in while the form is open** (the login ran out, and the new tab came back with a
+  different one). The words stay on the screen, and from then on they are kept for the new account only. The
+  form has just said "Your note is still here", and the likeliest reason is one person with two accounts.
 - What was kept is read with care: a part that doesn't fit its field is left out, and the page always opens.
 - "Add another" puts the cursor in the video field, because the topic stays filled in.
 
@@ -608,12 +618,23 @@ account button keeps its thin line, now dark enough to see (3.9:1, from 2.6:1).
 
 **In view.** Moving to a control with Tab or Shift+Tab brings it 72 px below the window's top edge, clear of the
 sticky header, and 12 px above its bottom edge. A docked player's height, or a status message's, is added at
-the edge where it sits. While the desktop player is open the page is that much longer, as it already is on a
-phone. Without it the article's last lines, its attribution among them, stay under the player.
+the edge where it sits. On a phone the message sits on top of the player, so both count. On a wide window they
+are side by side, so the taller one does. The message is measured, because its words and the window's width
+make it anything from 60 to 170 px tall. While the desktop player is open the page is that much longer, as it
+already is on a phone. Without it the article's last lines, its attribution among them, stay under the player.
+
+**When the window is too short for all of that**, the control comes first. A laptop shows a page in about 620 to
+700 px, and an upright video, the header, and a message can take more than that together. So the room at the
+bottom is never more than the window has left below the header and the control (48 px for a button, 28 for a
+link, 200 for a video's picture).
 
 **Behind a video that fills the window** (a phone on its side, or a page zoomed in until it is as short as one)
 nothing can be seen, so nothing can be reached either: the page and its header are `inert` until the player is
 docked again or closed, and "Skip to content" is gone. Tab goes from the play button straight to the player.
+
+**An on-screen keyboard is not a turned phone.** Some browsers make the window shorter while the keyboard is up,
+and then it is wider than it is tall. The player stays docked then: the window has kept its width, and somebody
+is typing. Filling the window would take the field away in the middle of a word.
 
 **In the strip**, moving to a card that is partly outside the row brings the whole card into view, clear of the
 "›" button. The browser alone leaves it there once 32 px of it show.
