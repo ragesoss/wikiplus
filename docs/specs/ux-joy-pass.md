@@ -1,0 +1,144 @@
+# Product spec: UX joy pass
+
+- **Role:** Product · **Status:** ready to build · **Slug:** `ux-joy-pass`
+- **Ask (owner, verbatim):** "do a thorough UI/UX review and update of wikiplus and push it as a
+  branch. i want the site to be a joy to use. one-shot it."
+- **Lane:** **Heavy.** Almost all of this is UI, but undoing "Not relevant" needs one new signed-in
+  Server Action, so it gets the full pipeline and a security review. No schema change, no migration,
+  no new secret, no host change.
+- **Curation check:** `docs/CURATION_STANDARD.md` has no rule about dismissing suggestions, and
+  nothing here changes a note, stance, accuracy, credit, or moderation rule. No Curation pass needed.
+- **Feeds:** `docs/design/ux-joy-pass.md`
+
+## 1. Problem
+
+The app works, and its look is distinctive. The review ran the real app at phone, tablet, and desktop
+widths, in both skins, signed in and signed out (66 screens, plus accessibility and flow checks). It
+found that the site is often silent, hard to find your way around, and slow to show the thing people
+came for, which is the videos.
+
+| What we saw | Evidence |
+|---|---|
+| Actions fail silently. | A failed upvote low on the page put its message 2,461 px above the visible area. No action confirms that it worked. |
+| One mis-tap hides a video for everyone, for good. | "Not relevant" is shared and permanent, and has no undo. |
+| On a phone, the videos come last. | The first video starts at 1,063 px, below a full contents list, on a topic with a two-line intro. |
+| Every tab has the same name. | All pages, every topic included, are titled "Wiki+plus". The topic name appears for about 0.1 s and is then overwritten. |
+| The watchlist can't be reached. | Nothing links to `/watchlist`. You can watch a topic, but you need to know the URL to see the result. |
+| Topic pages open on a blank page. | The first thing sent is an unstyled grey "Loading…", with no header. |
+| An empty topic says so three times and offers no next step. | "0 uncurated videos", the band line, and the rail line. |
+| Some text is too faint. | The Wikipedia attribution on the dark skin is 2.5:1. The minimum is 4.5:1. |
+| The home page promises video and shows none. | "Wiki, plus video." sits beside an empty half page on desktop. |
+
+## 2. Who gains what
+
+- **Readers** reach a video sooner, always know what page they are on, and get a clear next step when
+  a topic has no videos.
+- **Curators** see that their work was saved, can take back a mistake, and don't lose a half-written
+  note.
+- **Keyboard and screen-reader users** can skip the header, find the main content, and hear the
+  result of what they did.
+
+## 3. Acceptance criteria
+
+### Finding your way
+- **AC1. Page titles.** Home, a topic, `/recent`, `/watchlist`, a contributor profile, `/contribute`,
+  `/about`, `/about/data`, and the 404 page each have a title that names the page. A topic's title is
+  in the server's HTML and is still correct after the page finishes loading.
+- **AC2. Skip link and landmarks.** On every page the first Tab stop is a "Skip to content" link that
+  moves focus past the header. Every page has exactly one `main` landmark, and the header is not
+  inside it.
+- **AC3. Links to the feeds.** The signed-in account menu links to the watchlist and to recent
+  curations. The footer links to recent curations, How it works, and About your data.
+- **AC4. Feeds say what they are.** `/recent` and `/watchlist` show their name on screen, link to each
+  other, fit the window with no part of the video panel cut off, and have a visible control that moves
+  to the next curation.
+
+### Topic page
+- **AC5. First paint.** The server's HTML for a topic contains the site header and the loading
+  skeleton, not a bare "Loading…".
+- **AC6. Videos sooner on phones.** Below 1024 px the contents list starts closed and opens on tap. On
+  a 390 × 844 screen, a curated topic with a two-line intro shows its first video before the reader
+  scrolls a full screen. At 1024 px and up the contents list is always open.
+- **AC7. The General strip.** When the row is wider than the window, a mouse user gets previous and
+  next buttons. The curator badge never covers note text. Curated cards in the row are the same
+  height.
+- **AC8. Empty topics.** A topic with no videos and no suggestions says so once and offers one next
+  step: signed out, "Log in to curate videos for this topic"; signed in, the search links and
+  "＋ Add video".
+- **AC9. Side-column cards.** A curated card shows the video's title. On a suggestion, only the
+  creator's name links to the creator; the video title does not leave the site.
+- **AC10. Overview card.** The counts have even spacing above and below, and "1 uncurated video" is
+  singular.
+
+### Knowing what happened
+- **AC11. Failures are always visible.** When a topic-page action fails, its message appears inside
+  the visible window wherever the reader has scrolled, is announced to screen readers, and can be
+  closed. It never covers a docked video player.
+- **AC12. Success is confirmed.** Publishing, saving an edit, deleting, removing as a moderator, and
+  "Not relevant" each show a short confirmation.
+- **AC13. "Not relevant" can be undone.** The confirmation has an Undo button. Undo puts the
+  suggestion back and removes the shared record, so other readers see it again too. Only the person
+  who hid a suggestion can undo it. A signed-out or expired caller is refused, and undo counts toward
+  the existing write limit.
+- **AC14. Retry.** When the topic's videos or the home page's topic list fail to load, a "Try again"
+  button loads them without a page refresh.
+
+### Curating
+- **AC15. Adding by link.** Pressing Enter in the link field looks the video up. Pasting a link we
+  recognize looks it up without another click.
+- **AC16. Notes are safe.** Closing the curate, add, or edit window with an unsaved note asks before
+  discarding it.
+- **AC17. Phone player.** For a signed-in reader, the Curate panel on a curated video has a working
+  upvote.
+
+### Home
+- **AC18. A real curation on the home page.** The newest curated video appears beside the intro on
+  desktop and under it on phones. It plays in place, shows its curator note, and links to its topic.
+  If there is none, or it can't load, the page looks as it does today, with no error.
+
+### Look and accessibility
+- **AC19. Contrast.** The automated accessibility check reports no contrast failures on the reviewed
+  pages in either skin, and the attribution line on the dark skin is at least 4.5:1.
+- **AC20. Target size.** Upvotes, section links on cards, footer links, "See all recent curations",
+  and "Curated on …" links are at least 24 px tall.
+- **AC21. Dark home header.** On the dark skin the logo is centered as it is on the light skin and
+  lines up with the login button.
+- **AC22. Focus boxes.** Headings that receive focus from a script show no focus box. Every control
+  keeps its visible keyboard focus.
+- **AC23. `/contribute`.** The page uses the site's button style, explains that adding from a topic
+  page is easier, and offers a next step after a clip is added.
+
+### Safety
+- **AC24. Nothing else breaks.** Type check, unit tests, end-to-end tests, and the build pass. No new
+  third-party request on page load. The cached topic read does no per-user work.
+
+## 4. Out of scope
+
+- **A footer on the topic page.** Its omission is a recorded decision (`docs/design/privacy-notice.md`
+  §2.2).
+- **Loading web fonts.** The About page work decided against it (`docs/design/about-page.md` §8).
+  Worth an owner decision for the whole site; logged as a follow-up.
+- The privacy notice text, the note license text, stance and accuracy vocabularies, and sign-in copy.
+- "Add a video" for signed-out readers, which the owner has ruled out.
+- Database schema, read-path caching, and the paste-a-video home page entry from issue #15.
+
+## 5. Success measure
+
+There is no analytics yet, so this pass is judged by the same checks that found the problems:
+
+| Measure | Before | Target |
+|---|---|---|
+| Distance to the first video on a phone (390 × 844) | 1,063 px | under 844 px |
+| Failed actions whose message is off screen | all of them, once scrolled | none |
+| Pages with a title of their own | 2 of 9 | 9 of 9 |
+| Contrast failures in the automated check | present in both skins | 0 |
+
+When analytics arrive, watch the share of topic visits that play a video, and how often Undo is used.
+
+## 6. Assumptions and follow-ups
+
+- **Assumption:** "a joy to use" means fixing friction and finishing rough edges within the committed
+  Indigo Press identity, not replacing it.
+- **Follow-up:** `/about/data` does not mention that watched topics are stored. The wording is
+  canonical, so the owner should approve any change.
+- **Follow-up:** decide whether to load the design's fonts (Source Sans and Open Sans) site-wide.
