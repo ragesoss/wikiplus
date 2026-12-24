@@ -290,6 +290,7 @@ export function GeneralStrip({
             padding without disturbing the other band states. */}
         {heroClip && (
           <article
+            data-card={heroClip.id}
             aria-label={`Hero video: ${heroClip.caption}`}
             className={`-mx-5 -mt-4 flex flex-col sm:flex-row sm:items-center${curatedFade}`}
           >
@@ -432,7 +433,12 @@ export function GeneralStrip({
             {peerClips.map((clip) => {
               const owned = ownsClip?.(clip) ?? false;
               return (
-                <li key={clip.id} role="listitem" className={`w-72 shrink-0${curatedFade}`}>
+                <li
+                  key={clip.id}
+                  data-card={clip.id}
+                  role="listitem"
+                  className={`w-72 shrink-0${curatedFade}`}
+                >
                   {/* The curated tile is one white zine card (design general-strip-fullbleed.md §2): a
                       3:2 thumbnail bled to the card top + compact info below. White surface so all the
                       small body text clears AA over the indigo band (every tile is now a card). */}
@@ -624,7 +630,11 @@ export function GeneralStrip({
                   // treatment. A 3:2 thumbnail bled to the card top + a compact context section
                   // (caption → creator → signed-in Curate / Not relevant). NO per-tile match line or
                   // "SUGGESTED" badge — the once-per-context unvetted signal lives in the divider.
-                  <div key={c.id} className="candcard w-72 shrink-0 overflow-hidden">
+                  <div
+                    key={c.id}
+                    data-card={c.id}
+                    className="candcard w-72 shrink-0 overflow-hidden"
+                  >
                     <VideoThumb
                       video={c}
                       variant="stripcard"

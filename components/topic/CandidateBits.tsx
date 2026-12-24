@@ -176,7 +176,6 @@ export function CandidateCard({
   onPlay,
   onPromote,
   onDismiss,
-  cardRef,
 }: {
   candidate: Candidate;
   /** Scroll-sync highlight — mirrors ClipCard's active pairing (design §6.5, D2). */
@@ -194,11 +193,10 @@ export function CandidateCard({
   onPlay?: (c: Candidate) => void;
   onPromote: (c: Candidate) => void;
   onDismiss: (c: Candidate) => void;
-  cardRef?: (el: HTMLElement | null) => void;
 }) {
   return (
     <article
-      ref={cardRef}
+      data-card={candidate.id}
       data-clip-section={candidate.general ? "__general" : candidate.sectionSlug}
       className={`candcard relative p-2.5${active ? " active" : ""}`}
     >

@@ -9,6 +9,7 @@ import {
   ArticleSkeleton,
   ownerH2SlugMap,
 } from "@/components/topic/ArticleBody";
+import { LoadFailure } from "@/components/chrome/LoadFailure";
 import { MAIN_CONTENT_ID } from "@/components/chrome/SkipLink";
 import { useDocumentTitle } from "@/lib/ui/useDocumentTitle";
 import { useIsPhone } from "@/components/topic/useIsPhone";
@@ -42,6 +43,7 @@ import {
   type DockMetrics,
 } from "@/components/topic/MobilePlayerDock";
 import { PlayerModal } from "@/components/topic/PlayerModal";
+import { StatusMessage, useStatusMessage } from "@/components/topic/StatusMessage";
 import { Toc, type TocEntry } from "@/components/topic/Toc";
 import { SiteHeader, TopicHeaderSearch } from "@/components/header/SiteHeader";
 import { HeaderAuth } from "@/components/header/HeaderAuth";
@@ -53,7 +55,6 @@ import { liveCandidatesEnabled } from "@/lib/candidates";
 import {
   curatedVideoKeys,
   deriveStats,
-  dismissedVideoKeys,
   store,
 } from "@/lib/data";
 import { identityKey, videoIdOf } from "@/lib/candidates/dismissals";
@@ -84,6 +85,21 @@ const READ = 120;
 const overrideKey = (qid: string) => `wikiplus.suggestions-override.${qid}`;
 
 type FetchState = "loading" | "ready" | "error";
+
+const HIDDEN_TEXT = "Hidden for everyone as not relevant.";
+
+// Every video card, in the band and in the side column, carries its clip's id as `data-card`.
+const allCards = () => [...document.querySelectorAll<HTMLElement>("[data-card]")];
+
+/** Whether the reader is acting from this video's own card, not from a player or a window. */
+const focusIsOnCard = (id: string) =>
+  document.activeElement?.closest<HTMLElement>("[data-card]")?.dataset.card === id;
+
+/** Run once React has updated the page, so what is measured or focused is the new layout. */
+const nextFrame = (run: () => void) => {
+  if (typeof requestAnimationFrame === "undefined") run();
+  else requestAnimationFrame(run);
+};
 
 export function TopicView() {
   const router = useRouter();
@@ -160,13 +176,8 @@ export function TopicView() {
   const [persistedDismissed, setPersistedDismissed] = useState<Set<string>>(
     new Set()
   );
-  // Optimistic-dismissal notice REASON (design §"dismissal — optimistic rollback"; D5a §5.3): a
-  // non-blocking polite line shown when a dismissal write is rolled back and the card reappears.
-  // `null` = no notice; "generic" = the red "couldn't dismiss" failure; "limited" = the calm D5a
-  // rate-limit notice. One surface, reason-aware (the optimistic rollback is unchanged).
-  const [dismissNotice, setDismissNotice] = useState<
-    null | "generic" | "limited"
-  >(null);
+  // The page's one message about what just happened (docs/TOPIC_PAGE_DESIGN.md, "Status message").
+  const { message, show, clear, clearFailure } = useStatusMessage();
   // ── Upvotes (issue #55 / D4). ──────────────────────────────────────────────────────────
   // The PER-VIEWER voted-state — the set of clip ids THIS viewer has upvoted — resolved in the
   // ALREADY-AUTHENTICATED client session, OFF the cached read path (Decision 6 / design §8). It
@@ -176,27 +187,15 @@ export function TopicView() {
   // same in-memory clip-state the add/edit/delete paths mutate), reconciled to the server's
   // authoritative `{ voted, count }` on the toggle's return.
   const [votedClipIds, setVotedClipIds] = useState<Set<string>>(new Set());
-  // Non-blocking polite notice REASON when a non-auth toggle write is rolled back (design §6.4;
-  // D5a §5.2). `null` = no notice; "generic" = the red "couldn't record your upvote" failure;
-  // "limited" = the calm D5a rate-limit notice. The rolled-back count/state is the honest signal;
-  // this line names why. One surface, reason-aware (the optimistic rollback is unchanged).
-  const [upvoteNotice, setUpvoteNotice] = useState<
-    null | "generic" | "limited"
-  >(null);
   // Per-clip in-flight guard (design §2.4.5): a second activation for the same clip is ignored
   // until the first resolves, so a double-click can't desync the optimistic count.
   const upvoteInFlight = useRef<Set<string>>(new Set());
   // ── Review-hold (issue #58 / D5b). ───────────────────────────────────────────────────────
   // The set of clip ids with a hold/approve IN FLIGHT (drives the busy word + disable; the per-clip
-  // double-submit guard — design §5.2). A `useState` (not a ref) so the busy word re-renders. The
-  // reason-aware notice mirrors `upvoteNotice`/`dismissNotice`: `null` = none; "generic" = the red
-  // "couldn't hold/approve" failure; "limited" = the calm D5a rate-limit notice (design §6).
+  // double-submit guard — design §5.2). A `useState` (not a ref) so the busy word re-renders.
   const [reviewInFlightIds, setReviewInFlightIds] = useState<Set<string>>(
     new Set()
   );
-  const [reviewNotice, setReviewNotice] = useState<
-    null | { reason: "generic" | "limited"; verb: "hold" | "approve" }
-  >(null);
   // ── "Marked complete" / closed to suggestions (issue #159; design topic-complete.md). ──────
   // The per-viewer "show suggestions anyway" OVERRIDE: session-local, per-topic, client-only —
   // NEVER the DB, NEVER read-path HTML variance (the skin-toggle posture, §4 / §5.1). It lives in
@@ -208,33 +207,23 @@ export function TopicView() {
   // A mark/un-mark write in flight — the per-topic double-submit guard + the foot button's busy
   // word (§2.3). A boolean (one topic per page) rather than a Set (the per-clip guards' shape).
   const [markingComplete, setMarkingComplete] = useState(false);
-  // The reason-aware non-blocking notice when a mark/un-mark is rolled back (§2.3), mirroring the
-  // dismiss/upvote/review notice surfaces. `null` = none; the `verb` names which copy to show.
-  const [completeNotice, setCompleteNotice] = useState<
-    null | { reason: "generic" | "limited"; verb: "mark" | "unmark" }
-  >(null);
   // Issue #158: a hero mark/unmark write in flight — the double-submit guard + the control's busy
-  // word, plus the reason-aware non-blocking notice when a hero write is rolled back (mirroring the
-  // complete-notice surface). `verb` names which copy to show.
+  // word.
   const [settingHero, setSettingHero] = useState(false);
-  const [heroNotice, setHeroNotice] = useState<
-    null | { reason: "generic" | "limited"; verb: "set" | "clear" }
-  >(null);
   // ── Watchlist (issue #162 — a per-user "follow this topic" toggle). ──────────────────────────────
   // The PER-VIEWER "am I watching this topic?" state, resolved in the ALREADY-AUTHENTICATED client
   // session and OFF the cached read path (the `votedClipIds` posture): it hydrates AFTER the shell
   // renders, so an anonymous load does ZERO watch work. `false` until hydrated (the honest default —
   // the button reads "＋ Watch topic"); hydration only ADDS the "Watching" cue (a quiet correction,
   // never a flash of a wrong "watching"). A watch/un-watch write in flight (`watchInFlight`) is the
-  // per-topic double-submit guard + the button's busy word. The reason-aware non-blocking notice
-  // mirrors the complete/hero surfaces: `null` = none; the `verb` names which copy to show.
+  // per-topic double-submit guard + the button's busy word.
   const [watching, setWatching] = useState(false);
   const [watchInFlight, setWatchInFlight] = useState(false);
-  const [watchNotice, setWatchNotice] = useState<
-    null | { reason: "generic" | "limited"; verb: "watch" | "unwatch" }
-  >(null);
-  // Store-read error floor (design §"read failure"): a clip/dismissal read can now fail.
+  // The topic's videos couldn't be read (design §"read failure"). The rail says so and offers to try
+  // again: `storeAttempt` counts the tries, and `storeRetrying` is true while one is running.
   const [storeError, setStoreError] = useState(false);
+  const [storeAttempt, setStoreAttempt] = useState(0);
+  const [storeRetrying, setStoreRetrying] = useState(false);
   const [article, setArticle] = useState<FullArticle | null>(null);
   const [fetchState, setFetchState] = useState<FetchState>("loading");
   const [storeReady, setStoreReady] = useState(false);
@@ -405,39 +394,48 @@ export function TopicView() {
   const resolvedTitle = resolved?.canonicalTitle ?? null;
   const resolvedDisplayTitle = resolved?.displayTitle ?? null;
 
-  // Load store data (keyed by the resolved QID; doesn't gate on the article fetch). All
-  // reads now go through the server boundary to shared Postgres (issue #45) — including the
-  // SHARED dismissed-keys set (AC5). A read can now FAIL (DB down); on failure we set the
-  // store-read error floor and still render the chrome (the article is client-side, AC8).
+  // Load store data (keyed by the resolved QID; doesn't gate on the article fetch). The topic, its
+  // clips, and the SHARED dismissed keys come from shared Postgres in ONE server request: browsers send
+  // Server Actions one at a time, so separate reads would queue and delay the first video. The read can
+  // FAIL (DB down); the chrome still renders (the article is client-side, AC8) and the rail says so.
   useEffect(() => {
     if (!qid) return;
     let alive = true;
-    setStoreError(false);
     (async () => {
       try {
-        const [t, cl, ca, dk] = await Promise.all([
-          store.getTopic(qid),
-          store.listClips(qid),
+        const [page, stored] = await Promise.all([
+          store.getTopicPage(qid),
           store.listCandidates(qid),
-          dismissedVideoKeys(qid),
         ]);
         if (!alive) return;
-        setTopic(t);
-        setClips(cl);
-        setCandidates(ca);
-        setPersistedDismissed(dk);
+        setTopic(page.topic);
+        setClips(page.clips);
+        setCandidates(stored);
+        setPersistedDismissed(new Set(page.dismissedKeys));
+        // Cleared together with the new clips, not before the read: the suggestion search starts as
+        // soon as this flag drops, and it skips the videos already in `clips`.
+        setStoreError(false);
       } catch {
         if (alive) setStoreError(true);
       } finally {
         // storeReady gates the chrome (infobox/TOC/band); flip it even on error so the page
         // shows an honest rail line rather than a permanent skeleton (design read-failure floor).
-        if (alive) setStoreReady(true);
+        if (alive) {
+          setStoreReady(true);
+          setStoreRetrying(false);
+        }
       }
     })();
     return () => {
       alive = false;
     };
-  }, [qid]);
+  }, [qid, storeAttempt]);
+
+  // Read the topic's videos again. The article stays as it is.
+  const retryStore = useCallback(() => {
+    setStoreRetrying(true);
+    setStoreAttempt((n) => n + 1);
+  }, []);
 
   // ── Per-viewer override: read after mount, keyed by QID (issue #159; design §4 / §5.1). ──────
   // Session-local + client-only (sessionStorage), so it NEVER varies the cached read-path HTML
@@ -604,7 +602,7 @@ export function TopicView() {
     // Gated on `!storeError` alongside `storeReady` (topic-loading-states §4 row 7):
     // `storeReady` flips true even on a store-read error, so without this the candidate
     // search could run — flipping `candidatesLoading` true — while the rail already shows
-    // its `Couldn't load curated videos — please refresh.` floor, surfacing the contradictory
+    // its `Couldn't load curated videos.` line, surfacing the contradictory
     // `Looking for suggestions…` line at the same time. Bailing at the root keeps the rail
     // honest: under a store error the candidate search never starts and the loading line
     // never mounts. (The same `!storeError` condition gates the empty-suggestion line via
@@ -774,10 +772,8 @@ export function TopicView() {
     generalCandidates,
   ]);
 
-  // ── Refs for scroll/focus. ── `sectionEls` drives the active-section cue off the page scroll;
-  // `cardEls` lets a reviewer action restore focus to the acted-on rail card.
+  // ── Refs for scroll/focus. ── `sectionEls` drives the active-section cue off the page scroll.
   const sectionEls = useRef<Map<string, HTMLElement>>(new Map());
-  const cardEls = useRef<Map<string, HTMLElement>>(new Map());
   const lockUntil = useRef(0);
   const prefersReduced = useRef(false);
 
@@ -987,15 +983,78 @@ export function TopicView() {
     [router]
   );
 
-  // Send focus to the General band heading (design §8) — the shared "move focus
-  // sensibly off a removed node" anchor, reused by both candidate dismissal and the
-  // PinnedPlayer keyboard dismiss (AC11).
+  // ── Keeping the reader's place (docs/TOPIC_PAGE_DESIGN.md, "Status message"). ──
+  // When the focused control leaves the page, focus has to go somewhere sensible, never to <body>. Moving
+  // it must not scroll the page: the reader is looking at the spot where they acted.
+  //
+  // The General band heading is the anchor when nothing nearer is left (design §8). A completed topic
+  // can have no band, and then it is the page's main content.
   const focusBandHeading = useCallback(() => {
     if (typeof document === "undefined") return;
-    const heading = document.querySelector<HTMLElement>("#general-band h2");
-    heading?.setAttribute("tabindex", "-1");
-    heading?.focus();
+    const anchor =
+      document.querySelector<HTMLElement>("#general-band h2") ??
+      document.getElementById(MAIN_CONTENT_ID);
+    anchor?.setAttribute("tabindex", "-1");
+    anchor?.focus({ preventScroll: true });
   }, []);
+
+  // Where focus goes when a card leaves: the next card in the same list (the band, or the side column), so
+  // a curator can keep working through it, or the one before it if it was the last. Call this while the
+  // card is still on the page, and call the function it returns to move the focus.
+  const planFocusAfterRemoving = useCallback(
+    (id: string): (() => void) => {
+      const cards = allCards();
+      const at = cards.findIndex((el) => el.dataset.card === id);
+      const list = cards[at]?.closest("section, aside");
+      const neighbor = [cards[at + 1], cards[at - 1]].find(
+        (el) => list && el?.closest("section, aside") === list
+      );
+      return () => {
+        const control =
+          neighbor?.querySelector<HTMLElement>('button[aria-label^="Play:"]') ??
+          neighbor?.querySelector<HTMLElement>("button, a");
+        if (!neighbor || !control) {
+          focusBandHeading();
+          return;
+        }
+        control.focus({ preventScroll: true });
+        // The page moves only if that card is out of view, and only far enough to show it.
+        nextFrame(() => neighbor.scrollIntoView({ block: "nearest", inline: "nearest" }));
+      };
+    },
+    [focusBandHeading]
+  );
+
+  // The control that opened the player. Closing the player gives focus back to it.
+  const playerOpener = useRef<HTMLElement | null>(null);
+  const rememberOpener = useCallback(() => {
+    const active = document.activeElement;
+    playerOpener.current =
+      active instanceof HTMLElement && active !== document.body ? active : null;
+  }, []);
+  const focusOpener = useCallback(() => {
+    const opener = playerOpener.current;
+    playerOpener.current = null;
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
+    if (!opener || document.activeElement !== opener) focusBandHeading();
+  }, [focusBandHeading]);
+
+  // ── A write that didn't take. ── Every action below rolls its own change back first, then ends here
+  // with one of three outcomes: an expired session opens the login prompt, the write limit says so
+  // calmly, and anything else names what didn't happen.
+  const reportFailure = useCallback(
+    (err: unknown, text: string, undo?: () => void) => {
+      if (isAuthRequired(err)) {
+        clear();
+        showExpiredGate();
+      } else if (isRateLimited(err)) {
+        show({ kind: "notice", text: AUTH_COPY.rateLimit.notice, undo });
+      } else {
+        show({ kind: "problem", text, undo });
+      }
+    },
+    [clear, show, showExpiredGate]
+  );
 
   // ── Candidate actions. Dismissal is now SHARED + DURABLE (issue #45; AC5) and written
   // through the server boundary. The write is OPTIMISTIC with ROLLBACK (design §"optimistic
@@ -1007,16 +1066,64 @@ export function TopicView() {
   // the entry point below). Issue C (design §2d): a logged-out dismiss must NOT optimistically
   // hide (the boundary would reject it — a false "dismissed"); so the hide lives here, after
   // the gate. A boundary `AuthRequiredError` (session expired between render and click) rolls
-  // the hide back AND surfaces the expired-session gate, not the generic failure notice (§4).
+  // the hide back AND surfaces the expired-session gate, not the generic failure notice (§4). Once the
+  // dismissal is saved, the status message confirms it and offers Undo.
+  const setHidden = useCallback((c: Candidate, videoId: string, hidden: boolean) => {
+    const flip = (value: string) => (prev: Set<string>) => {
+      const next = new Set(prev);
+      if (hidden) next.add(value);
+      else next.delete(value);
+      return next;
+    };
+    setDismissed(flip(c.id));
+    setPersistedDismissed(flip(identityKey(c.platform, videoId)));
+  }, []);
+
+  // Undo a dismissal (docs/TOPIC_PAGE_DESIGN.md, "Status message"). The card comes back at once, in the
+  // place it came from (it never left `candidates`), and hides again if the server doesn't agree.
+  const undoDismiss = useCallback(
+    (c: Candidate, videoId: string) => {
+      setHidden(c, videoId, false);
+      show({ kind: "done", text: HIDDEN_TEXT, undoing: true });
+      void (async () => {
+        try {
+          const restored = await store.undoDismissal({
+            topicQid: c.topicQid,
+            platform: c.platform,
+            videoId,
+          });
+          if (restored) {
+            show({ kind: "done", text: "Restored. It's back in the suggestions." });
+          } else {
+            setHidden(c, videoId, true);
+            show({
+              kind: "notice",
+              text: "Someone else also marked this as not relevant, so it stays hidden.",
+            });
+          }
+        } catch (err) {
+          setHidden(c, videoId, true);
+          reportFailure(err, "Couldn't undo that — please try again.", () =>
+            undoDismiss(c, videoId)
+          );
+        }
+      })();
+    },
+    [setHidden, show, reportFailure]
+  );
+
   const runDismiss = useCallback(
     (c: Candidate) => {
       const videoId = videoIdOf(c);
+      // From the card itself, focus moves to its neighbor. From a player, it moves to the band heading,
+      // because the card may be far from where the reader is now.
+      const moveFocus = focusIsOnCard(c.id) ? planFocusAfterRemoving(c.id) : focusBandHeading;
       // Unparseable id can't be persisted as a dismissal — keep the prior in-session-hide
       // behavior (no server write to attempt) rather than block the triage action.
       setDismissed((prev) => new Set(prev).add(c.id));
-      focusBandHeading();
+      moveFocus();
       if (!videoId) return;
-      setDismissNotice(null);
+      clearFailure();
       void (async () => {
         try {
           await store.recordDismissal({
@@ -1025,9 +1132,12 @@ export function TopicView() {
             videoId,
           });
           // Reflect the now-persisted, shared dismissal so it stays gone across re-renders.
-          setPersistedDismissed((prev) =>
-            new Set(prev).add(identityKey(c.platform, videoId))
-          );
+          setHidden(c, videoId, true);
+          show({
+            kind: "done",
+            text: HIDDEN_TEXT,
+            undo: () => undoDismiss(c, videoId),
+          });
         } catch (err) {
           // Rollback the optimistic hide: the card reappears (the honest "that didn't take"
           // signal). Focus is NOT stolen back to the card.
@@ -1036,16 +1146,19 @@ export function TopicView() {
             next.delete(c.id);
             return next;
           });
-          // Three-arm catch (D5a §2 — mutually exclusive): an expired session → the login gate
-          // (D1); the per-identity write cap (RateLimitedError) → the CALM limit notice; any other
-          // failure → the generic red "couldn't dismiss" notice. The rollback above already ran.
-          if (isAuthRequired(err)) showExpiredGate();
-          else if (isRateLimited(err)) setDismissNotice("limited");
-          else setDismissNotice("generic");
+          reportFailure(err, "Couldn't dismiss that — please try again.");
         }
       })();
     },
-    [focusBandHeading, showExpiredGate]
+    [
+      planFocusAfterRemoving,
+      focusBandHeading,
+      setHidden,
+      show,
+      clearFailure,
+      undoDismiss,
+      reportFailure,
+    ]
   );
 
   // Entry point (design §2d): gate first. Signed in → run the optimistic dismiss; logged out →
@@ -1076,6 +1189,7 @@ export function TopicView() {
   const playClip = useCallback(
     (clip: Clip) => {
       if (isMobile()) {
+        rememberOpener();
         // Reset the spacer metrics to the default (a fresh dock mounts collapsed + bottom); the
         // dock re-reports its measured height synchronously on mount (issue #135 §3).
         setDockMetrics({ edge: "bottom", height: 0, docked: true });
@@ -1095,7 +1209,7 @@ export function TopicView() {
       }
       setPlayer(clip);
     },
-    [isMobile]
+    [isMobile, rememberOpener]
   );
 
   // ── Candidate play (issue #10/#120, design §3/§9). Only reached for a YouTube candidate WITH an
@@ -1110,6 +1224,7 @@ export function TopicView() {
   const playCandidate = useCallback(
     (c: Candidate) => {
       if (!c.embedUrl) return; // defensive — only wired when embedUrl is present
+      rememberOpener();
       if (isMobile()) {
         // Reset the spacer metrics to the default (a fresh dock mounts collapsed + bottom); the
         // dock re-reports its measured height synchronously on mount (issue #135 §3).
@@ -1139,38 +1254,35 @@ export function TopicView() {
       });
       setPinnedCandidate(c);
     },
-    [isMobile]
+    [isMobile, rememberOpener]
   );
 
-  // Dismiss the PinnedPlayer (AC6): drop the state so the dock + iframe unmount
-  // (playback stops; no hidden iframe). On a keyboard dismiss the Close button is the
-  // activeElement inside the dock, so we move focus to the band heading rather than
-  // dropping it to <body> (AC11/§8). When the dock was clicked away with the mouse we
-  // still anchor focus there — harmless and keeps behavior uniform.
+  // Close the PinnedPlayer (AC6): drop the state so the dock + iframe unmount (playback stops; no hidden
+  // iframe). The page itself hasn't changed, so focus goes back to the control that opened the player.
   const dismissPinned = useCallback(() => {
     setPinned(null);
     // Drop the originating candidate alongside `pinned` so a stale candidate can't
     // leak the logged-out "Curate this video" CTA into a later clip (#71 §6.5).
     setPinnedCandidate(null);
-    focusBandHeading();
-  }, [focusBandHeading]);
+    focusOpener();
+  }, [focusOpener]);
 
-  // Dismiss the unified mobile dock (issue #120, §8 dismissed): drop the state so the dock + iframe
-  // unmount (playback stops; no hidden iframe) and the edge-aware page spacer is removed. Mirrors
-  // `dismissPinned` exactly for focus: a keyboard Close (focus inside the dock) returns focus to
-  // the General band heading rather than dropping it to <body> (§9 Close return); a touch Close is
-  // harmlessly anchored there too.
+  // Close the unified mobile dock (issue #120, §8 dismissed): drop the state so the dock + iframe
+  // unmount and the edge-aware page spacer is removed. Focus goes back to the opener, as above, and the
+  // page stays where the reader left it.
   const dismissMobileDock = useCallback(() => {
     setMobileDock(null);
-    focusBandHeading();
-  }, [focusBandHeading]);
+    focusOpener();
+  }, [focusOpener]);
   // Curate (candidate Promote) — gated (design §2b). Signed in → open the real CurateModal
   // (now a REAL persisting submit, issue #52 / D1); logged out → "Log in to curate". No auto-resume.
+  const curatingFromCard = useRef(false);
   const promote = useCallback(
     (c: Candidate) => {
       requireLogin({
         gate: "curate",
         action: () => {
+          curatingFromCard.current = focusIsOnCard(c.id);
           setCurateFor(c);
           setCurateOpen(true);
         },
@@ -1251,7 +1363,7 @@ export function TopicView() {
     if (markingComplete) return; // double-submit guard (§2.3)
     const wasClosed = topic.closedToSuggestions;
     const willClose = !wasClosed;
-    setCompleteNotice(null);
+    clearFailure();
     setMarkingComplete(true);
     // Optimistic flip: re-derive immediately (the suppression turns on/off live).
     setTopic((prev) => (prev ? { ...prev, closedToSuggestions: willClose } : prev));
@@ -1269,23 +1381,17 @@ export function TopicView() {
         setTopic((prev) =>
           prev ? { ...prev, closedToSuggestions: wasClosed } : prev
         );
-        // Three-arm catch (mutually exclusive). The rollback above already ran.
-        if (isAuthRequired(err)) showExpiredGate();
-        else if (isRateLimited(err))
-          setCompleteNotice({
-            reason: "limited",
-            verb: willClose ? "mark" : "unmark",
-          });
-        else
-          setCompleteNotice({
-            reason: "generic",
-            verb: willClose ? "mark" : "unmark",
-          });
+        reportFailure(
+          err,
+          willClose
+            ? "Couldn't mark this topic complete — please try again."
+            : "Couldn't reopen this topic — please try again."
+        );
       } finally {
         setMarkingComplete(false);
       }
     })();
-  }, [qid, topic, markingComplete, showExpiredGate]);
+  }, [qid, topic, markingComplete, clearFailure, reportFailure]);
 
   // ── Mark / unmark hero (issue #158 / design §4 — clones the optimistic write posture). ──
   // OPTIMISTIC-WITH-ROLLBACK (mirroring `toggleComplete`): set/clear `topic.heroClipId` in the
@@ -1302,7 +1408,7 @@ export function TopicView() {
       if (!qid || !topic) return;
       if (settingHero) return; // double-submit guard
       const prevHero = topic.heroClipId;
-      setHeroNotice(null);
+      clearFailure();
       setSettingHero(true);
       // Optimistic flip: the strip re-derives the hero block immediately.
       setTopic((prev) => (prev ? { ...prev, heroClipId: clipId ?? undefined } : prev));
@@ -1318,16 +1424,18 @@ export function TopicView() {
           setTopic((prev) =>
             prev ? { ...prev, heroClipId: prevHero } : prev
           );
-          const verb = clipId ? ("set" as const) : ("clear" as const);
-          if (isAuthRequired(err)) showExpiredGate();
-          else if (isRateLimited(err)) setHeroNotice({ reason: "limited", verb });
-          else setHeroNotice({ reason: "generic", verb });
+          reportFailure(
+            err,
+            clipId
+              ? "Couldn't set the hero video — please try again."
+              : "Couldn't clear the hero video — please try again."
+          );
         } finally {
           setSettingHero(false);
         }
       })();
     },
-    [qid, topic, settingHero, showExpiredGate]
+    [qid, topic, settingHero, clearFailure, reportFailure]
   );
   const setHero = useCallback((clip: Clip) => runHero(clip.id), [runHero]);
   const clearHero = useCallback(() => runHero(null), [runHero]);
@@ -1346,7 +1454,7 @@ export function TopicView() {
     if (watchInFlight) return; // double-submit guard
     const wasWatching = watching;
     const willWatch = !wasWatching;
-    setWatchNotice(null);
+    clearFailure();
     setWatchInFlight(true);
     setWatching(willWatch); // optimistic flip
     void (async () => {
@@ -1356,15 +1464,17 @@ export function TopicView() {
       } catch (err) {
         // Roll back to the pre-click truth.
         setWatching(wasWatching);
-        const verb = willWatch ? ("watch" as const) : ("unwatch" as const);
-        if (isAuthRequired(err)) showExpiredGate();
-        else if (isRateLimited(err)) setWatchNotice({ reason: "limited", verb });
-        else setWatchNotice({ reason: "generic", verb });
+        reportFailure(
+          err,
+          willWatch
+            ? "Couldn't add this topic to your watchlist — please try again."
+            : "Couldn't remove this topic from your watchlist — please try again."
+        );
       } finally {
         setWatchInFlight(false);
       }
     })();
-  }, [qid, watching, watchInFlight, showExpiredGate]);
+  }, [qid, watching, watchInFlight, clearFailure, reportFailure]);
 
   // Entry point (design §2.4): gate first. Signed in → run the optimistic watch toggle; logged out →
   // the watch login gate (no optimistic flip — the boundary would reject a logged-out write).
@@ -1385,11 +1495,13 @@ export function TopicView() {
       clip: Omit<Clip, "id" | "createdAt">,
       agreed: boolean,
       opts: {
+        /** What the status message says once the clip is saved. */
+        confirmation: string;
         /** Run before the add (add-by-link upserts the topic if it is not yet in the store). */
         before?: () => Promise<void>;
         /** Dedup the live suggestion set after the add (AC3/AC5); return the focus follow-up. */
         afterAdd?: (added: Clip) => void;
-      } = {}
+      }
     ): Promise<SubmitOutcome> => {
       try {
         await opts.before?.();
@@ -1398,6 +1510,7 @@ export function TopicView() {
         const added = await store.addClip(clip, undefined, undefined, agreed);
         setClips((prev) => [added, ...prev]);
         opts.afterAdd?.(added);
+        show({ kind: "done", text: opts.confirmation });
         return { outcome: "added" };
       } catch (err) {
         // Session expired between opening the modal and submit (design §7.2 / AC9): surface the
@@ -1415,20 +1528,24 @@ export function TopicView() {
         throw err; // generic server/boundary error → the modal keeps open + shows its §6 alert
       }
     },
-    [showExpiredGate]
+    [show, showExpiredGate]
   );
 
   // Promote a candidate (design §2.1 / AC1–AC3). On success: drop the promoted candidate from the
   // LIVE suggestion set deduped by `platform:videoId` (it must not linger as an un-vouched-for
-  // suggestion — AC3), and — since the originating candidate CARD is removed — move focus to the
-  // General band heading rather than let `ModalShell`'s return-to-trigger target a detached node
-  // (design §4.4 / §7.3). Scheduled post-close (rAF) so it runs AFTER the shell's `prevActive`.
+  // suggestion — AC3), and — since the originating candidate CARD is removed — move focus the way a
+  // dismissal does rather than let `ModalShell`'s return-to-trigger target a detached node (design
+  // §4.4 / §7.3). Scheduled post-close (rAF) so it runs AFTER the shell's `prevActive`.
   const onCurateSubmit = useCallback(
     (clip: Omit<Clip, "id" | "createdAt">, agreed: boolean): Promise<SubmitOutcome> => {
       const promoted = curateFor;
       return persistClip(clip, agreed, {
+        confirmation: "Published. Your note is now live on this topic.",
         afterAdd: () => {
           if (!promoted) return;
+          const moveFocus = curatingFromCard.current
+            ? planFocusAfterRemoving(promoted.id)
+            : focusBandHeading;
           const videoId = videoIdOf(promoted);
           if (videoId) {
             const key = identityKey(promoted.platform, videoId);
@@ -1454,17 +1571,13 @@ export function TopicView() {
           setMobileDock((prev) =>
             prev?.candidate?.id === promoted.id ? null : prev
           );
-          // The promoted candidate card was removed — anchor focus on the band heading after
-          // the modal's own focus-return fires (else focus is lost to <body>).
-          if (typeof requestAnimationFrame !== "undefined") {
-            requestAnimationFrame(() => focusBandHeading());
-          } else {
-            focusBandHeading();
-          }
+          // The promoted candidate card was removed — move focus after the modal's own
+          // focus-return fires (else focus is lost to <body>).
+          nextFrame(moveFocus);
         },
       });
     },
-    [curateFor, persistClip, focusBandHeading, pinnedCandidate]
+    [curateFor, persistClip, planFocusAfterRemoving, focusBandHeading, pinnedCandidate]
   );
 
   // Add-by-link (design §2.2 / AC4/AC5). Upsert the topic first if it is not yet in the store
@@ -1474,6 +1587,7 @@ export function TopicView() {
   const onAddSubmit = useCallback(
     (clip: Omit<Clip, "id" | "createdAt">, agreed: boolean): Promise<SubmitOutcome> => {
       return persistClip(clip, agreed, {
+        confirmation: "Added. Your video and note are now live on this topic.",
         before: async () => {
           // Ensure the parent topic exists (addClip's prerequisite). Idempotent upsert; skipped
           // when the topic is already loaded. Both upsert + add are auth-gated at the boundary.
@@ -1545,8 +1659,8 @@ export function TopicView() {
   // to a stable same-card anchor (the card's section link). Scheduled post-render via rAF so the
   // row has re-rendered with the swapped button.
   const focusAfterReview = useCallback((clipId: string) => {
-    const run = () => {
-      const card = cardEls.current.get(clipId);
+    nextFrame(() => {
+      const card = allCards().find((el) => el.dataset.card === clipId);
       if (!card) return;
       // Prefer a control inside the reviewer row ("Review this clip"); else the card's first
       // interactive element (the section link). NEVER <body>.
@@ -1555,9 +1669,7 @@ export function TopicView() {
           '[aria-label="Review this clip"] button'
         ) ?? card.querySelector<HTMLElement>("button, a");
       target?.focus();
-    };
-    if (typeof requestAnimationFrame !== "undefined") requestAnimationFrame(run);
-    else run();
+    });
   }, []);
 
   // The awaited busy-state hold/approve (design §5.2 — NOT optimistic: infrequent, deliberate
@@ -1570,7 +1682,7 @@ export function TopicView() {
     (clip: Clip, verb: "hold" | "approve") => {
       const id = clip.id;
       if (reviewInFlightIds.has(id)) return; // double-submit guard (§5.2)
-      setReviewNotice(null);
+      clearFailure();
       setReviewInFlightIds((prev) => new Set(prev).add(id));
       void (async () => {
         try {
@@ -1581,10 +1693,13 @@ export function TopicView() {
           setClips((prev) => prev.map((c) => (c.id === id ? updated : c)));
           focusAfterReview(id);
         } catch (err) {
-          // Three-arm catch (§6 — mutually exclusive); the clip is left UNCHANGED (no false success).
-          if (isAuthRequired(err)) showExpiredGate();
-          else if (isRateLimited(err)) setReviewNotice({ reason: "limited", verb });
-          else setReviewNotice({ reason: "generic", verb });
+          // The clip is left UNCHANGED (no false success).
+          reportFailure(
+            err,
+            verb === "approve"
+              ? "Couldn't approve that — please try again."
+              : "Couldn't hold that — please try again."
+          );
         } finally {
           setReviewInFlightIds((prev) => {
             const next = new Set(prev);
@@ -1594,7 +1709,7 @@ export function TopicView() {
         }
       })();
     },
-    [reviewInFlightIds, focusAfterReview, showExpiredGate]
+    [reviewInFlightIds, focusAfterReview, clearFailure, reportFailure]
   );
 
   const runHold = useCallback(
@@ -1627,7 +1742,7 @@ export function TopicView() {
       const willVote = !wasVoted;
       const delta = willVote ? 1 : -1;
 
-      setUpvoteNotice(null);
+      clearFailure();
       // Optimistic apply (instant): flip the voted-state + the displayed count by ±1.
       setVotedClipIds((prev) => {
         const next = new Set(prev);
@@ -1668,19 +1783,14 @@ export function TopicView() {
               c.id === id ? { ...c, upvotes: (c.upvotes ?? 0) - delta } : c
             )
           );
-          // Three-arm catch (D5a §2 — mutually exclusive): an expired session → the expired-session
-          // gate (the D1 path); the per-identity write cap (RateLimitedError) → the CALM limit
-          // notice; any other failure → the generic red §6.4 notice. The rollback above already ran,
-          // so the control shows the truth (the vote did not happen — AC2).
-          if (isAuthRequired(err)) showExpiredGate();
-          else if (isRateLimited(err)) setUpvoteNotice("limited");
-          else setUpvoteNotice("generic");
+          // The rollback above already ran, so the control shows the truth (the vote did not happen).
+          reportFailure(err, "Couldn't record your upvote — please try again.");
         } finally {
           upvoteInFlight.current.delete(id);
         }
       })();
     },
-    [votedClipIds, showExpiredGate]
+    [votedClipIds, clearFailure, reportFailure]
   );
 
   // Entry point (design §2.2): gate first. Signed in → run the optimistic toggle; logged out →
@@ -1723,6 +1833,7 @@ export function TopicView() {
           setClips((prev) =>
             prev.map((c) => (c.id === updated.id ? updated : c))
           );
+          show({ kind: "done", text: "Saved. Your changes are live." });
           return { outcome: "added" } satisfies SubmitOutcome;
         } catch (err) {
           if (isAuthRequired(err)) {
@@ -1738,16 +1849,15 @@ export function TopicView() {
         }
       })();
     },
-    [editClip, showExpiredGate]
+    [editClip, show, showExpiredGate]
   );
 
   // Delete confirm (design §2.2 / §7.2 / §7.3 / AC3). The confirm dialog runs this; the host
   // calls the auth-gated `deleteClipAction` (server re-checks ownership), then REMOVES the clip
   // from the in-memory `clips` set so it disappears with no reload (counts drop; deleting the
   // last clip moves the page back to empty/mixed via the `hasCurated`/`hasSuggestions`
-  // derivation, issue #60 §0). Because the card is
-  // REMOVED, focus must not be lost to <body>: move it to `focusBandHeading()` after the shell's
-  // own `prevActive` fires (the rAF pattern the promote/dismiss paths use — §7.3). Errors branch
+  // derivation, issue #60 §0). Because the card is REMOVED, focus must not be lost to <body>: move
+  // it to the neighboring card after the shell's own `prevActive` fires (§7.3). Errors branch
   // like `persistClip`: auth → expired gate; other → throw (dialog stays open with its alert).
   const onDeleteConfirm = useCallback((): Promise<SubmitOutcome> => {
     const target = deleteFor;
@@ -1755,12 +1865,10 @@ export function TopicView() {
     return (async () => {
       try {
         await store.deleteClip(target.id);
+        const moveFocus = planFocusAfterRemoving(target.id);
         setClips((prev) => prev.filter((c) => c.id !== target.id));
-        if (typeof requestAnimationFrame !== "undefined") {
-          requestAnimationFrame(() => focusBandHeading());
-        } else {
-          focusBandHeading();
-        }
+        nextFrame(moveFocus);
+        show({ kind: "done", text: "Deleted. Your curation is off this topic." });
         return { outcome: "added" } satisfies SubmitOutcome;
       } catch (err) {
         if (isAuthRequired(err)) {
@@ -1775,7 +1883,7 @@ export function TopicView() {
         throw err;
       }
     })();
-  }, [deleteFor, focusBandHeading, showExpiredGate]);
+  }, [deleteFor, planFocusAfterRemoving, show, showExpiredGate]);
 
   // Remove confirm (issue #59 / D5c, design §5.5 / §6). MIRRORS `onDeleteConfirm`: the
   // RemoveConfirmDialog runs this with the OPTIONAL audit-only reason; the host calls the
@@ -1785,12 +1893,12 @@ export function TopicView() {
   // `hasCurated`/`hasSuggestions` derivation, issue #60 §0). The
   // SERVER soft-remove (`removed_at` set) + the `removed_at IS NULL` read filter are the durable
   // truth; this in-memory filter is the no-reload reflect (the clip leaves the read either way).
-  // Because the card is REMOVED, focus must not be lost to <body>: move it to `focusBandHeading()`
-  // (the same removed-node anchor D2 Delete uses — §6.2) after the shell's `prevActive` fires (the
-  // rAF pattern). The THREE-ARM catch (§5.5, mutually exclusive): isAuthRequired → the expired gate
-  // (dialog closes via "expired"); isRateLimited → the calm limit notice in the dialog (it stays
-  // open via "limited"); else throw (the dialog keeps open with its role="alert"). No false success
-  // — the clip only leaves the page on a real server success.
+  // Because the card is REMOVED, focus must not be lost to <body>: move it to the neighboring card
+  // (as D2 Delete does — §6.2) after the shell's `prevActive` fires (the rAF pattern). The THREE-ARM
+  // catch (§5.5, mutually exclusive): isAuthRequired → the expired gate (dialog closes via
+  // "expired"); isRateLimited → the calm limit notice in the dialog (it stays open via "limited");
+  // else throw (the dialog keeps open with its role="alert"). No false success — the clip only
+  // leaves the page on a real server success.
   const onRemoveConfirm = useCallback(
     (reason: string | null): Promise<SubmitOutcome> => {
       const target = removeFor;
@@ -1798,12 +1906,10 @@ export function TopicView() {
       return (async () => {
         try {
           await store.removeClip(target.id, undefined, reason);
+          const moveFocus = planFocusAfterRemoving(target.id);
           setClips((prev) => prev.filter((c) => c.id !== target.id));
-          if (typeof requestAnimationFrame !== "undefined") {
-            requestAnimationFrame(() => focusBandHeading());
-          } else {
-            focusBandHeading();
-          }
+          nextFrame(moveFocus);
+          show({ kind: "done", text: "Removed. This curation is no longer shown." });
           return { outcome: "added" } satisfies SubmitOutcome;
         } catch (err) {
           if (isAuthRequired(err)) {
@@ -1817,7 +1923,7 @@ export function TopicView() {
         }
       })();
     },
-    [removeFor, focusBandHeading, showExpiredGate]
+    [removeFor, planFocusAfterRemoving, show, showExpiredGate]
   );
 
   const sectionList = useMemo(
@@ -1970,6 +2076,19 @@ export function TopicView() {
         </div>
       </div>
 
+      {/* What just happened. Fixed to the window, above a player docked at the bottom. In the page's
+          order it comes just before the General band, one step back from the band heading. */}
+      <StatusMessage
+        message={message}
+        onClose={clear}
+        onFocusLost={focusBandHeading}
+        lift={
+          mobileDock && dockMetrics.docked && dockMetrics.edge === "bottom"
+            ? dockMetrics.height
+            : 0
+        }
+      />
+
       {/* General band store-loading placeholder (topic-loading-states §3.3): a full-bleed
           row of 16:9 blocks under the projector scan, sized so the band height does not jump
           when it resolves. Shows while `!storeReady`, matching the plus-aside skeleton above. */}
@@ -2045,148 +2164,6 @@ export function TopicView() {
         {candidateAnnounce}
       </p>
 
-      {/* Dismissal notice (issue #45; design §"dismissal — optimistic rollback"; D5a §5.3).
-          Non-blocking + polite: the rolled-back card reappearing is the honest signal; this line
-          names why. role="status"/aria-live="polite" — does NOT steal focus or block. REASON-AWARE:
-          "generic" = the red failure; "limited" = the CALM (non-red, ink-on-bg2) D5a limit notice. */}
-      {dismissNotice && (
-        <div className="mx-auto max-w-[1200px] px-5">
-          <p
-            role="status"
-            aria-live="polite"
-            className={
-              dismissNotice === "limited"
-                ? "rounded-md border-l-4 border-brand bg-surface-2 px-3 py-2 text-sm text-ink-plus"
-                : "rounded-md bg-red-50 px-3 py-2 text-sm text-red-700"
-            }
-          >
-            {dismissNotice === "limited"
-              ? AUTH_COPY.rateLimit.notice
-              : "Couldn't dismiss that — please try again."}
-          </p>
-        </div>
-      )}
-
-      {/* Upvote notice (issue #55 / D4; design §6.4; D5a §5.2). NON-BLOCKING + POLITE (role="status"
-          aria-live="polite", NOT alert/assertive — informational, not urgent, must not interrupt the
-          reader). After it shows, the optimistic vote is already rolled back (the control shows the
-          truth — AC2); this line names why. REASON-AWARE: "generic" = the red §6.4 failure copy;
-          "limited" = the CALM (non-red, ink-on-bg2) D5a limit notice (the same surface, the words
-          switch). Announced ONCE on appearance (the reason flip), never per render (§7). */}
-      {upvoteNotice && (
-        <div className="mx-auto max-w-[1200px] px-5">
-          <p
-            role="status"
-            aria-live="polite"
-            className={
-              upvoteNotice === "limited"
-                ? "rounded-md border-l-4 border-brand bg-surface-2 px-3 py-2 text-sm text-ink-plus"
-                : "rounded-md bg-red-50 px-3 py-2 text-sm text-red-700"
-            }
-          >
-            {upvoteNotice === "limited"
-              ? AUTH_COPY.rateLimit.notice
-              : "Couldn't record your upvote — please try again."}
-          </p>
-        </div>
-      )}
-
-      {/* Review-hold notice (issue #58 / D5b; design §6). NON-BLOCKING + POLITE (role="status"
-          aria-live="polite"). REASON-AWARE, mirroring the upvote/dismiss surface: "limited" = the
-          CALM (non-red, ink-on-bg2, border-l-4 border-brand) D5a rate-limit notice; "generic" = the
-          polite red failure, verb-specific ("hold" vs. "approve"). On failure the clip is unchanged
-          (no false success — the marking only changes on a real server success). */}
-      {reviewNotice && (
-        <div className="mx-auto max-w-[1200px] px-5">
-          <p
-            role="status"
-            aria-live="polite"
-            className={
-              reviewNotice.reason === "limited"
-                ? "rounded-md border-l-4 border-brand bg-surface-2 px-3 py-2 text-sm text-ink-plus"
-                : "rounded-md bg-red-50 px-3 py-2 text-sm text-red-700"
-            }
-          >
-            {reviewNotice.reason === "limited"
-              ? AUTH_COPY.rateLimit.notice
-              : reviewNotice.verb === "approve"
-                ? "Couldn't approve that — please try again."
-                : "Couldn't hold that — please try again."}
-          </p>
-        </div>
-      )}
-
-      {/* Mark-complete notice (issue #159 / design §2.3). NON-BLOCKING + POLITE (role="status"
-          aria-live="polite"). After it shows, the optimistic flip is already rolled back (the page
-          re-derived back to the pre-click state); this line names why. REASON-AWARE, mirroring the
-          upvote/dismiss/review surfaces: "limited" = the CALM (non-red, ink-on-bg2, border-l-4
-          border-brand) D5a rate-limit notice; "generic" = the polite red failure, verb-specific. */}
-      {completeNotice && (
-        <div className="mx-auto max-w-[1200px] px-5">
-          <p
-            role="status"
-            aria-live="polite"
-            className={
-              completeNotice.reason === "limited"
-                ? "rounded-md border-l-4 border-brand bg-surface-2 px-3 py-2 text-sm text-ink-plus"
-                : "rounded-md bg-red-50 px-3 py-2 text-sm text-red-700"
-            }
-          >
-            {completeNotice.reason === "limited"
-              ? AUTH_COPY.rateLimit.notice
-              : completeNotice.verb === "mark"
-                ? "Couldn't mark this topic complete — please try again."
-                : "Couldn't reopen this topic — please try again."}
-          </p>
-        </div>
-      )}
-
-      {/* Hero mark/unmark notice (issue #158). NON-BLOCKING + POLITE, reason-aware, mirroring the
-          mark-complete surface above. After it shows, the optimistic hero flip is already rolled
-          back; this line names why. */}
-      {heroNotice && (
-        <div className="mx-auto max-w-[1200px] px-5">
-          <p
-            role="status"
-            aria-live="polite"
-            className={
-              heroNotice.reason === "limited"
-                ? "rounded-md border-l-4 border-brand bg-surface-2 px-3 py-2 text-sm text-ink-plus"
-                : "rounded-md bg-red-50 px-3 py-2 text-sm text-red-700"
-            }
-          >
-            {heroNotice.reason === "limited"
-              ? AUTH_COPY.rateLimit.notice
-              : heroNotice.verb === "set"
-                ? "Couldn't set the hero video — please try again."
-                : "Couldn't clear the hero video — please try again."}
-          </p>
-        </div>
-      )}
-
-      {/* Watch/un-watch notice (issue #162). NON-BLOCKING + POLITE, reason-aware, mirroring the
-          complete/hero surfaces above. After it shows, the optimistic watch flip is already rolled
-          back; this line names why. */}
-      {watchNotice && (
-        <div className="mx-auto max-w-[1200px] px-5">
-          <p
-            role="status"
-            aria-live="polite"
-            className={
-              watchNotice.reason === "limited"
-                ? "rounded-md border-l-4 border-brand bg-surface-2 px-3 py-2 text-sm text-ink-plus"
-                : "rounded-md bg-red-50 px-3 py-2 text-sm text-red-700"
-            }
-          >
-            {watchNotice.reason === "limited"
-              ? AUTH_COPY.rateLimit.notice
-              : watchNotice.verb === "watch"
-                ? "Couldn't add this topic to your watchlist — please try again."
-                : "Couldn't remove this topic from your watchlist — please try again."}
-          </p>
-        </div>
-      )}
-
       {/* Reader: article body sections (left) + the plus rail (right), both in the page scroll. */}
       <div className="mx-auto max-w-[1200px] px-5 pb-16">
         <div className="grid grid-cols-1 gap-7 lg:grid-cols-[1fr_360px]">
@@ -2219,9 +2196,15 @@ export function TopicView() {
                 dismissal read failed (DB down), show an honest line — NOT a permanent
                 skeleton, and NOT routed into ArticleError (which is the Wikipedia fetch).
                 The article (client-side, AC8) still renders on the left. */}
-            {storeError && (
-              <p className="text-sm text-red-700">
-                Couldn&apos;t load curated videos — please refresh.
+            {storeReady && storeError && !storeRetrying && (
+              <LoadFailure
+                message="Couldn't load curated videos."
+                onRetry={retryStore}
+              />
+            )}
+            {storeRetrying && (
+              <p role="status" className="text-sm text-ink2">
+                Loading curated videos…
               </p>
             )}
             {/* Issue #60 §2.2: the rail renders TWO stacked groups, curated FIRST. The
@@ -2252,10 +2235,6 @@ export function TopicView() {
                 /* D5c (issue #59, design §4.2): moderator-only Remove on the rail card. */
                 canRemove={canRemove(clip)}
                 onRemove={(c) => setRemoveFor(c)}
-                cardRef={(el) => {
-                  if (el) cardEls.current.set(clip.id, el);
-                  else cardEls.current.delete(clip.id);
-                }}
               />
             ))}
             {/* Marked-complete "show suggestions anyway" reveal (design complete-toggle-rail.md). It
@@ -2294,10 +2273,6 @@ export function TopicView() {
                 onPlay={playCandidate}
                 onPromote={promote}
                 onDismiss={dismiss}
-                cardRef={(el) => {
-                  if (el) cardEls.current.set(c.id, el);
-                  else cardEls.current.delete(c.id);
-                }}
               />
             ))}
             {/* Fully-curated edge: every curated clip is a general overview (no section-

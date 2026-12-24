@@ -1437,6 +1437,17 @@ figure.wikifig .credit {
   animation: wikiplus-dock-in 0.18s ease-out;
 }
 
+/* The Topic page's status message arrives with a short rise. Under reduced motion it just appears. */
+@keyframes wikiplus-status-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.status-message {
+  animation: wikiplus-status-in 0.16s ease-out;
+}
+
 /* Issue #60 §6 (optional fade): a light opacity fade-in on curated General tiles when a
    suggestion is curated. Polish OVER an already-stable layout — the suggestion group
    never re-keys or re-fades, so the no-churn stability (AC10) is independent of this. It
@@ -1554,6 +1565,9 @@ figure.wikifig .credit {
     transition: none;
   }
   .pinned-dock-in {
+    animation: none;
+  }
+  .status-message {
     animation: none;
   }
   .gs-fade-in {

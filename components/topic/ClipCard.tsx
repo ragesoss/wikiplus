@@ -34,7 +34,6 @@ export function ClipCard({
   onHold,
   onApprove,
   onRemove,
-  cardRef,
 }: {
   clip: Clip;
   active: boolean;
@@ -66,11 +65,10 @@ export function ClipCard({
   onApprove?: (clip: Clip) => void;
   /** D5c (issue #59): open the Remove confirm for this clip (host's setRemoveFor → removeClipAction). */
   onRemove?: (clip: Clip) => void;
-  cardRef?: (el: HTMLElement | null) => void;
 }) {
   return (
     <article
-      ref={cardRef}
+      data-card={clip.id}
       data-clip-section={clip.general ? "__general" : clip.sectionSlug}
       className={`vcard relative plus-card p-2.5 ${
         active ? "active-glow border-brand" : ""
