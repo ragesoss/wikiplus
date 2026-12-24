@@ -558,6 +558,13 @@ describe("What the server's refusals say (AC28)", () => {
   );
 });
 
+const signedOut = () =>
+  vi.spyOn(nextAuth, "useSession").mockReturnValue({
+    data: null,
+    status: "unauthenticated",
+    update: vi.fn(),
+  });
+
 describe("/contribute (AC28)", () => {
   async function fill() {
     render(<ContributePage />);
@@ -567,12 +574,6 @@ describe("/contribute (AC28)", () => {
   }
   const send = () =>
     userEvent.click(screen.getByRole("button", { name: "Add clip" }));
-  const signedOut = () =>
-    vi.spyOn(nextAuth, "useSession").mockReturnValue({
-      data: null,
-      status: "unauthenticated",
-      update: vi.fn(),
-    });
 
   it("offers a login from a new tab, and keeps everything typed", async () => {
     store.upsertTopic.mockRejectedValue({ digest: "AUTH_REQUIRED" });
@@ -641,14 +642,14 @@ describe("What was typed on /contribute stays (AC38)", () => {
   function visit(address = "/contribute") {
     cleanup();
     window.history.replaceState(null, "", address);
-    render(<ContributePage />);
+    return render(<ContributePage />);
   }
   async function write() {
     await userEvent.type(video(), LINK);
     await userEvent.selectOptions(screen.getByLabelText("Stance"), "opinion");
     await userEvent.type(note(), "Half a sentence");
   }
-  beforeEach(() => visit());
+  beforeEach(() => void visit());
 
   it("after a trip to another page and back, whole", async () => {
     await write();
@@ -659,10 +660,17 @@ describe("What was typed on /contribute stays (AC38)", () => {
   });
 
   it("until it has been saved", async () => {
+    const { rerender } = visit();
     await userEvent.type(screen.getByLabelText("Topic Wikidata QID"), "Q146");
     await write();
     await userEvent.click(screen.getByRole("button", { name: "Add clip" }));
     await screen.findByRole("button", { name: "Add another" });
+    // The login runs out and is renewed while the page says that the clip was added.
+    signedOut();
+    rerender(<ContributePage />);
+    signedInAs(1);
+    rerender(<ContributePage />);
+    expect(sessionStorage).toHaveLength(0);
     visit();
     expect(note()).toHaveValue("");
     expect(video()).toHaveValue("");

@@ -242,7 +242,11 @@ describe("holding the reader's place", () => {
     let spot: number | null = null;
     const onReturn = vi.fn();
     const { rerender } = renderHook(() =>
-      useReadingPlace({ describe: () => ({}), onReturn, locate: () => spot }),
+      useReadingPlace({
+        describe: () => (spot === null ? null : {}),
+        onReturn,
+        locate: () => spot,
+      }),
     );
     return {
       onReturn,
@@ -270,6 +274,16 @@ describe("holding the reader's place", () => {
     expect(height).toBe(900);
   });
 
+  it("ends when somebody scrolls to the very end of a page that is as long as it was", () => {
+    const { moveSpot } = comeBack();
+    moveSpot(900);
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(
+      2000 + window.innerHeight,
+    );
+    scroll(2000);
+    expect(height).toBe(2000);
+  });
+
   it.each([
     ["a scroll", () => scroll(1000), 1000],
     ["a click", () => fireEvent.click(document.body), 900],
@@ -295,9 +309,10 @@ describe("holding the reader's place", () => {
       const { moveSpot } = comeBack();
       act();
       scroll(250);
+      vi.advanceTimersByTime(1000);
       moveSpot(900);
       expect(height).toBe(250);
-      // Where they went is their place now.
+      // Now that the page can tell, where they went is their place.
       vi.advanceTimersByTime(300);
       expect(kept()).toEqual({ y: 250 });
     },

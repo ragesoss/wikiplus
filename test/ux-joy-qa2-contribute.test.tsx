@@ -137,8 +137,16 @@ describe("what was typed on /contribute", () => {
     sessionStorage.setItem(key, JSON.stringify(stored));
     expect(visit).not.toThrow();
     expect(video()).toBeVisible();
-    expect(note()).toHaveValue("");
-    expect(screen.getByLabelText("Stance")).toHaveValue("explainer");
+    // Nothing of it fits the form, so what is typed next starts from an empty one.
+    await userEvent.type(note(), "x");
+    expect(JSON.parse(sessionStorage.getItem(key)!)).toEqual({
+      qid: "",
+      videoUrl: "",
+      handle: "",
+      contextNote: "x",
+      stance: "explainer",
+      accuracyFlag: "accurate",
+    });
   });
 
   it("comes back as far as it fits", async () => {
