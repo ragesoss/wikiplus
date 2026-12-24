@@ -9,7 +9,7 @@ import {
   ArticleSkeleton,
   ownerH2SlugMap,
 } from "@/components/topic/ArticleBody";
-import { MAIN_CONTENT_ID } from "@/components/chrome/SkipLink";
+import { focusMainContent, MAIN_CONTENT_ID } from "@/components/chrome/SkipLink";
 import { useDocumentTitle } from "@/lib/ui/useDocumentTitle";
 import { useIsPhone } from "@/components/topic/useIsPhone";
 import {
@@ -43,14 +43,12 @@ import {
   type DockMetrics,
 } from "@/components/topic/MobilePlayerDock";
 import { PlayerModal } from "@/components/topic/PlayerModal";
-import { StatusMessage, useStatusMessage } from "@/components/topic/StatusMessage";
+import { StatusMessage } from "@/components/topic/StatusMessage";
 import { Toc, type TocEntry } from "@/components/topic/Toc";
+import { useSaveReport } from "@/components/topic/useSaveReport";
 import { SiteHeader, TopicHeaderSearch } from "@/components/header/SiteHeader";
 import { HeaderAuth } from "@/components/header/HeaderAuth";
-import { useRequireLogin } from "@/components/auth/useRequireLogin";
 import { useSession } from "next-auth/react";
-import { isAuthRequired, isRateLimited } from "@/lib/auth/auth-error";
-import { AUTH_COPY } from "@/lib/auth/microcopy";
 import { liveCandidatesEnabled } from "@/lib/candidates";
 import {
   curatedVideoKeys,
@@ -59,6 +57,10 @@ import {
 } from "@/lib/data";
 import { identityKey, videoIdOf } from "@/lib/candidates/dismissals";
 import type { Candidate, Clip, Topic } from "@/lib/data/types";
+import { findCard, planFocusAfterRemoving, showCard } from "@/lib/ui/cards";
+import { controlInUse } from "@/lib/ui/controlInUse";
+import { topWindow, type OpenWindow } from "@/lib/ui/openWindows";
+import { useFocusRescue } from "@/lib/ui/useFocusRescue";
 import {
   fetchFullArticle,
   qidToTitle,
@@ -88,24 +90,8 @@ type FetchState = "loading" | "ready" | "error";
 
 const HIDDEN_TEXT = "Hidden for everyone as not relevant.";
 
-// Every video card, in the band and in the side column, carries its clip's id as `data-card`.
-const allCards = () => [...document.querySelectorAll<HTMLElement>("[data-card]")];
-
-/** Whether the reader is acting from this video's own card, not from a player or a window. */
-const focusIsOnCard = (id: string) =>
-  document.activeElement?.closest<HTMLElement>("[data-card]")?.dataset.card === id;
-
-/** Run once React has updated the page, so what is measured or focused is the new layout. */
-const nextFrame = (run: () => void) => {
-  if (typeof requestAnimationFrame === "undefined") run();
-  else requestAnimationFrame(run);
-};
-
 export function TopicView() {
   const router = useRouter();
-  // Issue C: the gate seam for the four contribute entry points (design §2 / §9). It runs the
-  // action when signed in, else opens the right login gate (no auto-resume on return — UX-2).
-  const { requireLogin, showExpiredGate, gateElement } = useRequireLogin();
   // D2 (issue #53, design §3.1 / Decision 6 (a)): the signed-in contributor id, read in the
   // ALREADY-AUTHENTICATED client session, to decide which clips show the owner-only Edit/Delete
   // affordances (by comparing to `clip.curatorId`). This is the affordance mechanism ONLY — the
@@ -180,8 +166,6 @@ export function TopicView() {
   const [persistedDismissed, setPersistedDismissed] = useState<Set<string>>(
     new Set()
   );
-  // The page's one message about what just happened (docs/TOPIC_PAGE_DESIGN.md, "Status message").
-  const { message, show, clear, clearFailure } = useStatusMessage();
   // ── Upvotes (issue #55 / D4). ──────────────────────────────────────────────────────────
   // The PER-VIEWER voted-state — the set of clip ids THIS viewer has upvoted — resolved in the
   // ALREADY-AUTHENTICATED client session, OFF the cached read path (Decision 6 / design §8). It
@@ -277,6 +261,22 @@ export function TopicView() {
   // target — set by the Remove affordance, cleared on cancel/success). Distinct from `deleteFor`
   // (the D2 owner-delete confirm) — a separate dialog, action, and persistence (soft vs. hard).
   const [removeFor, setRemoveFor] = useState<Clip | null>(null);
+
+  // How the page answers an action: the one message about what just happened, the login prompt, and what it
+  // says about a save that didn't go through (docs/TOPIC_PAGE_DESIGN.md, "Status message"). `requireLogin`
+  // runs a contribute action when signed in, else opens the right login gate (no auto-resume on return —
+  // UX-2).
+  const {
+    message,
+    show,
+    clear,
+    clearFailure,
+    reportFailure,
+    failedSave,
+    requireLogin,
+    gateElement,
+  } = useSaveReport(curateOpen || addOpen || editClip !== null);
+  const rescueFocus = useFocusRescue();
 
   const [activeSlug, setActiveSlug] = useState<string | null>(null);
 
@@ -455,13 +455,6 @@ export function TopicView() {
       alive = false;
     };
   }, [qid, storeAttempt]);
-
-  // Read the topic's videos again. The article stays as it is, and so does the button: it is where the
-  // reader's focus is. Once the videos are in, that button is gone, and focus moves to the first of them.
-  const retryStore = useCallback(() => {
-    setStoreRetrying(true);
-    setStoreAttempt((n) => n + 1);
-  }, []);
 
   // ── Per-viewer override: read after mount, keyed by QID (issue #159; design §4 / §5.1). ──────
   // Session-local + client-only (sessionStorage), so it NEVER varies the cached read-path HTML
@@ -642,9 +635,7 @@ export function TopicView() {
   // "Try again" in the article column: whichever request failed. The loading skeleton takes the button's
   // place, so focus moves to the page's main content.
   const retryArticle = useCallback(() => {
-    document
-      .getElementById(MAIN_CONTENT_ID)
-      ?.focus({ preventScroll: true });
+    focusMainContent();
     if (lookupFailed) setLookupAttempt((n) => n + 1);
     else void loadArticle();
   }, [lookupFailed, loadArticle]);
@@ -1078,52 +1069,24 @@ export function TopicView() {
     anchor?.focus({ preventScroll: true });
   }, []);
 
-  // "Try again" worked: the button the reader pressed left with the message, and focus moves to the videos
-  // it brought back.
-  const retried = useRef(false);
-  useEffect(() => {
-    if (storeRetrying) {
-      retried.current = true;
-      return;
-    }
-    if (!retried.current) return;
-    retried.current = false;
-    if (!storeError && document.activeElement === document.body) focusBandHeading();
-  }, [storeRetrying, storeError, focusBandHeading]);
+  // Read the topic's videos again. The article stays as it is, and so does the button while the read is
+  // running. Once the videos are in, the button leaves with its message, and the focus goes to them.
+  const retryStore = useCallback(() => {
+    rescueFocus(focusBandHeading);
+    setStoreRetrying(true);
+    setStoreAttempt((n) => n + 1);
+  }, [rescueFocus, focusBandHeading]);
 
-  // Where focus goes when a card leaves: the next card in the same list (the band, or the side column), so
-  // a curator can keep working through it, or the one before it if it was the last. Call this while the
-  // card is still on the page, and call the function it returns to move the focus.
-  const planFocusAfterRemoving = useCallback(
-    (id: string): (() => void) => {
-      const cards = allCards();
-      const at = cards.findIndex((el) => el.dataset.card === id);
-      const list = cards[at]?.closest("section, aside");
-      const neighbor = [cards[at + 1], cards[at - 1]].find(
-        (el) => list && el?.closest("section, aside") === list
-      );
-      return () => {
-        const control =
-          neighbor?.querySelector<HTMLElement>('button[aria-label^="Play:"]') ??
-          neighbor?.querySelector<HTMLElement>("button, a");
-        if (!neighbor || !control) {
-          focusBandHeading();
-          return;
-        }
-        control.focus({ preventScroll: true });
-        // The page moves only if that card is out of view, and only far enough to show it.
-        nextFrame(() => neighbor.scrollIntoView({ block: "nearest", inline: "nearest" }));
-      };
-    },
+  // Where the focus goes when a card leaves the page (`lib/ui/cards.ts`).
+  const planFocus = useCallback(
+    (id: string) => planFocusAfterRemoving(id, focusBandHeading),
     [focusBandHeading]
   );
 
   // The control that opened the player. Closing the player gives focus back to it.
   const playerOpener = useRef<HTMLElement | null>(null);
   const rememberOpener = useCallback(() => {
-    const active = document.activeElement;
-    playerOpener.current =
-      active instanceof HTMLElement && active !== document.body ? active : null;
+    playerOpener.current = controlInUse();
   }, []);
   const focusOpener = useCallback(() => {
     const opener = playerOpener.current;
@@ -1131,23 +1094,6 @@ export function TopicView() {
     if (opener?.isConnected) opener.focus({ preventScroll: true });
     if (!opener || document.activeElement !== opener) focusBandHeading();
   }, [focusBandHeading]);
-
-  // ── A write that didn't take. ── Every action below rolls its own change back first, then ends here
-  // with one of three outcomes: an expired session opens the login prompt, the write limit says so
-  // calmly, and anything else names what didn't happen.
-  const reportFailure = useCallback(
-    (err: unknown, text: string, undo?: () => void) => {
-      if (isAuthRequired(err)) {
-        clear();
-        showExpiredGate();
-      } else if (isRateLimited(err)) {
-        show({ kind: "notice", text: AUTH_COPY.rateLimit.notice, undo });
-      } else {
-        show({ kind: "problem", text, undo });
-      }
-    },
-    [clear, show, showExpiredGate]
-  );
 
   // ── Candidate actions. Dismissal is now SHARED + DURABLE (issue #45; AC5) and written
   // through the server boundary. The write is OPTIMISTIC with ROLLBACK (design §"optimistic
@@ -1196,37 +1142,46 @@ export function TopicView() {
           }
         } catch (err) {
           setHidden(c, videoId, true);
-          reportFailure(err, "Couldn't undo that — please try again.", () =>
-            undoDismiss(c, videoId)
-          );
+          reportFailure(err, "Couldn't undo that — please try again.", {
+            undo: () => undoDismiss(c, videoId),
+          });
         }
       })();
     },
     [setHidden, show, reportFailure]
   );
 
-  // A player goes with its video: whatever takes a card off the page also closes the player showing it, so
-  // no player is left with buttons for a video that isn't there. `id` is the card's.
-  const closePlayerOf = useCallback((id: string) => {
-    setPinnedCandidate((playing) => (playing?.id === id ? null : playing));
-    setMobileDock((dock) =>
-      dock?.candidate?.id === id || dock?.clip.curated?.id === id ? null : dock
-    );
-  }, []);
+  // A player goes with its video: whatever takes the card off the page also closes the player that shows it,
+  // so no player is left with buttons for a video that isn't there. If the card comes back, the player stays
+  // closed.
+  useEffect(() => {
+    const gone = (list: { id: string }[], id?: string) =>
+      id !== undefined && !list.some((video) => video.id === id);
+    if (gone(clips, player?.id)) setPlayer(null);
+    if (gone(shownCandidates, pinnedCandidate?.id)) setPinnedCandidate(null);
+    if (
+      gone(shownCandidates, mobileDock?.candidate?.id) ||
+      gone(clips, mobileDock?.clip.curated?.id)
+    )
+      setMobileDock(null);
+  }, [clips, shownCandidates, player, pinnedCandidate, mobileDock]);
 
+  /** The suggestion that was hidden last, the one Undo is about. */
+  const lastHidden = useRef<string | null>(null);
   const runDismiss = useCallback(
-    (c: Candidate) => {
+    (c: Candidate, fromPlayer: boolean) => {
       const videoId = videoIdOf(c);
       // From the card itself, focus moves to its neighbor. From a player, it moves to the band heading,
       // because the card may be far from where the reader is now.
-      const moveFocus = focusIsOnCard(c.id) ? planFocusAfterRemoving(c.id) : focusBandHeading;
+      const moveFocus = fromPlayer ? focusBandHeading : planFocus(c.id);
       // Unparseable id can't be persisted as a dismissal — keep the prior in-session-hide
       // behavior (no server write to attempt) rather than block the triage action.
       setDismissed((prev) => new Set(prev).add(c.id));
-      closePlayerOf(c.id);
       moveFocus();
+      // An Undo from before goes at once. Otherwise it would bring back the wrong suggestion.
+      lastHidden.current = c.id;
+      clear();
       if (!videoId) return;
-      clearFailure();
       void (async () => {
         try {
           await ensureTopic();
@@ -1237,6 +1192,7 @@ export function TopicView() {
           });
           // Reflect the now-persisted, shared dismissal so it stays gone across re-renders.
           setHidden(c, videoId, true);
+          if (lastHidden.current !== c.id) return;
           show({
             kind: "done",
             text: HIDDEN_TEXT,
@@ -1255,12 +1211,11 @@ export function TopicView() {
       })();
     },
     [
-      planFocusAfterRemoving,
+      planFocus,
       focusBandHeading,
-      closePlayerOf,
       setHidden,
       show,
-      clearFailure,
+      clear,
       undoDismiss,
       reportFailure,
       ensureTopic,
@@ -1270,8 +1225,8 @@ export function TopicView() {
   // Entry point (design §2d): gate first. Signed in → run the optimistic dismiss; logged out →
   // the dismiss login gate WITHOUT any optimistic hide (the card stays visible — honest).
   const dismiss = useCallback(
-    (c: Candidate) => {
-      requireLogin({ gate: "dismiss", action: () => runDismiss(c) });
+    (c: Candidate, fromPlayer = false) => {
+      requireLogin({ gate: "dismiss", action: () => runDismiss(c, fromPlayer) });
     },
     [requireLogin, runDismiss]
   );
@@ -1374,11 +1329,11 @@ export function TopicView() {
   // (now a REAL persisting submit, issue #52 / D1); logged out → "Log in to curate". No auto-resume.
   const curatingFromCard = useRef(false);
   const promote = useCallback(
-    (c: Candidate) => {
+    (c: Candidate, fromPlayer = false) => {
       requireLogin({
         gate: "curate",
         action: () => {
-          curatingFromCard.current = focusIsOnCard(c.id);
+          curatingFromCard.current = !fromPlayer;
           setCurateFor(c);
           setCurateOpen(true);
         },
@@ -1391,16 +1346,16 @@ export function TopicView() {
   // The players' own buttons go through the SAME `promote` / `dismiss` handlers the card uses (no new
   // gate kinds, no #45 change).
   //
-  // Not relevant (State L; mobile-player-slim.md §3.2/§10): the card's dismissal, which closes the
-  // player (`closePlayerOf`) and moves focus to the General band heading. If the save fails the CARD
+  // Not relevant (State L; mobile-player-slim.md §3.2/§10): the card's dismissal, which closes the player
+  // (a player goes with its video) and moves focus to the General band heading. If the save fails the CARD
   // comes back for a retry; the player stays closed, because the reader chose to stop watching. Closing
   // is NOT auto-advance: we never autoplay an unrequested clip. Logged out the players show no
   // Not-relevant button (State J; spec §3.3), so these only fire signed in.
   const dismissPinnedCandidate = useCallback(() => {
-    if (pinnedCandidate) dismiss(pinnedCandidate);
+    if (pinnedCandidate) dismiss(pinnedCandidate, true);
   }, [pinnedCandidate, dismiss]);
   const dismissMobileDockCandidate = useCallback(() => {
-    if (mobileDock?.candidate) dismiss(mobileDock.candidate);
+    if (mobileDock?.candidate) dismiss(mobileDock.candidate, true);
   }, [mobileDock, dismiss]);
 
   // Curate from the player (State K): gate → CurateModal (signed in) or the `curate` login gate
@@ -1411,9 +1366,7 @@ export function TopicView() {
   // success path (`onCurateSubmit` below), which closes the dock iff the promoted candidate is the
   // one pinned. A cancelled curate leaves the dock unchanged and still playing.
   const curatePinnedCandidate = useCallback(() => {
-    const c = pinnedCandidate;
-    if (!c) return;
-    promote(c);
+    if (pinnedCandidate) promote(pinnedCandidate, true);
   }, [pinnedCandidate, promote]);
 
   // Add video — gated (design §2c). Signed in → open AddModal; logged out → "Log in to add".
@@ -1519,10 +1472,10 @@ export function TopicView() {
   // The video moves between the hero card and the row, and the button that was pressed goes with it. So
   // does the focus, both ways: a save that fails brings the video back (docs/design/ux-joy-pass.md §5.4).
   useEffect(() => {
-    const card = allCards().find((el) => el.dataset.card === heroOnTheMove.current);
+    const card = findCard(heroOnTheMove.current);
     if (!card || document.activeElement !== document.body) return;
     card.querySelector<HTMLElement>("[data-hero-button]")?.focus({ preventScroll: true });
-    nextFrame(() => card.scrollIntoView({ block: "nearest", inline: "nearest" }));
+    showCard(card);
   }, [topic?.heroClipId]);
   const setHero = useCallback((clip: Clip) => runHero(clip.id), [runHero]);
   const clearHero = useCallback(() => runHero(null), [runHero]);
@@ -1570,21 +1523,9 @@ export function TopicView() {
     requireLogin({ gate: "watch", action: runWatch });
   }, [requireLogin, runWatch]);
 
-  // A save goes on after its window is closed. If it then fails, the window can't say so, so the page
-  // does.
-  const noteWindowOpen = useRef(false);
-  noteWindowOpen.current = curateOpen || addOpen || editClip !== null;
-
-  /** What a window that holds a note is told about a save that failed (`useCurateSubmit`). */
-  const failedSave = useCallback(
-    (err: unknown, textIfClosed: string): SubmitOutcome => {
-      if (!noteWindowOpen.current) reportFailure(err, textIfClosed);
-      if (isAuthRequired(err)) return { outcome: "expired" };
-      if (isRateLimited(err)) return { outcome: "limited" };
-      throw err;
-    },
-    [reportFailure]
-  );
+  // ── Saves from a window. ── A save goes on after its window is closed, so each one remembers the window it
+  // came from (`from`). That is how the page knows whether it has to report a failure (`failedSave`), and
+  // when to look after the focus (`rescueFocus`).
 
   // ── Persist a curated clip (issue #52 / D1, AC1–AC5). ──────────────────────────────────
   // The two modals (Promote / Add) hand the assembled clip + the CC BY-SA consent up here; the
@@ -1601,21 +1542,27 @@ export function TopicView() {
       opts: {
         /** What the status message says once the clip is saved. */
         confirmation: string;
-        /** Dedup the live suggestion set after the add (AC3/AC5); return the focus follow-up. */
-        afterAdd?: (added: Clip) => void;
+        /** Dedup the live suggestion set after the add (AC3/AC5), and look after the focus. */
+        afterAdd: (added: Clip, from: OpenWindow | undefined) => void;
       }
     ): Promise<SubmitOutcome> => {
+      const from = topWindow();
       try {
         await ensureTopic();
         // The boundary stamps attribution (curatorId/curatedBy) + the note-license agreement from
         // the consent boolean; the client supplies neither (C AC6 / D1 §3.5 / AC7).
         const added = await store.addClip(clip, undefined, undefined, agreed);
         setClips((prev) => [added, ...prev]);
-        opts.afterAdd?.(added);
+        opts.afterAdd(added, from);
         show({ kind: "done", text: opts.confirmation });
         return { outcome: "added" };
       } catch (err) {
-        return failedSave(err, "Couldn't publish. Your note wasn't saved.");
+        return failedSave(
+          err,
+          from,
+          "Couldn't publish. Your note wasn't saved.",
+          "your note wasn't saved"
+        );
       }
     },
     [show, failedSave, ensureTopic]
@@ -1623,19 +1570,19 @@ export function TopicView() {
 
   // Promote a candidate (design §2.1 / AC1–AC3). On success: drop the promoted candidate from the
   // LIVE suggestion set deduped by `platform:videoId` (it must not linger as an un-vouched-for
-  // suggestion — AC3), and — since the originating candidate CARD is removed — move focus the way a
-  // dismissal does rather than let `ModalShell`'s return-to-trigger target a detached node (design
-  // §4.4 / §7.3). Scheduled post-close (rAF) so it runs AFTER the shell's `prevActive`.
+  // suggestion — AC3), and — since the originating candidate CARD is removed, and with it the button the
+  // window would give the focus back to — move focus the way a dismissal does (design §4.4 / §7.3).
   const onCurateSubmit = useCallback(
     (clip: Omit<Clip, "id" | "createdAt">, agreed: boolean): Promise<SubmitOutcome> => {
       const promoted = curateFor;
       return persistClip(clip, agreed, {
         confirmation: "Published. Your note is now live on this topic.",
-        afterAdd: () => {
+        afterAdd: (_added, from) => {
           if (!promoted) return;
-          const moveFocus = curatingFromCard.current
-            ? planFocusAfterRemoving(promoted.id)
-            : focusBandHeading;
+          rescueFocus(
+            curatingFromCard.current ? planFocus(promoted.id) : focusBandHeading,
+            from
+          );
           const videoId = videoIdOf(promoted);
           if (videoId) {
             const key = identityKey(promoted.platform, videoId);
@@ -1646,25 +1593,21 @@ export function TopicView() {
             // Unparseable id: at least hide the exact card this session by its candidate id.
             setDismissed((prev) => new Set(prev).add(promoted.id));
           }
-          // In-player curate (issue #123, State K; mobile-player-slim.md §10).
-          closePlayerOf(promoted.id);
-          // The promoted candidate card was removed — move focus after the modal's own
-          // focus-return fires (else focus is lost to <body>).
-          nextFrame(moveFocus);
         },
       });
     },
-    [curateFor, persistClip, planFocusAfterRemoving, focusBandHeading, closePlayerOf]
+    [curateFor, persistClip, rescueFocus, planFocus, focusBandHeading]
   );
 
   // Add-by-link (design §2.2 / AC4/AC5). On success, also dedup a duplicate live suggestion for the
-  // same `platform:videoId` if one was showing (§4.3 / AC5). The "＋ Add video" trigger is NOT
-  // removed, so focus-return is the normal `ModalShell` `prevActive`.
+  // same `platform:videoId` if one was showing (§4.3 / AC5). The focus goes back to "＋ Add video", unless
+  // that button was the empty band's and gave way to the first video.
   const onAddSubmit = useCallback(
     (clip: Omit<Clip, "id" | "createdAt">, agreed: boolean): Promise<SubmitOutcome> => {
       return persistClip(clip, agreed, {
         confirmation: "Added. Your video and note are now live on this topic.",
-        afterAdd: (added) => {
+        afterAdd: (added, from) => {
+          rescueFocus(focusBandHeading, from);
           const videoId = videoIdOf(added);
           if (videoId) {
             // Drop any live suggestion matching the just-added video so it does not linger.
@@ -1675,7 +1618,7 @@ export function TopicView() {
         },
       });
     },
-    [persistClip]
+    [persistClip, rescueFocus, focusBandHeading]
   );
 
   // ── Owner-only edit / delete (issue #53 / D2, design §§2–9). ───────────────────────────
@@ -1721,24 +1664,16 @@ export function TopicView() {
     [reviewInFlightIds]
   );
 
-  // Focus after the action (design §5.3, binding a11y): neither hold nor approve REMOVES the card,
-  // so focus must NOT be lost to <body> and must NOT jump to `focusBandHeading()` (that anchor is
-  // for the removed-node case). Move focus to the SWAPPED control on the SAME card (the reviewer
-  // row's button), or — the curator-hold edge, where the curator's only affordance disappears —
-  // to a stable same-card anchor (the card's section link). Scheduled post-render via rAF so the
-  // row has re-rendered with the swapped button.
-  const focusAfterReview = useCallback((clipId: string) => {
-    nextFrame(() => {
-      const card = allCards().find((el) => el.dataset.card === clipId);
-      if (!card) return;
-      // Prefer a control inside the reviewer row ("Review this clip"); else the card's first
-      // interactive element (the section link). NEVER <body>.
-      const target =
-        card.querySelector<HTMLElement>(
-          '[aria-label="Review this clip"] button'
-        ) ?? card.querySelector<HTMLElement>("button, a");
-      target?.focus();
-    });
+  // Focus after the action (design §5.3, binding a11y): neither hold nor approve REMOVES the card, but the
+  // button that was pressed gives way to another one. The focus stays on the card: on the reviewer row's
+  // button, or — the curator-hold edge, where the curator's only affordance disappears — on the card's
+  // first control.
+  const focusReviewed = useCallback((clipId: string) => {
+    const card = findCard(clipId);
+    const control =
+      card?.querySelector<HTMLElement>('[aria-label="Review this clip"] button') ??
+      card?.querySelector<HTMLElement>("button, a");
+    control?.focus({ preventScroll: true });
   }, []);
 
   // The awaited busy-state hold/approve (design §5.2 — NOT optimistic: infrequent, deliberate
@@ -1757,10 +1692,10 @@ export function TopicView() {
         try {
           // setClipVetted routes to the role-gated action: approve → vetted=true; hold → false.
           const updated = await store.setClipVetted(id, verb === "approve");
+          rescueFocus(() => focusReviewed(id));
           // No-reload flag flip: replace the clip object by id so the marking + the row's
           // Hold↔Approve swap re-render in place (§5.1). No other field changes.
           setClips((prev) => prev.map((c) => (c.id === id ? updated : c)));
-          focusAfterReview(id);
         } catch (err) {
           // The clip is left UNCHANGED (no false success).
           reportFailure(
@@ -1778,7 +1713,7 @@ export function TopicView() {
         }
       })();
     },
-    [reviewInFlightIds, focusAfterReview, clearFailure, reportFailure]
+    [reviewInFlightIds, rescueFocus, focusReviewed, clearFailure, reportFailure]
   );
 
   const runHold = useCallback(
@@ -1899,14 +1834,14 @@ export function TopicView() {
   // the agreement boolean; the host calls the auth-gated `updateClipAction` (the server decides
   // ownership + the §5.3 re-stamp), then REPLACES the clip object in the in-memory `clips` array
   // by id so it re-renders in place with no reload (a section change re-anchors via the existing
-  // `sectionClips`/`generalClips`/`tocEntries` derivations). Edit does NOT remove the card, so
-  // focus-return is the normal `ModalShell` `prevActive` (no band-heading exception — §7.1).
-  // Errors branch exactly like `persistClip`: `AuthRequiredError` → the expired gate (modal
-  // closes via "expired"); any other error throws so the modal stays open with the §6 alert.
+  // `sectionClips`/`generalClips`/`tocEntries` derivations). A card that moves to another section leaves
+  // its place in the list, so the focus is looked after as if it had been removed (§7.1).
+  // Errors branch exactly like `persistClip`: the window stays open with the note and says what happened.
   const onEditSubmit = useCallback(
     (patch: ClipEditFormPatch, agreed: boolean): Promise<SubmitOutcome> => {
       const target = editClip;
       if (!target) return Promise.resolve<SubmitOutcome>({ outcome: "added" });
+      const from = topWindow();
       return (async () => {
         try {
           const updated = await store.updateClip(
@@ -1915,52 +1850,48 @@ export function TopicView() {
             undefined,
             agreed
           );
+          rescueFocus(planFocus(target.id), from);
           setClips((prev) =>
             prev.map((c) => (c.id === updated.id ? updated : c))
           );
           show({ kind: "done", text: "Saved. Your changes are live." });
           return { outcome: "added" } satisfies SubmitOutcome;
         } catch (err) {
-          return failedSave(err, "Couldn't save your changes.");
+          return failedSave(
+            err,
+            from,
+            "Couldn't save your changes.",
+            "your changes weren't saved"
+          );
         }
       })();
     },
-    [editClip, show, failedSave]
+    [editClip, rescueFocus, planFocus, show, failedSave]
   );
 
   // Delete confirm (design §2.2 / §7.2 / §7.3 / AC3). The confirm dialog runs this; the host
   // calls the auth-gated `deleteClipAction` (server re-checks ownership), then REMOVES the clip
   // from the in-memory `clips` set so it disappears with no reload (counts drop; deleting the
   // last clip moves the page back to empty/mixed via the `hasCurated`/`hasSuggestions`
-  // derivation, issue #60 §0). Because the card is REMOVED, focus must not be lost to <body>: move
-  // it to the neighboring card after the shell's own `prevActive` fires (§7.3). Errors branch
-  // like `persistClip`: auth → expired gate; other → throw (dialog stays open with its alert).
+  // derivation, issue #60 §0). Because the card is REMOVED, focus must not be lost to <body>: it moves
+  // to the neighboring card (§7.3). A login that ran out opens the login prompt and closes the dialog;
+  // at the write limit (D5a §5.3) and after any other error the dialog stays open and says so.
   const onDeleteConfirm = useCallback((): Promise<SubmitOutcome> => {
     const target = deleteFor;
     if (!target) return Promise.resolve<SubmitOutcome>({ outcome: "added" });
+    const from = topWindow();
     return (async () => {
       try {
         await store.deleteClip(target.id);
-        const moveFocus = planFocusAfterRemoving(target.id);
+        rescueFocus(planFocus(target.id), from);
         setClips((prev) => prev.filter((c) => c.id !== target.id));
-        closePlayerOf(target.id);
-        nextFrame(moveFocus);
         show({ kind: "done", text: "Deleted. Your curation is off this topic." });
         return { outcome: "added" } satisfies SubmitOutcome;
       } catch (err) {
-        if (isAuthRequired(err)) {
-          showExpiredGate();
-          return { outcome: "expired" } satisfies SubmitOutcome;
-        }
-        // D5a §5.3: a delete is a counted gated write — on the rate-limit cap keep the confirm
-        // dialog open with the calm limit notice (the dialog renders it per its surface).
-        if (isRateLimited(err)) {
-          return { outcome: "limited" } satisfies SubmitOutcome;
-        }
-        throw err;
+        return failedSave(err, from, "Couldn't delete that — please try again.");
       }
     })();
-  }, [deleteFor, planFocusAfterRemoving, closePlayerOf, show, showExpiredGate]);
+  }, [deleteFor, rescueFocus, planFocus, show, failedSave]);
 
   // Remove confirm (issue #59 / D5c, design §5.5 / §6). MIRRORS `onDeleteConfirm`: the
   // RemoveConfirmDialog runs this with the OPTIONAL audit-only reason; the host calls the
@@ -1970,38 +1901,26 @@ export function TopicView() {
   // `hasCurated`/`hasSuggestions` derivation, issue #60 §0). The
   // SERVER soft-remove (`removed_at` set) + the `removed_at IS NULL` read filter are the durable
   // truth; this in-memory filter is the no-reload reflect (the clip leaves the read either way).
-  // Because the card is REMOVED, focus must not be lost to <body>: move it to the neighboring card
-  // (as D2 Delete does — §6.2) after the shell's `prevActive` fires (the rAF pattern). The THREE-ARM
-  // catch (§5.5, mutually exclusive): isAuthRequired → the expired gate (dialog closes via
-  // "expired"); isRateLimited → the calm limit notice in the dialog (it stays open via "limited");
-  // else throw (the dialog keeps open with its role="alert"). No false success — the clip only
-  // leaves the page on a real server success.
+  // The focus and the failures work as for Delete (§5.5, §6.2). No false success — the clip only leaves
+  // the page on a real server success.
   const onRemoveConfirm = useCallback(
     (reason: string | null): Promise<SubmitOutcome> => {
       const target = removeFor;
       if (!target) return Promise.resolve<SubmitOutcome>({ outcome: "added" });
+      const from = topWindow();
       return (async () => {
         try {
           await store.removeClip(target.id, undefined, reason);
-          const moveFocus = planFocusAfterRemoving(target.id);
+          rescueFocus(planFocus(target.id), from);
           setClips((prev) => prev.filter((c) => c.id !== target.id));
-          closePlayerOf(target.id);
-          nextFrame(moveFocus);
           show({ kind: "done", text: "Removed. This curation is no longer shown." });
           return { outcome: "added" } satisfies SubmitOutcome;
         } catch (err) {
-          if (isAuthRequired(err)) {
-            showExpiredGate();
-            return { outcome: "expired" } satisfies SubmitOutcome;
-          }
-          if (isRateLimited(err)) {
-            return { outcome: "limited" } satisfies SubmitOutcome;
-          }
-          throw err;
+          return failedSave(err, from, "Couldn't remove that — please try again.");
         }
       })();
     },
-    [removeFor, planFocusAfterRemoving, closePlayerOf, show, showExpiredGate]
+    [removeFor, rescueFocus, planFocus, show, failedSave]
   );
 
   const sectionList = useMemo(
@@ -2472,7 +2391,7 @@ export function TopicView() {
           // `signedIn`; both bind to this one handler.
           onCurate={
             mobileDock.kind === "candidate" && mobileDock.candidate
-              ? () => promote(mobileDock.candidate as Candidate)
+              ? () => promote(mobileDock.candidate as Candidate, true)
               : undefined
           }
           // Candidate, signed in — Not relevant (spec §3.2 / desktop #123 State L): the existing

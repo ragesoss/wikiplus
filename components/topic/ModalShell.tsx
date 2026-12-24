@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { closeWindow, openWindow, topWindow } from "@/lib/ui/openWindows";
 
 // Shared dialog behavior (design §11.4 / AC21): role=dialog aria-modal, focus
 // trap, Esc + backdrop close, focus returned to the trigger on close.
@@ -9,6 +10,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 // page. In between the focus is the reader's. Hosts pass a new `onClose` on every render (a page update,
 // a session refresh on coming back from another tab), so it is read through a ref: an effect that
 // depended on it would run again and pull the cursor out of a half-written note.
+//
+// Windows can stack (a login prompt over a player). Only the one on top answers Esc and Tab.
 export function ModalShell({
   onClose,
   labelledBy,
@@ -35,7 +38,7 @@ export function ModalShell({
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    const prevActive = document.activeElement as HTMLElement | null;
+    const self = openWindow();
 
     const focusables = () =>
       Array.from(
@@ -54,9 +57,11 @@ export function ModalShell({
     (initial ?? focusables()[0] ?? dialog).focus();
 
     function onKey(e: KeyboardEvent) {
+      if (topWindow() !== self) return;
       if (e.isComposing) return; // Esc and Tab belong to the input method while it is composing.
       if (e.key === "Escape") {
-        e.stopPropagation();
+        // Closing this window puts the one below on top, and that one must not get this key press too.
+        e.stopImmediatePropagation();
         closeRef.current();
         return;
       }
@@ -78,12 +83,9 @@ export function ModalShell({
     }
 
     document.addEventListener("keydown", onKey, true);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", onKey, true);
-      document.body.style.overflow = prevOverflow;
-      prevActive?.focus?.({ preventScroll: true });
+      closeWindow(self);
     };
     // Once per opening: see the note on focus above.
     // eslint-disable-next-line react-hooks/exhaustive-deps

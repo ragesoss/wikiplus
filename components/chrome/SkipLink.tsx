@@ -6,6 +6,10 @@
 // moves the scroll position in some browsers). It is off-screen until focused (.skip-link, globals.css).
 export const MAIN_CONTENT_ID = "main-content";
 
+/** For a "Try again" that gives way to a loading state: the focus goes to the page's main content. */
+export const focusMainContent = () =>
+  document.getElementById(MAIN_CONTENT_ID)?.focus({ preventScroll: true });
+
 export function SkipLink() {
   return (
     <a href={`#${MAIN_CONTENT_ID}`} className="skip-link">

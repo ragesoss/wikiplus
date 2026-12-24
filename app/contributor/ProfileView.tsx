@@ -2,26 +2,29 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { LoadFailure } from "@/components/chrome/LoadFailure";
 import { SiteFooter } from "@/components/chrome/SiteFooter";
-import { MAIN_CONTENT_ID } from "@/components/chrome/SkipLink";
+import { focusMainContent, MAIN_CONTENT_ID } from "@/components/chrome/SkipLink";
 import { AuthControl } from "@/components/auth/AuthControl";
 import { SiteHeader } from "@/components/header/SiteHeader";
-import { useRequireLogin } from "@/components/auth/useRequireLogin";
 import { DeleteConfirmDialog } from "@/components/topic/DeleteConfirmDialog";
 import { EditModal } from "@/components/topic/EditModal";
 import { PlayerModal } from "@/components/topic/PlayerModal";
+import { StatusMessage } from "@/components/topic/StatusMessage";
 import { ProfileClipRow } from "@/components/profile/ProfileClipRow";
 import type { ClipEditFormPatch } from "@/components/topic/curate-clip";
 import type { SubmitOutcome } from "@/components/topic/useCurateSubmit";
-import { isAuthRequired, isRateLimited } from "@/lib/auth/auth-error";
+import { useSaveReport } from "@/components/topic/useSaveReport";
 import { store } from "@/lib/data";
 import type { Clip, ContributorClip, PublicContributor } from "@/lib/data/types";
 import { pluralize } from "@/lib/format";
+import { planFocusAfterRemoving } from "@/lib/ui/cards";
 import { nameInitial } from "@/lib/ui/nameInitial";
+import { topWindow } from "@/lib/ui/openWindows";
 import { useDocumentTitle } from "@/lib/ui/useDocumentTitle";
+import { useFocusRescue } from "@/lib/ui/useFocusRescue";
 import { slugToTitle } from "@/lib/wiki/topicRoute";
 
 // The public contributor profile (issue #54 / D3, AC1–AC7). A client view (paralleling TopicView)
@@ -57,9 +60,6 @@ export function ProfileView() {
   // decide owner framing + the owner affordance, the SAME compare D2 uses; never the security gate.
   const { data: session } = useSession();
   const myContributorId = session?.user?.contributorId;
-  // Expired-session gate for the owner Delete (mirrors TopicView). The Edit window holds a note, so it
-  // stays open and shows its own notice.
-  const { showExpiredGate, gateElement } = useRequireLogin();
 
   const [state, setState] = useState<State>("loading");
   const [profile, setProfile] = useState<PublicContributor | null>(null);
@@ -76,6 +76,12 @@ export function ProfileView() {
   const [player, setPlayer] = useState<Clip | null>(null);
   const [editClip, setEditClip] = useState<ContributorClip | null>(null);
   const [deleteFor, setDeleteFor] = useState<ContributorClip | null>(null);
+
+  // Editing and deleting answer the way they do on a topic page, in the same words.
+  const { message, show, clear, failedSave, gateElement } = useSaveReport(
+    editClip !== null
+  );
+  const rescueFocus = useFocusRescue();
 
   // ── Resolve the profile + its clips (anonymous reads through the seam). ──
   useEffect(() => {
@@ -125,24 +131,24 @@ export function ProfileView() {
     profile !== null &&
     myContributorId === profile.id;
 
-  // ── Post-delete focus anchor (design §9.4): the profile has no General band, so move focus to
-  // the list `<h2>` (a focusListHeading() analog of TopicView's focusBandHeading()). The heading
-  // is always present — even when the last clip's delete flips the list to the empty state. ──
+  // ── The focus anchor of this page (design §9.4): the list's `<h2>`, an analog of TopicView's
+  // focusBandHeading(). It is always present — even when the last clip's delete flips the list to the
+  // empty state. ──
   const focusListHeading = useCallback(() => {
-    if (typeof document === "undefined") return;
     const heading = document.querySelector<HTMLElement>("#profile-list-heading");
     heading?.setAttribute("tabindex", "-1");
-    heading?.focus();
+    heading?.focus({ preventScroll: true });
   }, []);
 
   // Owner Edit — reuses D2's EditModal + the auth-gated updateClipAction via the seam, then
-  // replaces the clip in place (no reload). The card is not removed → focus returns to the Edit
-  // trigger (ModalShell prevActive). Mirrors TopicView.onEditSubmit. A section change re-anchors
+  // replaces the clip in place (no reload). The row stays, so the focus goes back to its Edit button.
+  // Mirrors TopicView.onEditSubmit. A section change re-anchors
   // the clip's "On <Topic> · …" line in place (the row re-renders from the updated object).
   const onEditSubmit = useCallback(
     (patch: ClipEditFormPatch, agreed: boolean): Promise<SubmitOutcome> => {
       const target = editClip;
       if (!target) return Promise.resolve<SubmitOutcome>({ outcome: "added" });
+      const from = topWindow();
       return (async () => {
         try {
           const updated = await store.updateClip(target.id, patch, undefined, agreed);
@@ -153,55 +159,44 @@ export function ProfileView() {
               c.id === updated.id ? { ...updated, topicTitle: c.topicTitle } : c
             )
           );
+          show({ kind: "done", text: "Saved. Your changes are live." });
           return { outcome: "added" } satisfies SubmitOutcome;
         } catch (err) {
-          // Every failure keeps the window open with the edits in it (`useCurateSubmit`).
-          if (isAuthRequired(err)) {
-            return { outcome: "expired" } satisfies SubmitOutcome;
-          }
-          if (isRateLimited(err)) {
-            return { outcome: "limited" } satisfies SubmitOutcome;
-          }
-          throw err;
+          return failedSave(
+            err,
+            from,
+            "Couldn't save your changes.",
+            "your changes weren't saved"
+          );
         }
       })();
     },
-    [editClip]
+    [editClip, show, failedSave]
   );
 
   // Owner Delete — reuses D2's DeleteConfirmDialog + the auth-gated deleteClipAction, then removes
-  // the clip (no reload; the last clip flips populated→empty via the state derive below) and moves
-  // focus to the list heading (§9.4) after the shell's prevActive (rAF, the TopicView pattern).
+  // the clip (no reload; the last clip flips populated→empty via the state derive below). The row leaves
+  // with its Delete button, so the focus moves to the next row, as it does in a topic page's lists.
   const onDeleteConfirm = useCallback((): Promise<SubmitOutcome> => {
     const target = deleteFor;
     if (!target) return Promise.resolve<SubmitOutcome>({ outcome: "added" });
+    const from = topWindow();
     return (async () => {
       try {
         await store.deleteClip(target.id);
+        rescueFocus(planFocusAfterRemoving(target.id, focusListHeading), from);
         setClips((prev) => {
           const next = prev.filter((c) => c.id !== target.id);
           setState(next.length > 0 ? "populated" : "empty");
           return next;
         });
-        if (typeof requestAnimationFrame !== "undefined") {
-          requestAnimationFrame(() => focusListHeading());
-        } else {
-          focusListHeading();
-        }
+        show({ kind: "done", text: "Deleted. Your curation is off this topic." });
         return { outcome: "added" } satisfies SubmitOutcome;
       } catch (err) {
-        if (isAuthRequired(err)) {
-          showExpiredGate();
-          return { outcome: "expired" } satisfies SubmitOutcome;
-        }
-        // D5a §5.3: a rate-limited delete keeps the confirm dialog open with the calm limit notice.
-        if (isRateLimited(err)) {
-          return { outcome: "limited" } satisfies SubmitOutcome;
-        }
-        throw err;
+        return failedSave(err, from, "Couldn't delete that — please try again.");
       }
     })();
-  }, [deleteFor, focusListHeading, showExpiredGate]);
+  }, [deleteFor, rescueFocus, focusListHeading, show, failedSave]);
 
   // The Edit modal needs the topic's section list to populate its section <select>. On the
   // profile we don't have the article's sections; pass the clip's own section as the single known
@@ -224,13 +219,23 @@ export function ProfileView() {
         {state === "loading" && <ProfileSkeleton />}
         {state === "notfound" &&
           (readError ? (
-            <ReadErrorBody onRetry={() => setAttempt((n) => n + 1)} />
+            <ReadErrorBody
+              onRetry={() => {
+                focusMainContent();
+                setAttempt((n) => n + 1);
+              }}
+            />
           ) : (
             <NotFoundBody />
           ))}
         {(state === "empty" || state === "populated") && profile && (
           <>
             <IdentityHeader profile={profile} isOwner={isOwner} />
+            <StatusMessage
+              message={message}
+              onClose={clear}
+              onFocusLost={focusListHeading}
+            />
             <h2
               id="profile-list-heading"
               className="plus-disp mt-7 text-xl font-bold text-ink-plus"

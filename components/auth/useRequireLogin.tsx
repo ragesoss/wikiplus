@@ -2,7 +2,12 @@
 
 import { useSession } from "next-auth/react";
 import { useCallback, useState } from "react";
-import { AUTH_COPY, type GateKind } from "@/lib/auth/microcopy";
+import {
+  AUTH_COPY,
+  comeRightBack,
+  sessionEnded,
+  type GateKind,
+} from "@/lib/auth/microcopy";
 import { LoginPromptDialog } from "./LoginPrompt";
 
 // ── useRequireLogin (issue C, design §2 "implementation seam" / §9). ──────────────────────
@@ -43,9 +48,13 @@ export function useRequireLogin() {
     [status]
   );
 
-  /** Surface the expired-session gate (a boundary rejection mid-action — §2d/§4). */
-  const showExpiredGate = useCallback(() => {
-    setGate({ title: AUTH_COPY.expired.title, body: AUTH_COPY.expired.body });
+  /** Surface the expired-session gate (a boundary rejection mid-action — §2d/§4). `lost` names what went
+   *  with a window that had closed by then. */
+  const showExpiredGate = useCallback((lost?: string) => {
+    setGate({
+      title: AUTH_COPY.expired.title,
+      body: `${sessionEnded(lost)} ${comeRightBack}`,
+    });
   }, []);
 
   const gateElement = gate ? (

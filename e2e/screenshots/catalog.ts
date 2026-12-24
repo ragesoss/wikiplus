@@ -734,7 +734,7 @@ async function openMobileDockSeeContext(page: Page): Promise<void> {
 /** Open the mobile dock, then park it at the TOP edge (the toggle's other state — "Move to bottom"). */
 async function openMobileDockTopParked(page: Page): Promise<void> {
   await openMobileDock(page);
-  await page.getByRole("button", { name: /Move player to top of screen/ }).click();
+  await page.getByRole("button", { name: /Move to top of the screen/ }).click();
   await page.waitForTimeout(150);
 }
 

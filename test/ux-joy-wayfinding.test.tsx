@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ContributorClip } from "@/lib/data/types";
 
@@ -23,6 +30,8 @@ const store = vi.hoisted(() => ({
   addClip: vi.fn(),
   getContributorByUsername: vi.fn(),
   listClipsByContributor: vi.fn(),
+  updateClip: vi.fn(),
+  deleteClip: vi.fn(),
 }));
 vi.mock("@/lib/data", () => ({ store }));
 
@@ -240,6 +249,75 @@ describe("AC4 — the feeds say what they are and how to move", () => {
   });
 });
 
+describe("The end of what a feed has loaded (AC4, AC25)", () => {
+  const tail = (name: string) => screen.getByRole("button", { name });
+
+  it("takes a reader who is waiting there on to the first new curation", async () => {
+    store.listRecentCurations.mockResolvedValueOnce({
+      items: [clip("a")],
+      nextCursor: "more",
+    });
+    let arrive!: (page: unknown) => void;
+    store.listRecentCurations.mockReturnValueOnce(
+      new Promise((resolve) => (arrive = resolve)),
+    );
+    const user = userEvent.setup();
+    render(<RecentFeedView />);
+    await screen.findByRole("article");
+    await user.click(tail("Show more curations"));
+    // It stays the same button, and pressing it again asks for nothing more.
+    expect(tail("Loading more curations…")).toHaveFocus();
+    await user.click(tail("Loading more curations…"));
+    expect(store.listRecentCurations).toHaveBeenCalledTimes(2);
+    await act(async () =>
+      arrive({ items: [clip("b"), clip("c")], nextCursor: null }),
+    );
+    expect(tail("Play: Clip b")).toHaveFocus();
+  });
+
+  it("leaves a reader who is elsewhere alone", async () => {
+    store.listRecentCurations.mockResolvedValueOnce({
+      items: [clip("a")],
+      nextCursor: "more",
+    });
+    let arrive!: (page: unknown) => void;
+    store.listRecentCurations.mockReturnValueOnce(
+      new Promise((resolve) => (arrive = resolve)),
+    );
+    const user = userEvent.setup();
+    render(<RecentFeedView />);
+    await screen.findByRole("article");
+    await user.click(tail("Show more curations"));
+    act(() => screen.getByRole("link", { name: "Your watchlist" }).focus());
+    await act(async () => arrive({ items: [clip("b")], nextCursor: null }));
+    expect(screen.getByRole("link", { name: "Your watchlist" })).toHaveFocus();
+  });
+
+  it("says when more can't be loaded, and tries again with the same button", async () => {
+    store.listRecentCurations.mockResolvedValueOnce({
+      items: [clip("a")],
+      nextCursor: "more",
+    });
+    store.listRecentCurations.mockRejectedValueOnce(new Error("offline"));
+    store.listRecentCurations.mockResolvedValueOnce({
+      items: [],
+      nextCursor: null,
+    });
+    const user = userEvent.setup();
+    render(<RecentFeedView />);
+    await screen.findByRole("article");
+    await user.click(tail("Show more curations"));
+    expect(
+      await screen.findByText("Couldn't load more curations."),
+    ).toBeInTheDocument();
+    expect(tail("Try again")).toHaveFocus();
+    // Nothing more came after all: the end, and the focus is still there.
+    await user.click(tail("Try again"));
+    expect(await screen.findByText("You're all caught up.")).toBeVisible();
+    expect(tail("Back to top")).toHaveFocus();
+  });
+});
+
 describe("AC18 — a real curation on the home page", () => {
   it("shows the newest curation: it plays in place, keeps its trust signals, and links to its topic", async () => {
     store.listRecentCurations.mockResolvedValue({
@@ -345,6 +423,54 @@ describe("Contributor profile — a failed read is not a missing person", () => 
       await screen.findByRole("heading", { name: "Ragesoss" }),
     ).toBeInTheDocument();
     expect(document.title).toBe("Ragesoss - Wiki+plus");
+  });
+
+  it("confirms what a curator changes on their own profile, and keeps their place", async () => {
+    pathname = "/contributor/TestCurator/";
+    store.getContributorByUsername.mockResolvedValue({
+      id: 1,
+      username: "TestCurator",
+    });
+    store.listClipsByContributor.mockResolvedValue([
+      clip("a", { curatorId: 1 }),
+      clip("b", { curatorId: 1 }),
+    ]);
+    store.updateClip.mockImplementation(async (id: string, patch: object) =>
+      clip(id, { curatorId: 1, ...patch }),
+    );
+    store.deleteClip.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<ProfileView />);
+
+    const [edit] = await screen.findAllByRole("button", { name: /^Edit/ });
+    await user.click(edit);
+    await user.type(screen.getByPlaceholderText(/Separate fact/), " More.");
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: /Save changes/,
+      }),
+    );
+    const message = await screen.findByRole("region", {
+      name: "Status message",
+    });
+    expect(message).toHaveTextContent("Saved. Your changes are live.");
+    expect(edit).toHaveFocus();
+
+    await user.click(screen.getAllByRole("button", { name: /^Delete/ })[0]);
+    await user.click(screen.getByRole("button", { name: "Delete clip" }));
+    await waitFor(() =>
+      expect(message).toHaveTextContent(
+        "Deleted. Your curation is off this topic.",
+      ),
+    );
+    // On to the next row, and with none left, to the list's heading.
+    expect(screen.getByRole("button", { name: "Play: Clip b" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: /^Delete/ }));
+    await user.click(screen.getByRole("button", { name: "Delete clip" }));
+    await waitFor(() =>
+      expect(document.activeElement?.id).toBe("profile-list-heading"),
+    );
   });
 
   it("badges use the first letter or number of a name", () => {

@@ -1,8 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
+import { focusMainContent } from "@/components/chrome/SkipLink";
 import {
   FeedPanel,
   FeedShell,
@@ -12,6 +19,8 @@ import {
 import { RecentFeedItem } from "@/components/recent/RecentFeedItem";
 import { store } from "@/lib/data";
 import type { ContributorClip } from "@/lib/data/types";
+import { controlInUse } from "@/lib/ui/controlInUse";
+import { whileSaving } from "@/lib/ui/whileSaving";
 
 // The recent-curations feed view (`/recent`, issue #160 / design). The first NON-topic-centric
 // surface: a single full-viewport vertical snap-scroll of the clips most recently CURATED across the
@@ -30,7 +39,8 @@ import type { ContributorClip } from "@/lib/data/types";
 //
 // PAGINATION (§3.4): an IntersectionObserver SENTINEL a screenful before the end fetches the next
 // page; a keyboard/AT "Show more" button at the tail is the always-present fallback. Pages APPEND —
-// loaded items never reorder. `nextCursor === null` ⇒ the end-of-feed marker.
+// loaded items never reorder. A reader who has reached the tail by then goes on to the first new item.
+// `nextCursor === null` ⇒ the end-of-feed marker.
 
 type FeedState = "loading" | "empty" | "error" | "populated";
 type TailState = "idle" | "loading" | "error" | "end";
@@ -80,6 +90,10 @@ export const recentScope: FeedScope = {
   renderEmpty: () => <RecentEmptyPanel />,
 };
 
+/** The first thing to press at a snap stop: an item's play button, or the tail's button. */
+const firstControl = (stop: HTMLElement) =>
+  stop.querySelector<HTMLElement>("button, a[href]");
+
 /** Mount-time reduced-motion signal (the SiteHeader/useIsPhone matchMedia pattern). Default false
  *  for SSR; refines after mount. Gates any PROGRAMMATIC smooth scroll (§3.1/§8.5). */
 function useReducedMotion(): boolean {
@@ -122,6 +136,8 @@ export function RecentFeedView({ scope = recentScope }: { scope?: FeedScope }) {
   const stageEls = useRef<Map<string, HTMLElement>>(new Map());
   // A loading guard so the sentinel + the "Show more" button can't double-fetch the same page.
   const loadingRef = useRef(false);
+  /** Where a page that is coming in starts, if the reader is already waiting for it at the tail. */
+  const arriving = useRef<{ index: number; focus: boolean } | null>(null);
 
   // ── The initial load (the first page). Honest states: error > loading > empty > populated
   //    (§4.5). A read failure shows the error panel rather than hanging on "Loading…" forever. ──
@@ -159,6 +175,16 @@ export function RecentFeedView({ scope = recentScope }: { scope?: FeedScope }) {
     setTailState("loading");
     try {
       const page = await scope.loadMore(cursor);
+      const track = trackRef.current;
+      const tail = sentinelRef.current;
+      if (track && tail && page.items.length > 0) {
+        const focus = tail.contains(controlInUse());
+        const inView =
+          track.scrollTop + track.clientHeight / 2 > tail.offsetTop;
+        // The first new item takes the tail's place in the track.
+        if (focus || inView)
+          arriving.current = { index: track.children.length - 1, focus };
+      }
       setItems((prev) => [...prev, ...page.items]);
       setCursor(page.nextCursor);
       setTailState(page.nextCursor ? "idle" : "end");
@@ -168,6 +194,18 @@ export function RecentFeedView({ scope = recentScope }: { scope?: FeedScope }) {
       loadingRef.current = false;
     }
   }, [cursor, scope]);
+
+  // A reader who was waiting at the tail goes on to the first new item, and so does the focus if it was on
+  // the tail's button. Left alone, the browser keeps the tail in view, which would load every page there is.
+  useLayoutEffect(() => {
+    const next = arriving.current;
+    arriving.current = null;
+    const track = trackRef.current;
+    if (!next || !track) return;
+    const stop = track.children[next.index] as HTMLElement;
+    track.scrollTop = stop.offsetTop;
+    if (next.focus) firstControl(stop)?.focus({ preventScroll: true });
+  }, [items]);
 
   // ── The infinite-scroll sentinel (§3.4): when it scrolls into view, fetch the next page. The
   //    keyboard/AT "Show more" button (rendered in the tail) is the always-present fallback for a
@@ -225,9 +263,7 @@ export function RecentFeedView({ scope = recentScope }: { scope?: FeedScope }) {
         top: stop.offsetTop,
         behavior: reduced ? "auto" : "smooth",
       });
-      stop
-        .querySelector<HTMLElement>("button, a[href]")
-        ?.focus({ preventScroll: true });
+      firstControl(stop)?.focus({ preventScroll: true });
     },
     [reduced],
   );
@@ -247,7 +283,10 @@ export function RecentFeedView({ scope = recentScope }: { scope?: FeedScope }) {
           <InitialError
             heading={scope.errorHeading}
             body={scope.errorBody}
-            onRetry={() => void loadInitial()}
+            onRetry={() => {
+              focusMainContent();
+              void loadInitial();
+            }}
           />
         </FeedPanel>
       </FeedShell>
@@ -306,7 +345,6 @@ export function RecentFeedView({ scope = recentScope }: { scope?: FeedScope }) {
             endPrimary={scope.endPrimary}
             endSecondary={scope.endSecondary}
             onMore={() => void loadMore()}
-            onRetry={() => void loadMore()}
             onBackToTop={() => goToStop(0)}
           />
         </li>
@@ -365,25 +403,31 @@ function InitialError({
 }
 
 // ── The tail region (§3.5 / §4.4) — the load-more status that doubles as the keyboard fallback. It
-//    is an aria-live polite region. Four states:
-//      idle    → the always-present "Show more curations" button (keyboard/AT + stalled-observer
-//                fallback; the invisible sentinel drives normal scroll).
-//      loading → "Loading more curations…" (aria-busy), the button disabled.
-//      error   → "Couldn't load more — Try again" (a real button; loaded items stay).
-//      end     → the end-of-feed marker + a "Back to top" button.
+//    is an aria-live polite region. It is one button whose words change, so it keeps the focus from one
+//    state to the next:
+//      idle    → "Show more curations" (keyboard/AT + stalled-observer fallback; the invisible sentinel
+//                drives normal scroll).
+//      loading → "Loading more curations…" (aria-busy), and pressing it does nothing.
+//      error   → "Couldn't load more curations." with "Try again" (loaded items stay).
+//      end     → the end-of-feed marker + "Back to top".
+const TAIL_BUTTON: Record<TailState, string> = {
+  idle: "Show more curations",
+  loading: "Loading more curations…",
+  error: "Try again",
+  end: "Back to top",
+};
+
 function Tail({
   state,
   endPrimary,
   endSecondary,
   onMore,
-  onRetry,
   onBackToTop,
 }: {
   state: TailState;
   endPrimary: string;
   endSecondary: string;
   onMore: () => void;
-  onRetry: () => void;
   onBackToTop: () => void;
 }) {
   return (
@@ -392,44 +436,27 @@ function Tail({
       aria-busy={state === "loading"}
       className="w-full max-w-[460px] text-center"
     >
-      {state === "end" ? (
-        <>
+      {state === "end" && (
+        <div className="mb-5">
           <p className="plus-disp text-lg font-bold text-ink-plus">
             {endPrimary}
           </p>
           <p className="mt-1 text-sm text-ink2">{endSecondary}</p>
-          <button
-            type="button"
-            onClick={onBackToTop}
-            className="mt-5 inline-flex min-h-[44px] items-center border-2 border-hardbox bg-surface-raised px-4 py-2 text-sm font-bold text-ink-plus shadow-[3px_3px_0_var(--color-hardbox-offset)] transition hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hardbox"
-          >
-            Back to top
-          </button>
-        </>
-      ) : state === "error" ? (
-        <p className="text-sm font-bold text-ink-plus">
-          Couldn&apos;t load more —{" "}
-          <button
-            type="button"
-            onClick={onRetry}
-            className="text-link underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
-          >
-            Try again
-          </button>
-        </p>
-      ) : state === "loading" ? (
-        <p className="text-sm font-semibold text-ink2">
-          Loading more curations…
-        </p>
-      ) : (
-        <button
-          type="button"
-          onClick={onMore}
-          className="inline-flex min-h-[44px] w-full items-center justify-center border-2 border-hardbox bg-surface-raised px-4 py-2 text-sm font-bold text-ink-plus shadow-[3px_3px_0_var(--color-hardbox-offset)] transition hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hardbox"
-        >
-          Show more curations
-        </button>
+        </div>
       )}
+      {state === "error" && (
+        <p className="mb-3 text-sm font-bold text-ink-plus">
+          Couldn&apos;t load more curations.
+        </p>
+      )}
+      <button
+        type="button"
+        onClick={state === "end" ? onBackToTop : onMore}
+        className={`inline-flex min-h-[44px] items-center justify-center border-2 border-hardbox bg-surface-raised px-4 py-2 text-sm font-bold text-ink-plus shadow-[3px_3px_0_var(--color-hardbox-offset)] transition hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hardbox aria-disabled:cursor-default aria-disabled:border-transparent aria-disabled:bg-transparent aria-disabled:font-semibold aria-disabled:text-ink2 aria-disabled:shadow-none aria-disabled:hover:translate-x-0 aria-disabled:hover:translate-y-0 ${state === "end" ? "" : "w-full"}`}
+        {...whileSaving(state === "loading")}
+      >
+        {TAIL_BUTTON[state]}
+      </button>
     </div>
   );
 }

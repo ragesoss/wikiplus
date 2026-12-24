@@ -508,7 +508,7 @@ describe("What the server's refusals say (AC28)", () => {
       const { showExpiredGate, gateElement } = useRequireLogin();
       return (
         <>
-          <button onClick={showExpiredGate}>act</button>
+          <button onClick={() => showExpiredGate()}>act</button>
           {gateElement}
         </>
       );

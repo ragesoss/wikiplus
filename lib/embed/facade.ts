@@ -25,6 +25,12 @@ export interface ParsedVideo {
   canonicalUrl?: string;
 }
 
+/** A link the way it was typed or pasted, made whole. Some apps copy one without its `https://`. */
+export function fullLink(raw: string): string {
+  const link = raw.trim();
+  return !link || /^[a-z][a-z\d+.-]*:\/\//i.test(link) ? link : `https://${link}`;
+}
+
 export function parseVideoUrl(raw: string): ParsedVideo | null {
   let url: URL;
   try {

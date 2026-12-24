@@ -1,8 +1,9 @@
 "use client";
 
 import { useSession } from "next-auth/react";
-import { useId, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import {
+  fullLink,
   isShortShareLink,
   linkProblem,
   parseVideoUrl,
@@ -107,45 +108,60 @@ export function AddModal({
     onClose,
   });
 
-  // Move focus to the Context note textarea on reveal (design §5/§7/§12.3): C/E/G land the
-  // keyboard/AT user where the work continues. A ref to the curate region's first field.
+  // Once a lookup has ended, the work goes on in the context note (C/E/G; design §5/§7/§12.3), or at "Try
+  // again" (D; design §6/§12.3: one-Enter recovery). `moveOn` says that the focus should follow.
   const noteRef = useRef<HTMLTextAreaElement>(null);
-  // Move focus to "Try again" on entering D (design §6/§12.3): one-Enter recovery.
   const tryAgainRef = useRef<HTMLButtonElement>(null);
+  const moveOn = useRef(false);
+  useEffect(() => {
+    if (!moveOn.current) return;
+    moveOn.current = false;
+    (phase.kind === "failed" ? tryAgainRef : noteRef).current?.focus();
+  }, [phase]);
+
+  // It follows only for someone who is waiting for that lookup. A curator who has gone on to the note, to
+  // another field, or to another link stays there (docs/design/ux-joy-pass.md §7).
+  const linkRow = useRef<HTMLDivElement>(null);
+  function isWaitingFor(link: string) {
+    const active = document.activeElement;
+    if (active instanceof HTMLInputElement && active.name === "link")
+      return fullLink(active.value) === link;
+    // The lookup button, or nothing in particular.
+    return Boolean(
+      linkRow.current?.contains(active) || active?.contains(linkRow.current)
+    );
+  }
 
   // `alive` guard: a resolve that returns AFTER the modal is gone (cancelled mid-flight) must not
   // flip state. Bumped each resolve so a stale resolve (e.g. a slow attempt the curator superseded
   // by a re-fetch) is ignored. Mirrors useCurateSubmit's pattern.
   const resolveSeq = useRef(0);
 
-  function focusNoteSoon() {
-    // After the curate fields paint (next tick), move focus to the note (design §12.3).
-    requestAnimationFrame(() => noteRef.current?.focus());
-  }
-
   async function runResolve({ link, parsed }: LookedUp) {
     const seq = ++resolveSeq.current;
     setLinkError(null);
     setPhase({ kind: "resolving", link, parsed });
-    const result = await resolveOEmbedAction(parsed.platform, link);
+    // A request that can't be sent (offline, or the server is restarting) ends like a failed lookup.
+    const result = await resolveOEmbedAction(parsed.platform, link).catch(
+      () => ({ ok: false as const, reason: "failed" as const })
+    );
     if (seq !== resolveSeq.current) return; // superseded/cancelled — ignore the late resolve.
+    moveOn.current = isWaitingFor(link);
     if (result.ok) {
       setPhase({ kind: "resolved", link, parsed, meta: result.meta });
-      focusNoteSoon();
     } else if (result.reason === "unsupported") {
       // Placeholder arm (state G): a recognized platform we don't fetch (`other`) → honest
       // placeholder + MVP-limitation line, no "Try again".
       setPhase({ kind: "placeholder", link, parsed, unsupported: true });
-      focusNoteSoon();
     } else {
       // A recognized link we tried and couldn't fetch (state D) → Try again / Add anyway / Cancel.
       setPhase({ kind: "failed", link, parsed });
-      requestAnimationFrame(() => tryAgainRef.current?.focus());
     }
   }
 
   /** Look a link up, or say why it can't be used. */
-  function lookUp(link: string) {
+  function lookUp(typed: string) {
+    const link = fullLink(typed);
     const parsed = parseVideoUrl(link);
     if (!parsed) {
       // Unusable link (state F / AC9): the modal's OWN pre-persistence validation. Persistence
@@ -167,7 +183,7 @@ export function AddModal({
     setLinkError(null);
     const { inputType } = e.nativeEvent as InputEvent;
     if (inputType !== "insertFromPaste" && inputType !== "insertFromDrop") return;
-    const pasted = next.trim();
+    const pasted = fullLink(next);
     if (parseVideoUrl(pasted) || isShortShareLink(pasted)) lookUp(pasted);
   }
 
@@ -239,16 +255,21 @@ export function AddModal({
             <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-violet">
               Paste a YouTube, TikTok, or Instagram Reels link
             </span>
-            <div className="flex gap-2">
+            <div ref={linkRow} className="flex gap-2">
+              {/* Not `type="url"`: the browser would then hold up publishing for whatever else is in here. */}
               <input
                 name="link"
-                type="url"
+                type="text"
+                inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 value={link}
                 onChange={onLinkChange}
                 onKeyDown={(e) => {
                   if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
                   e.preventDefault(); // Enter here means "look this up", never "publish"
-                  lookUp(link.trim());
+                  lookUp(link);
                 }}
                 aria-invalid={linkError ? true : undefined}
                 aria-describedby={linkError ? linkErrorId : undefined}
@@ -257,7 +278,7 @@ export function AddModal({
               />
               <button
                 type="button"
-                onClick={() => lookUp(link.trim())}
+                onClick={() => lookUp(link)}
                 className="shrink-0 border-2 border-hardbox bg-surface-raised px-2.5 py-1 text-[12px] font-bold text-ink-plus hover:shadow-[2px_2px_0_var(--color-hardbox-offset)] aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:shadow-none"
                 {...whileSaving(resolving)}
               >
@@ -345,13 +366,13 @@ export function AddModal({
                 <button
                   type="button"
                   onClick={() => {
+                    moveOn.current = true;
                     setPhase({
                       kind: "placeholder",
                       link: phase.link,
                       parsed: phase.parsed,
                       unsupported: false,
                     });
-                    focusNoteSoon();
                   }}
                   className="border-2 border-hardbox bg-surface-raised px-3 py-2 text-sm font-bold text-ink-plus hover:shadow-[2px_2px_0_var(--color-hardbox-offset)]"
                 >

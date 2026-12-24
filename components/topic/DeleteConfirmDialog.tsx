@@ -30,7 +30,7 @@ export function DeleteConfirmDialog({
   onConfirm,
 }: {
   clip: Clip;
-  /** Cancel / close (no delete). Focus returns to the Delete trigger (ModalShell prevActive). */
+  /** Cancel / close (no delete). Focus returns to the Delete trigger (ModalShell). */
   onClose: () => void;
   /**
    * Run the delete (host owns the write + removal + focus). Resolves `{ outcome: "added" }` on

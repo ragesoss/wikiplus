@@ -2,6 +2,15 @@
 // The single source of the exact strings Dev must use unchanged. Centralized so the gates,
 // the contribute panel, and the error notices can't drift from the design contract.
 
+/**
+ * What a save tells the reader when their login has run out. `lost` names what wasn't saved, when the words
+ * they wrote are gone with the window that held them.
+ */
+export const sessionEnded = (lost = "that didn't go through") =>
+  `Your session ended, so ${lost}.`;
+/** The rest of the login prompt that follows it. */
+export const comeRightBack = "Log in, and you'll come right back to this page.";
+
 export const AUTH_COPY = {
   signInFull: "Log in with Wikipedia",
   signInCompact: "Log in",
@@ -50,7 +59,7 @@ export const AUTH_COPY = {
   // stays open and shows `errors.expiredSession` with `noteKept` and `newTabLink` instead.
   expired: {
     title: "Log in again",
-    body: "Your session ended, so that didn't go through. Log in, and you'll come right back to this page.",
+    body: `${sessionEnded()} ${comeRightBack}`,
     noteKept: "Your note is still here.",
     newTabLink: "Log in from a new tab",
   },

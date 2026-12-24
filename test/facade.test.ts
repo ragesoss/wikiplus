@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isShortShareLink,
   linkProblem,
+  fullLink,
   parseVideoUrl,
 } from "@/lib/embed/facade";
 
@@ -142,5 +143,16 @@ describe("short share links — the video is known only after a redirect", () =>
   it("anything else that can't be read is just not recognized", () => {
     for (const link of ["https://example.org/video", "not a link", ""])
       expect(linkProblem(link)).toMatch(/^Unrecognized link/);
+  });
+});
+
+describe("fullLink — a link the way people type or copy it", () => {
+  it("adds the https:// that is missing, and touches nothing else", () => {
+    expect(fullLink("youtu.be/sQK3Yr4Sc_k")).toBe("https://youtu.be/sQK3Yr4Sc_k");
+    expect(fullLink("  www.tiktok.com/@a/video/7100000000000000000\n")).toBe(
+      "https://www.tiktok.com/@a/video/7100000000000000000"
+    );
+    expect(fullLink("http://youtu.be/sQK3Yr4Sc_k")).toBe("http://youtu.be/sQK3Yr4Sc_k");
+    expect(fullLink("")).toBe("");
   });
 });

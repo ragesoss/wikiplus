@@ -436,9 +436,9 @@ never drag (drag fights touch scroll and is hard for AT — Decision 4).
 - **Control:** a real `<button>` in the title bar, left of (or stacked with) Close.
 - **Label + state (ship verbatim):**
   - When the dock is at the **bottom** (default): button reads **"Move to top"**, `aria-label="Move
-    player to top of screen"`. A `⤒` glyph **plus** the word (shape + label, never glyph/color
+    to top of the screen"`. A `⤒` glyph **plus** the word (shape + label, never glyph/color
     alone).
-  - When at the **top**: button reads **"Move to bottom"**, `aria-label="Move player to bottom of
+  - When at the **top**: button reads **"Move to bottom"**, `aria-label="Move to bottom of the
     screen"`, `⤓` glyph + word.
   - The label always names the **destination** (where it will go), the standard toggle convention.
 - **Default edge:** **bottom** (matches the existing mobile `PinnedPlayer` "now playing" bar and
@@ -636,8 +636,8 @@ the global `:focus-visible { outline: 3px solid var(--color-brand); outline-offs
 | Region accessible name (mobile dock) | `Video player` |
 | Close control label | `✕ Close` (glyph **and** word) |
 | Close `aria-label` | `Close video player` |
-| Park toggle (at bottom) label | `⤒ Move to top` · `aria-label` `Move player to top of screen` |
-| Park toggle (at top) label | `⤓ Move to bottom` · `aria-label` `Move player to bottom of screen` |
+| Park toggle (at bottom) label | `⤒ Move to top` · `aria-label` `Move to top of the screen` |
+| Park toggle (at top) label | `⤓ Move to bottom` · `aria-label` `Move to bottom of the screen` |
 | Maximize toggle (docked) | `⤢ Maximize` · `aria-label` `Maximize video to fill the screen` |
 | Maximize toggle (maximized) | `⤢ Exit` · `aria-label` `Exit full-screen video` |
 | Curated note expander (collapsed) | `Context ▸` · `aria-expanded="false"` |

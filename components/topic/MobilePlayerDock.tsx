@@ -314,14 +314,14 @@ export function MobilePlayerDock({
         <span aria-hidden className="text-base leading-none">✕</span>
         <span>Close</span>
       </button>
-      {/* Move — the park toggle; the WORD names the DESTINATION (spec §2.3). */}
+      {/* Move — the park toggle; the WORD names the DESTINATION (spec §2.3), and the name starts with it. */}
       <button
         type="button"
         onClick={toggleEdge}
         aria-label={
           edge === "bottom"
-            ? "Move player to top of screen"
-            : "Move player to bottom of screen"
+            ? "Move to top of the screen"
+            : "Move to bottom of the screen"
         }
         className={cellClass}
       >

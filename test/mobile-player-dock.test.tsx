@@ -98,7 +98,7 @@ describe("MobilePlayerDock — the slim default chrome (spec §1/§2)", () => {
     // The four cells, each a real button laid out glyph-above-word (word = the accessible name).
     expect(screen.getByRole("button", { name: "Close video player" })).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Move player to top of screen" })
+      screen.getByRole("button", { name: "Move to top of the screen" })
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Curate" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "See context" })).toBeInTheDocument();
@@ -194,7 +194,7 @@ describe("MobilePlayerDock — Move names the destination (spec §2.3)", () => {
   it("defaults to bottom: the button names the destination 'Move to top'", () => {
     render(<MobilePlayerDock kind="candidate" clip={candidatePayload} onClose={vi.fn()} />);
     expect(
-      screen.getByRole("button", { name: "Move player to top of screen" })
+      screen.getByRole("button", { name: "Move to top of the screen" })
     ).toBeInTheDocument();
     expect(dock().className).toMatch(/bottom-0/);
   });
@@ -202,10 +202,10 @@ describe("MobilePlayerDock — Move names the destination (spec §2.3)", () => {
   it("toggling flips the label to 'Move to bottom' and parks the dock at the top edge", async () => {
     render(<MobilePlayerDock kind="candidate" clip={candidatePayload} onClose={vi.fn()} />);
     await userEvent.click(
-      screen.getByRole("button", { name: "Move player to top of screen" })
+      screen.getByRole("button", { name: "Move to top of the screen" })
     );
     expect(
-      screen.getByRole("button", { name: "Move player to bottom of screen" })
+      screen.getByRole("button", { name: "Move to bottom of the screen" })
     ).toBeInTheDocument();
     expect(dock().className).toMatch(/top-0/);
   });
@@ -221,7 +221,7 @@ describe("MobilePlayerDock — Move names the destination (spec §2.3)", () => {
       />
     );
     await userEvent.click(
-      screen.getByRole("button", { name: "Move player to top of screen" })
+      screen.getByRole("button", { name: "Move to top of the screen" })
     );
     expect(onEdgeChange).toHaveBeenLastCalledWith("top");
   });
@@ -485,7 +485,7 @@ describe("MobilePlayerDock — measured-height report (spec §6.4)", () => {
       />
     );
     await userEvent.click(
-      screen.getByRole("button", { name: "Move player to top of screen" })
+      screen.getByRole("button", { name: "Move to top of the screen" })
     );
     expect(onDockMetrics.mock.calls.at(-1)![0]).toMatchObject({ edge: "top", docked: true });
   });
@@ -581,7 +581,7 @@ describe("MobilePlayerDock — maximized / landscape (spec §5)", () => {
     );
     // The full four-cell bar is gone: Move / Curate / See context do not render in maximized mode.
     expect(
-      screen.queryByRole("button", { name: "Move player to top of screen" })
+      screen.queryByRole("button", { name: "Move to top of the screen" })
     ).toBeNull();
     expect(screen.queryByRole("button", { name: "Curate" })).toBeNull();
     expect(screen.queryByRole("button", { name: "See context" })).toBeNull();

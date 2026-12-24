@@ -37,7 +37,7 @@ export function ProfileClipRow({
   onDelete?: (clip: ContributorClip) => void;
 }) {
   return (
-    <article className="plus-card p-3">
+    <article data-card={clip.id} className="plus-card p-3">
       {/* §5.1 parent-topic line — the NEW context (top of the row). The whole topic title is an
           in-SPA link to `/topic/<Title>/` (the canonical route, via topicHref); "On" is a muted
           prefix. Tells the reader WHICH article this clip contextualizes (AC1). */}

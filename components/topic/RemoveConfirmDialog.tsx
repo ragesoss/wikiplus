@@ -47,7 +47,7 @@ export function RemoveConfirmDialog({
   onConfirm,
 }: {
   clip: Clip;
-  /** Cancel / close (no removal). Focus returns to the Remove trigger (ModalShell prevActive). */
+  /** Cancel / close (no removal). Focus returns to the Remove trigger (ModalShell). */
   onClose: () => void;
   /**
    * Run the removal (host owns the write + removal + focus). Receives the OPTIONAL composed reason
