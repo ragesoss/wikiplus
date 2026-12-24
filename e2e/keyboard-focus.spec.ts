@@ -246,10 +246,42 @@ for (const [size, use] of [
   });
 }
 
-test.describe("a short laptop window", () => {
-  test.use({ viewport: { width: 1366, height: 617 } });
+// The two together leave little of a laptop's window. An upright video takes the most.
+for (const [shape, vertical, height] of [
+  ["a video", false, 617],
+  ["an upright video", true, 720],
+] as const)
+  test.describe(`a laptop window ${height}px tall`, () => {
+    test.use({ viewport: { width: 1280, height } });
 
-  test("has room for the control between the header, a player and a message", async ({
+    test(`has room for the control between the header, ${shape} and a message`, async ({
+      page,
+      baseURL,
+    }) => {
+      const suggestions = RESP_YT_ITEMS.map((item) => ({ ...item, vertical }));
+      await openTopic(page, baseURL, suggestions);
+      await play(page).first().focus();
+      await page.keyboard.press("Enter");
+      await expect(page.locator("iframe")).toBeVisible();
+      // This one is cut off, so it hides nothing for the other tests.
+      await page.route("**/topic/**", (route) =>
+        route.request().method() === "POST" ? route.abort() : route.fallback(),
+      );
+      await page
+        .getByRole("button", { name: /^Dismiss as not relevant/ })
+        .last()
+        .click();
+      await expect(
+        page.getByRole("region", { name: "Status message" }),
+      ).toContainText("Couldn't dismiss that");
+      expect(await hiddenBothWays(page)).toEqual([]);
+    });
+  });
+
+test.describe("a window half that tall", () => {
+  test.use({ viewport: { width: 1280, height: 500 } });
+
+  test("shows the control first, and the room below it only as far as it fits", async ({
     page,
     baseURL,
   }) => {
@@ -257,18 +289,12 @@ test.describe("a short laptop window", () => {
     await play(page).first().focus();
     await page.keyboard.press("Enter");
     await expect(page.locator("iframe")).toBeVisible();
-    // This one is cut off, so it hides nothing for the other tests.
-    await page.route("**/topic/**", (route) =>
-      route.request().method() === "POST" ? route.abort() : route.fallback(),
-    );
-    await page
-      .getByRole("button", { name: /^Dismiss as not relevant/ })
-      .last()
-      .click();
-    await expect(
-      page.getByRole("region", { name: "Status message" }),
-    ).toContainText("Couldn't dismiss that");
-    expect(await hiddenBothWays(page)).toEqual([]);
+    // The last picture is to the right of the player, so nothing has to cover any of it.
+    const last = await play(page).last().getAttribute("aria-label");
+    const isLast = (stop: Stop | null) => stop?.name === last!.slice(0, 60);
+    const stops = await walk(page, "Tab", isLast);
+    expect(stops.at(-1)).toMatchObject({ name: last!.slice(0, 60) });
+    expect(stops.at(-1)!.seen).toBeCloseTo(1);
   });
 });
 
