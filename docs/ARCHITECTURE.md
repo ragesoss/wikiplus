@@ -1640,7 +1640,7 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
   `isReservedSegment`, `RESERVED_SEGMENTS`), with a comment pointing back to
   `docs/specs/bare-path-redirect.md`. Redirect **iff** the path is a single non-empty segment, not
   reserved, and not under `/topic`; reserved = `/` (home), the enumerated top-level routes (`topic`,
-  `contribute`, `_next`), any segment with a `.` (asset) or a `:` (namespace). The segment is normalized
+  `contribute`, `login-failed`, `_next`), any segment with a `.` (asset) or a `:` (namespace). The segment is normalized
   through `slugToTitle` → `titleToSlug` (so `/Multi Word` and `/Multi_Word` both → `/topic/Multi_Word/`);
   query + hash are preserved. The
   loop guard is structural: the destination is under the reserved `/topic` prefix, so the rule is a

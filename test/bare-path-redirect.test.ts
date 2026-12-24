@@ -42,7 +42,7 @@ describe("isReservedSegment — the allowlist predicate (AC2/AC8)", () => {
 describe("AC8 — every current top-level route is reserved (future-proof guard)", () => {
   // If a future `app/<section>/` route is added without updating RESERVED_SEGMENTS,
   // this list drifts and the test fails — the loud failure the spec requires.
-  const currentTopLevelRoutes = ["topic", "contribute"];
+  const currentTopLevelRoutes = ["topic", "contribute", "login-failed"];
   for (const route of currentTopLevelRoutes) {
     it(`/${route} is classified reserved`, () => {
       expect(bareTitleSegment(`/${route}`)).toBeNull();

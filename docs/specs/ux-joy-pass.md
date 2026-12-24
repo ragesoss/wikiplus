@@ -202,13 +202,13 @@ came for, which is the videos.
 
 There is no analytics yet, so this pass is judged by the same checks that found the problems:
 
-| Measure | Before | Target |
-|---|---|---|
-| Distance to the first video on a phone (390 × 844) | 1,063 px | under 844 px |
-| Failed actions whose message is off screen | all of them, once scrolled | none |
-| Pages with a title of their own | 2 of 9 | 9 of 9 |
-| Contrast failures in the automated check | present in both skins | 0 |
-| Time to the first video, 150 ms round trip | about 770 ms | under 550 ms |
+| Measure | Before | Target | Finished build |
+|---|---|---|---|
+| Distance to the first video on a phone (390 × 844) | 1,063 px | under 844 px | 662 px |
+| Failed actions whose message is off screen | all of them, once scrolled | none | none |
+| Pages with a title of their own | 2 of 9 | 9 of 9 | 9 of 9 |
+| Contrast failures in the automated check | present in both skins | 0 | 0 |
+| Time to the first video, 150 ms round trip | about 770 ms | under 550 ms | about 470 ms |
 
 When analytics arrive, watch the share of topic visits that play a video, and how often Undo is used.
 
