@@ -230,17 +230,6 @@ describe("a topic that others have curated", () => {
     expect((await getTopicAction(QID))?.title).toBe("Cat");
   });
 
-  it("gets its own name back from the page of the next reader who opens it", async () => {
-    await signInAs("Bo");
-    await upsertTopicAction({ qid: QID, title: "Dog" });
-    await signInAs("Cy");
-    await upsertTopicAction({ qid: QID, title: "Cat", description: "A pet" });
-    expect(await getTopicAction(QID)).toMatchObject({
-      title: "Cat",
-      description: "A pet",
-    });
-  });
-
   it.each([
     ["an empty one", ""],
     ["a word", "not-a-qid"],

@@ -42,7 +42,9 @@ async function fillIn() {
 
 beforeEach(() => {
   sessionStorage.clear();
-  store.upsertTopic.mockReset().mockResolvedValue({ qid: "Q146" });
+  store.upsertTopic
+    .mockReset()
+    .mockResolvedValue({ qid: "Q146", title: "Cat" });
   store.addClip.mockReset().mockResolvedValue({ id: "1" });
   visit();
 });

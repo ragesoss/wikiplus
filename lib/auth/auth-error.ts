@@ -1,22 +1,26 @@
-// Client-safe detection of the two rejections a gated Server Action raises by design: there is no valid
-// login (`AuthRequiredError`, lib/auth/require-session.ts), and too many writes in a short time
-// (`RateLimitedError`, lib/auth/rate-limit.ts). This module is SAFE to import on the client: it imports
-// no server-only code and only inspects a caught error.
+// Client-safe detection of the rejections a gated Server Action raises by design: there is no valid login
+// (`AuthRequiredError`, lib/auth/require-session.ts), too many writes in a short time (`RateLimitedError`,
+// lib/auth/rate-limit.ts), and a new topic without a Wikipedia article (`NoArticleError`,
+// lib/server/wikipedia.ts). This module is SAFE to import on the client: it imports no server-only code
+// and only inspects a caught error.
 //
 // `digest` is what the browser goes by. In a production build Next.js sends the browser none of a Server
 // Action error's `name`, `code`, or `message`; it does send `digest`, and it keeps the one an error
-// already has. So each of the two errors carries its marker as its digest. The other fields arrive only
+// already has. So each of these errors carries its marker as its digest. The other fields arrive only
 // in development and in tests, where they do just as well. An error class the browser must recognize
 // needs a digest of its own, or production readers get the generic failure text instead.
 //
 // The client-side gate (`useRequireLogin`) stops a signed-out reader before the write. These detectors
-// serve what gets past it: a login that ran out while the page was open, and the write limit.
+// serve what gets past it.
 
 /** The marker `AuthRequiredError` carries as its `digest` and `code`, and in its message. */
 export const AUTH_REQUIRED_MARKER = "AUTH_REQUIRED";
 
 /** The marker `RateLimitedError` carries as its `digest` and `code`, and in its message. */
 export const RATE_LIMITED_MARKER = "RATE_LIMITED";
+
+/** The marker `NoArticleError` carries as its `digest` and `code`, and in its message. */
+export const NO_ARTICLE_MARKER = "NO_ARTICLE";
 
 /** No valid login: offer the login prompt, not "please try again", which can't work. */
 export function isAuthRequired(err: unknown): boolean {
@@ -29,6 +33,11 @@ export function isAuthRequired(err: unknown): boolean {
  */
 export function isRateLimited(err: unknown): boolean {
   return carries(err, "RateLimitedError", RATE_LIMITED_MARKER);
+}
+
+/** Wikipedia has no such article for the topic: say so, because trying again can't work either. */
+export function isNoArticle(err: unknown): boolean {
+  return carries(err, "NoArticleError", NO_ARTICLE_MARKER);
 }
 
 // Next.js can append its own error code to a digest, so the marker is looked for inside it.

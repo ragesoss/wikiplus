@@ -40,7 +40,12 @@ import { EditModal } from "@/components/topic/EditModal";
 import { ModalShell } from "@/components/topic/ModalShell";
 import { AuthRequiredError } from "@/lib/auth/require-session";
 import { RateLimitedError } from "@/lib/auth/rate-limit";
-import { isAuthRequired, isRateLimited } from "@/lib/auth/auth-error";
+import {
+  isAuthRequired,
+  isNoArticle,
+  isRateLimited,
+} from "@/lib/auth/auth-error";
+import { NoArticleError } from "@/lib/server/wikipedia";
 
 const sections = [{ slug: "glycolysis", title: "Glycolysis" }];
 const creator = {
@@ -135,7 +140,9 @@ async function pasteLink(link: string) {
 
 beforeEach(() => {
   resolveOEmbed.mockReset().mockResolvedValue(found("The video"));
-  store.upsertTopic.mockReset().mockResolvedValue({});
+  store.upsertTopic
+    .mockReset()
+    .mockResolvedValue({ qid: "Q146", title: "Cat" });
   store.addClip.mockReset().mockResolvedValue({});
 });
 
@@ -493,9 +500,10 @@ describe("What the server's refusals say (AC28)", () => {
       },
     );
 
-  it("recognizes both from what reaches a browser in production", () => {
+  it("recognizes each from what reaches a browser in production", () => {
     expect(isAuthRequired(inProduction(new AuthRequiredError()))).toBe(true);
     expect(isRateLimited(inProduction(new RateLimitedError()))).toBe(true);
+    expect(isNoArticle(inProduction(new NoArticleError()))).toBe(true);
     // Next.js can add its own code to a digest.
     expect(
       isAuthRequired({ digest: `${new AuthRequiredError().digest}@E394` }),
@@ -505,6 +513,7 @@ describe("What the server's refusals say (AC28)", () => {
   it("does not mistake one for the other, or anything else for either", () => {
     expect(isRateLimited(inProduction(new AuthRequiredError()))).toBe(false);
     expect(isAuthRequired(inProduction(new RateLimitedError()))).toBe(false);
+    expect(isNoArticle(inProduction(new RateLimitedError()))).toBe(false);
     for (const err of [
       null,
       undefined,
@@ -514,6 +523,7 @@ describe("What the server's refusals say (AC28)", () => {
     ]) {
       expect(isAuthRequired(err)).toBe(false);
       expect(isRateLimited(err)).toBe(false);
+      expect(isNoArticle(err)).toBe(false);
     }
   });
 

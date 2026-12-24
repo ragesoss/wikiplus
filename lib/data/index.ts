@@ -44,7 +44,7 @@ import type { ArticleSection, Candidate, Clip, TopicStats } from "./types";
 //     the pg driver + DATABASE_URL never enter the client bundle (AC7).
 //   - `suggestCandidates` is the ONE method that stays CLIENT-SIDE: it runs the live YouTube
 //     pipeline in the browser (reading the client-inlined key) — the server never calls
-//     YouTube/Wikipedia (AC8). The dismissed set it needs is fetched via the server boundary
+//     YouTube (AC8). The dismissed set it needs is fetched via the server boundary
 //     first (shared/durable dismissals) and passed into the pure pipeline.
 //
 // `store` is a `DataStore`-shaped client facade: callers keep the same `await store.*` shape

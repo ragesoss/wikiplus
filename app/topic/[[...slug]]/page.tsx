@@ -20,7 +20,7 @@ import { slugToTitle } from "@/lib/wiki/topicRoute";
 // by the running server (`dynamicParams = true`). The old static export needed
 // `dynamicParams = false` + a `404.html`-as-SPA-shell trick for unseeded titles; with a
 // server that trick is gone — an unknown `/topic/<Title>/` is just served here, then
-// `TopicView` resolves it client-side exactly as before (the server never talks to
+// `TopicView` resolves it client-side exactly as before (rendering a page never talks to
 // Wikipedia; title→QID, the article body, and candidate search stay client-side).
 export function generateStaticParams(): { slug?: string[] }[] {
   // Still earns its keep: pre-render the bare `/topic` shell (slug omitted) + one page

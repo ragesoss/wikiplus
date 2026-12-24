@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, vi } from "vitest";
 import { cleanup } from "@testing-library/react";
+import type { Topic } from "@/lib/data/types";
 import { forgetAppMessages } from "@/lib/ui/appMessages";
 import { forgetTopics } from "@/lib/wiki/recentTopics";
 
@@ -32,6 +33,13 @@ vi.mock("next-auth/react", async () => ({
   signOut: vi.fn(),
   getCsrfToken: async () => "a-token",
   SessionProvider: ({ children }: { children: unknown }) => children,
+}));
+
+// The server's question to Wikipedia (lib/server/wikipedia.ts). Tests run offline, so here every title is its
+// topic's own. test/topic-title.test.ts unmocks it and gives answers of its own.
+vi.mock("@/lib/server/wikipedia", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/server/wikipedia")>()),
+  topicOnWikipedia: async (topic: Topic) => topic,
 }));
 
 // Guard the jsdom-only shims so this shared setup also runs cleanly under the `node`

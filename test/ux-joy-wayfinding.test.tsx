@@ -56,6 +56,7 @@ import { RecentFeedView } from "@/app/recent/RecentFeedView";
 import { WatchlistView } from "@/app/watchlist/WatchlistView";
 import { SiteFooter } from "@/components/chrome/SiteFooter";
 import { MAIN_CONTENT_ID, SkipLink } from "@/components/chrome/SkipLink";
+import { NoArticleError } from "@/lib/server/wikipedia";
 import { nameInitial } from "@/lib/ui/nameInitial";
 import { useDocumentTitle } from "@/lib/ui/useDocumentTitle";
 
@@ -532,14 +533,16 @@ describe("AC23 — /contribute", () => {
   });
 
   it("saves the topic under its article title, never the raw ID, then offers what to do next", async () => {
-    qidToTitle.mockResolvedValue("Cat");
+    // Wikidata still has the title from before the article was renamed. The server saves Wikipedia's.
+    qidToTitle.mockResolvedValue("House cat");
+    store.upsertTopic.mockResolvedValue({ qid: "Q146", title: "Cat" });
     const user = userEvent.setup();
     await fillAndSubmit(user);
     const done = await screen.findByRole("heading", { name: "Clip added." });
     expect(done).toHaveFocus();
     expect(store.upsertTopic).toHaveBeenCalledWith({
       qid: "Q146",
-      title: "Cat",
+      title: "House cat",
     });
     expect(store.addClip).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -552,6 +555,9 @@ describe("AC23 — /contribute", () => {
         }),
       }),
     );
+    expect(
+      screen.getByText("Your video and note are now on the Cat topic."),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /View the topic/ }).getAttribute("href"),
     ).toMatch(/^\/topic\/Cat\/?$/);
@@ -589,6 +595,18 @@ describe("AC23 — /contribute", () => {
       expect(screen.getByRole("button", { name: "Add clip" })).toHaveFocus();
     },
   );
+
+  it("says so, too, when the title turns out to be another article's", async () => {
+    qidToTitle.mockResolvedValue("House cat");
+    store.upsertTopic.mockRejectedValue(new NoArticleError());
+    const user = userEvent.setup();
+    await fillAndSubmit(user);
+    expect(
+      (await screen.findAllByText(/No Wikipedia article matches/)).length,
+    ).toBeGreaterThan(0);
+    expect(store.addClip).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/Context note/)).toHaveValue("Mostly fact.");
+  });
 
   it("refuses text that isn't a Wikidata ID before any lookup", async () => {
     const user = userEvent.setup();

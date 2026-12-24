@@ -230,7 +230,8 @@ When analytics arrive, watch the share of topic visits that play a video, and ho
 - **Assumption (AC43):** the server asks Wikipedia, where the recommendation said Wikidata. One answer from
   Wikipedia has the Wikidata ID, the title, and the short description, all as the topic page shows them. Wikidata can
   still link an article's old title after a rename, and it has a description of its own.
-- **What AC43 costs:** a topic that is new to wiki+ can be saved only while the server reaches Wikipedia.
+- **What AC43 costs:** a topic that is new to wiki+ can be saved only while the server reaches Wikipedia, as it
+  already has to for a login.
 - **Assumption (AC44):** the light or dark look goes in with the watched topics, because the page says it is the
   whole picture.
 

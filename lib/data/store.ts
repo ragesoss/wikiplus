@@ -58,6 +58,9 @@ export interface DataStore {
   /**
    * Create the topic's row, or bring its title and short description up to date. Without a
    * description, the one on record stays. What curators set on the topic is never touched.
+   * Behind the Server Actions boundary both are Wikipedia's (`upsertTopicAction`), so what comes back
+   * can differ from what was passed in: use it. It rejects with an error that `isNoArticle` knows when a
+   * new topic has no such article.
    */
   upsertTopic(topic: Topic): Promise<Topic>;
 

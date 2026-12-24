@@ -100,7 +100,8 @@ export function rateLimitWindowSeconds(): number {
  * AFTER `requireContributor()` and BEFORE any persisting write (and before validation, so an
  * over-cap call does the minimum work and never even validates input). It does NOT write — the
  * over-cap path rejects with NO side effect at all (AC2). The successful path records its event
- * separately via `recordWriteEvent` AFTER the write lands.
+ * separately via `recordWriteEvent` AFTER the write lands. Saving a topic is the exception: it may ask
+ * Wikipedia first, and that has to count whether or not anything is saved, so it records its event before.
  *
  * Mechanism — a FIXED-from-now sliding window (not a calendar bucket): count this identity's events
  * with `created_at > now() - W`; if that count is already at/over the cap, throw `RateLimitedError`
@@ -137,9 +138,10 @@ export async function checkWriteRateLimit(
 }
 
 /**
- * Record one counted gated write in the ledger — call AFTER the write successfully lands. This is
- * what the next `checkWriteRateLimit` counts. `kind` is recorded so a future per-action budget
- * split needs no schema change (Decision 2; all kinds share one budget today).
+ * Record one counted gated write in the ledger — call AFTER the write successfully lands (saving a
+ * topic: before Wikipedia is asked). This is what the next `checkWriteRateLimit` counts. `kind` is
+ * recorded so a future per-action budget split needs no schema change (Decision 2; all kinds share one
+ * budget today).
  */
 export async function recordWriteEvent(
   db: Db,

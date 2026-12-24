@@ -18,7 +18,7 @@ import {
 //
 // Shape per docs/ARCHITECTURE.md "Data model (initial)" + lib/data/types.ts. Deliberate
 // B-scope choices, recorded here so QA can check the schema against the spec (AC2):
-//   - topic carries NO `article_index` — the server never fetches Wikipedia in B (AC8);
+//   - topic carries NO `article_index` — the server fetches no article text (AC8);
 //     the lead/section-list cache belongs to the deferred production read-path.
 //   - clip carries EVERY field on the current Clip type (lib/data/types.ts), so the
 //     localStorage store ports with no data loss (AC2).
@@ -32,11 +32,11 @@ export const topic = pgTable("topic", {
   id: serial("id").primaryKey(),
   /** Wikidata QID — the canonical, stable, language-independent key (unique). */
   wikidataQid: text("wikidata_qid").notNull().unique(),
-  /** Wikipedia article title (display attribute). */
+  /** The article's title, as Wikipedia has it (display attribute). */
   title: text("title").notNull(),
   /** Article language (display attribute). Defaults to English for the MVP. */
   lang: text("lang").notNull().default("en"),
-  /** Short Wikidata description (display attribute; nullable). */
+  /** The article's short description, as Wikipedia has it (display attribute; nullable). */
   description: text("description"),
   // ── "Marked complete" / closed to suggestions (issue #159). ────────────────────────────────
   // An explicit, curator-set topic-level flag: when `true`, the Topic page suppresses ALL

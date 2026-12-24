@@ -23,6 +23,7 @@ import { isModeratorContributor } from "@/lib/auth/moderators";
 import { getDb } from "@/lib/db/client";
 import { trustedMedia } from "@/lib/embed/clip-media";
 import { PLATFORM_LABEL } from "@/lib/embed/facade";
+import { topicOnWikipedia } from "./wikipedia";
 
 // The server data-access boundary (issue #45 — deliverable 1/4).
 //
@@ -50,12 +51,14 @@ import { PLATFORM_LABEL } from "@/lib/embed/facade";
 // gate→limit→write contract. Over the cap (default N=60 / W=60s per `contributor.id`, env-
 // overridable) it throws `RateLimitedError` with NO side effect, so the write does not happen (AC2);
 // under the cap the write proceeds and `recordWriteEvent` appends ONE `write_event` ledger row AFTER
-// it lands (counting only successful writes). Reads are NEVER limited and write no ledger row (AC6).
+// it lands (counting only successful writes; `upsertTopicAction` counts before it asks Wikipedia).
+// Reads are NEVER limited and write no ledger row (AC6).
 // The store is instantiated lazily per call; the underlying DB connection is opened lazily +
 // memoized in lib/db/client.
 //
 // NOT here (stays client-side, AC8): title→QID resolution, the article body/TOC fetch, and
-// the live YouTube `suggestCandidates` pipeline. The server never calls Wikipedia/YouTube.
+// the live YouTube `suggestCandidates` pipeline. Only saving a topic asks Wikipedia anything
+// (lib/server/wikipedia.ts); no read ever does.
 
 function store(): DrizzleDataStore {
   return new DrizzleDataStore();
@@ -171,10 +174,8 @@ function validateSuggestion(input: {
 const MAX_TITLE = 255;
 
 /**
- * The topic record to make or to bring up to date, if it can be one (the public `upsertTopic` boundary). The
- * title is what the browser says it is. A wrong one lasts until a signed-in reader opens the topic at its own
- * address, because that page saves the article's title. A link on the home page doesn't lead there while the
- * title is wrong, since topic addresses are made from titles.
+ * What a browser says about a topic, if it can be one (the public `upsertTopic` boundary). It is never saved as
+ * it is: `upsertTopicAction` asks Wikipedia.
  */
 function validateTopicInput({ qid, title, description }: Topic): Topic {
   if (typeof qid !== "string" || !/^Q[1-9]\d{0,14}$/.test(qid)) {
@@ -221,20 +222,41 @@ export async function getTopicByTitleAction(
   return store().getTopicByTitle(title);
 }
 
+/**
+ * Make a topic's record, or bring its title and short description up to date. Both are Wikipedia's: what the
+ * browser sends only says that there is something to save, and which article to ask about.
+ *
+ * A topic that is on record already stays as it is when Wikipedia doesn't answer, or knows another article under
+ * that title. The call succeeds all the same, because whoever is saving a note must not wait for a title. A new
+ * topic isn't made then.
+ */
 export async function upsertTopicAction(topic: Topic): Promise<Topic> {
   // GATE FIRST (AC7): `upsertTopic` is a write and is the PREREQUISITE of `addClip` in the
   // contribute flow (a logged-out user must not create a topic-as-a-side-effect-of-adding).
   // An unauthenticated call is rejected before any validation or DB touch.
   const { contributorId } = await requireContributor();
   // LIMIT SECOND (issue #57 / D5a — the gate→limit→write contract): reject + write nothing if this
-  // identity is over its per-window cap (AC2). The check is a pure read with no side effect; the
-  // event is recorded after the write lands. One shared per-identity budget across all kinds.
+  // identity is over its per-window cap (AC2). The check is a pure read with no side effect. One shared
+  // per-identity budget across all kinds.
   const db = getDb();
   await checkWriteRateLimit(db, contributorId);
-  const valid = validateTopicInput(topic);
-  const result = await store().upsertTopic(valid);
+  const sent = validateTopicInput(topic);
+  // Counted before Wikipedia is asked, whatever the answer, so the limit bounds the questions too.
   await recordWriteEvent(db, contributorId, "upsert");
-  return result;
+  const onRecord = await store().getTopic(sent.qid);
+  if (
+    onRecord?.title === sent.title &&
+    (!sent.description || sent.description === onRecord.description)
+  )
+    return onRecord;
+  let article: Topic;
+  try {
+    article = await topicOnWikipedia(sent);
+  } catch (err) {
+    if (onRecord) return onRecord;
+    throw err;
+  }
+  return store().upsertTopic(article);
 }
 
 // ── "Marked complete" / closed-to-suggestions (issue #159 — a curator-set topic flag) ────────

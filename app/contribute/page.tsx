@@ -11,7 +11,11 @@ import { AuthControl } from "@/components/auth/AuthControl";
 import { SiteHeader } from "@/components/header/SiteHeader";
 import { store } from "@/lib/data";
 import { AUTH_COPY } from "@/lib/auth/microcopy";
-import { isAuthRequired, isRateLimited } from "@/lib/auth/auth-error";
+import {
+  isAuthRequired,
+  isNoArticle,
+  isRateLimited,
+} from "@/lib/auth/auth-error";
 import {
   ACCURACY_LABEL,
   ACCURACY_ORDER,
@@ -82,6 +86,10 @@ type Outcome =
   // its own calm words, apart from the red slot `error` fills.
   | { refused: "expired" | "limited" };
 
+const NO_ARTICLE: Outcome = {
+  error: "No Wikipedia article matches that QID — check it and try again.",
+};
+
 /**
  * The clips being added, by the draft they come from. Leaving the page doesn't stop one, so somebody who
  * comes back finds the form as they left it and sees how it ends, instead of adding the clip again.
@@ -97,8 +105,7 @@ async function addClip(
   watchUrl: string,
   { handle, contextNote, stance, accuracyFlag }: ClipForm,
 ): Promise<Outcome> {
-  // Look up the article's real title first. The topic is saved under it, and saving overwrites the title a
-  // topic already has, so an ID must never stand in for one.
+  // The article's title comes first, because the server asks Wikipedia about a topic by its title.
   let title: string | null;
   try {
     title = await qidToTitle(qid);
@@ -108,12 +115,11 @@ async function addClip(
         "Couldn't reach Wikipedia to look up that topic — please try again.",
     };
   }
-  if (!title)
-    return {
-      error: "No Wikipedia article matches that QID — check it and try again.",
-    };
+  if (!title) return NO_ARTICLE;
   try {
-    await store.upsertTopic({ qid, title });
+    // What comes back is the title Wikipedia has now, and the topic's page is found under that one. Wikidata's
+    // can be older.
+    const topic = await store.upsertTopic({ qid, title });
     await store.addClip({
       topicQid: qid,
       platform: video.platform,
@@ -134,12 +140,13 @@ async function addClip(
       accuracyFlag,
       general: true,
     });
-    return { savedTitle: title };
+    return { savedTitle: topic.title };
   } catch (err) {
     // A session that expired between render and submit is rejected at the auth-gated boundary (issue C,
     // AC7): trying again can't help, so the notice offers the login instead.
     if (isAuthRequired(err)) return { refused: "expired" };
     if (isRateLimited(err)) return { refused: "limited" };
+    if (isNoArticle(err)) return NO_ARTICLE;
     return { error: "Couldn't save your clip — please try again." };
   }
 }

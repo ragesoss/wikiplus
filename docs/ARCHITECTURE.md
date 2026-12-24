@@ -1691,7 +1691,8 @@ Two layers, both run with `yarn` (matches the committed lockfile/CI):
   enum→label/fill maps incl. a programmatic **WCAG-AA chip-contrast check**, `deriveStats` and the
   `DataStore`), the components, and a `TopicView` integration test driving the curated/empty/
   loading/error state machine. **The live MediaWiki + Wikidata fetch is mocked** (cloud/CI sandboxes
-  have no network egress and the article fetch is client-side anyway). `yarn test:watch` for dev.
+  have no network egress), and so is the server's own question to Wikipedia: `test/setup.ts` lets every
+  title stand, and `test/topic-title.test.ts` tests the question itself. `yarn test:watch` for dev.
   **`DrizzleDataStore` + the DB seed are tested against [pglite](https://pglite.dev) (in-memory
   Postgres compiled to WASM)** — `test/drizzle-store.test.ts` via `test/helpers/pglite-db.ts` applies
   the **committed Drizzle migrations** to a fresh in-memory DB and runs the full `DataStore` contract
