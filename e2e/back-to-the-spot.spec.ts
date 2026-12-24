@@ -215,6 +215,58 @@ test("what the reader does ends the hold: they are never moved back", async ({
   expect(await page.evaluate(() => window.scrollY)).toBe(now);
 });
 
+test.describe("near the end of an article", () => {
+  test.use({
+    viewport: devices["iPhone 13"].viewport,
+    isMobile: true,
+    hasTouch: true,
+  });
+
+  // The article comes from memory and its videos after it, so at first the page doesn't reach as far down as
+  // the spot was.
+  for (const part of ["Photosynthesis part 9", "Photosynthesis part 10"])
+    test(`Back returns to the spot: ${part}`, async ({ page }) => {
+      await stubWikipedia(page);
+      await page.goto("/topic/Photosynthesis/");
+      await expect(heading(page, part)).toBeVisible();
+      await page.getByRole("button", { name: part }).click();
+      const top = await readInto(page, part);
+      await followLink(page, part);
+      await page.goBack();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+        "Photosynthesis",
+      );
+      await expectTop(page, part, top);
+      await page.waitForTimeout(500);
+      await expectTop(page, part, top);
+    });
+});
+
+test("a reader who scrolls while the article loads stays where they are", async ({
+  page,
+}) => {
+  await stubWikipedia(page);
+  await page.goto("/topic/Photosynthesis/");
+  await expect(heading(page, PART)).toBeVisible();
+  await readInto(page, PART);
+  let send = () => {};
+  const asked = new Promise<void>((resolve) => (send = resolve));
+  await page.route("**/api/rest_v1/page/html/**", async (route) => {
+    await asked;
+    await route.fallback();
+  });
+  await page.reload();
+  await expect(page.locator("#general-band [data-card]").first()).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.mouse.move(400, 400);
+  await page.mouse.wheel(0, 250);
+  await expectHeight(page, 250);
+  send();
+  await expect(heading(page, PART)).toBeVisible();
+  await page.waitForTimeout(500);
+  await expectHeight(page, 250);
+});
+
 test("Back works after an in-page link, such as the skip link", async ({
   page,
 }) => {

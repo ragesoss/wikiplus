@@ -677,7 +677,9 @@ readers to the spot they left.**
 - **Name the spot by what is there** (a section, a video) wherever the page can change height. Videos and
   pictures arrive when they like, and curators add more.
 - **The page holds the spot while it settles**, until the reader scrolls, clicks, or presses a key, and for
-  five seconds at most once the spot is there. Someone who has moved on is never moved back.
+  five seconds at most once the spot is there. Someone who has moved on is never moved back, also when they
+  did so before the page knew where the spot is. A page that comes back shorter than it was, with its videos
+  still on their way, is not a reader who scrolled.
 - **A spot that is gone** falls back to the height, or to the start of a feed.
 - **Links inside the site are `next/link`**, the wordmark too. A plain `<a>` loads the app again, which is slow
   and forgets the topics that are in memory.

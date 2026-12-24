@@ -257,6 +257,41 @@ describe("holding the reader's place", () => {
     expect(height).toBe(stays);
   });
 
+  it.each([
+    ["the wheel", () => fireEvent.wheel(document.body, { deltaY: 40 })],
+    ["a finger", () => fireEvent.touchMove(document.body)],
+    ["the scrollbar", () => fireEvent.mouseDown(document.documentElement)],
+    ["a click", () => fireEvent.click(document.body)],
+    ["a key", () => fireEvent.keyDown(document.body, { key: "PageDown" })],
+  ])(
+    "never starts for a reader who moved on with %s while the page was loading",
+    (_, act) => {
+      const { moveSpot } = comeBack();
+      act();
+      scroll(250);
+      moveSpot(900);
+      expect(height).toBe(250);
+      // Where they went is their place now.
+      vi.advanceTimersByTime(300);
+      expect(kept()).toEqual({ y: 250 });
+    },
+  );
+
+  it("goes on while the sideways swipe that went back runs out", () => {
+    const { moveSpot } = comeBack();
+    fireEvent.wheel(document.body, { deltaX: -60, deltaY: 4 });
+    moveSpot(900);
+    expect(height).toBe(900);
+  });
+
+  it("goes on when a button is pressed: only a click lets go", () => {
+    const { moveSpot } = comeBack();
+    moveSpot(900);
+    fireEvent.mouseDown(document.body);
+    moveSpot(1250);
+    expect(height).toBe(1250);
+  });
+
   it("goes on while the keys that went back are still down", () => {
     const { moveSpot } = comeBack();
     moveSpot(900);

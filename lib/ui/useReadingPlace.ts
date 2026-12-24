@@ -103,24 +103,26 @@ export function useReadingHeight(ready: boolean): void {
 
 /**
  * Keeps the window at a spot that moves while the page settles. It lets go as soon as the reader does
- * anything, and in any case `HOLD_MS` after the page could first tell where the spot is.
+ * anything, and in any case `HOLD_MS` after the page could first tell where the spot is. `onFound` is called
+ * at that point, also when the reader has moved on by then.
  */
 function holdWindow(
   locate: () => number | null,
   oldHeight: number,
   onFound: () => void,
 ) {
+  let found = false;
   let at: number | null = null;
   let timer = 0;
   let over = false;
 
   const hold = () => {
-    const height = over ? null : locate();
+    const height = over && found ? null : locate();
     if (height === null) return;
-    if (at === null) {
-      timer = window.setTimeout(letGo, HOLD_MS);
-      onFound();
-    }
+    if (!found) onFound();
+    found = true;
+    if (over) return;
+    timer ||= window.setTimeout(letGo, HOLD_MS);
     window.scrollTo({ top: height, behavior: "instant" });
     at = window.scrollY;
   };
@@ -130,6 +132,9 @@ function holdWindow(
     for (const el of scrollers) el.style.overflowAnchor = "";
     settling?.disconnect();
     window.removeEventListener("scroll", onScroll);
+    window.removeEventListener("wheel", onWheel, true);
+    window.removeEventListener("touchmove", letGo, true);
+    window.removeEventListener("mousedown", onPress, true);
     window.removeEventListener("click", letGo, true);
     window.removeEventListener("keydown", onKey, true);
   };
@@ -137,12 +142,22 @@ function holdWindow(
   const onKey = ({ key, repeat }: KeyboardEvent) => {
     if (!repeat && !MODIFIERS.includes(key)) letGo();
   };
+  // A sideways swipe on a trackpad goes back, and its last events arrive here.
+  const onWheel = ({ deltaX, deltaY }: WheelEvent) => {
+    if (Math.abs(deltaY) > Math.abs(deltaX)) letGo();
+  };
+  // A press on the scrollbar is a press on <html>, and no click follows.
+  const onPress = ({ target }: MouseEvent) => {
+    if (target === document.documentElement) letGo();
+  };
   const near = (height: number) => Math.abs(window.scrollY - height) <= 1;
-  // A scroll that didn't come from here is the reader's, unless it goes to the height the page had before:
-  // that is the browser, restoring what it remembers.
+  // Any other scroll that didn't come from here is the reader's too (a screen reader makes them), unless it goes
+  // to the height the page had before, or to the end of a page that doesn't reach that far yet: that is the
+  // browser, restoring what it remembers.
   const onScroll = () => {
     if (at === null || near(at)) return;
-    if (near(oldHeight)) hold();
+    const end = document.documentElement.scrollHeight - window.innerHeight;
+    if (near(oldHeight) || (end < oldHeight && near(end))) hold();
     else letGo();
   };
 
@@ -154,6 +169,9 @@ function holdWindow(
     typeof ResizeObserver === "undefined" ? null : new ResizeObserver(hold);
   settling?.observe(document.body);
   window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("wheel", onWheel, { capture: true, passive: true });
+  window.addEventListener("touchmove", letGo, { capture: true, passive: true });
+  window.addEventListener("mousedown", onPress, true);
   window.addEventListener("click", letGo, true);
   window.addEventListener("keydown", onKey, true);
   return { hold, letGo };
