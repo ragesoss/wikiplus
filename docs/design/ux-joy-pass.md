@@ -243,6 +243,11 @@ a suggestion, watching, "Mark topic complete", and "Make hero" all hang on that 
 - The page uses the record it just made, so every button works right away.
 - If making the record fails, the next save tries again first. Without a record, "Not relevant" and Watch
   would say they worked and save nothing.
+- The server takes a record only under a Wikidata ID (a Q and a number), and only with a title, no longer
+  than a title on Wikipedia can be (255 characters). It takes the title from the browser, because the server
+  never asks Wikipedia. So somebody signed in could still send a wrong one. It lasts until the next signed-in
+  reader opens the topic, whose page puts it right. Keeping the first title for good would be worse: then a
+  wrong first title could never be put right.
 - The home page's "Recently curated" is ordered by each topic's newest video, then by title. A video that
   is held for review doesn't count. So the order agrees with "Latest curation" beside the intro: that
   video's topic comes first.
@@ -398,6 +403,8 @@ because the button itself shows the result.
 - **Delete and moderator remove** have nothing to lose, so they close and the login prompt opens.
 
 - **`/contribute`** shows the same notice, and keeps the form on screen while there is a note in it.
+- **Every login button is ready again** for a reader who comes back from Wikipedia without logging in. It
+  doesn't stay on "Connecting…".
 
 This replaces the earlier design for the three forms (`curate-add-persistence.md` §7.2,
 `clip-edit-delete.md` §8), which closed them.
@@ -511,10 +518,15 @@ the newest curation:
   with "No Wikipedia article matches that QID — check it and try again." (Saving under the bare ID
   would overwrite the title of a topic that already exists.)
 - **What was typed stays (AC38).** The page sends readers to a topic page, so it has to survive the trip.
-  A form with a note in it is kept for the tab, and is there again after a link, Back, or a reload. It goes
-  when the clip is added or the tab is closed, and only the person who wrote it sees it. Leaving asks
-  nothing, except when the tab closes or loads another site, where the browser's own question still comes
-  up.
+  Whatever differs from the form as it opened is kept for the tab, and is there again after a link, Back, or
+  a reload. It goes when the clip is added or the tab is closed, and only the person who typed it sees it.
+  Leaving asks nothing, except when the tab closes or loads another site while there is a note in the form.
+  The browser's own question comes up then.
+- **Leaving while the clip is being added** doesn't stop it. Whoever comes back before it is done finds the
+  form as they left it, still "Adding…", and then sees how it ends. After it is done, the form is empty. If it
+  failed, everything is still in it. Only a reload in that moment can't tell how it ended, so it keeps the
+  form: better a clip offered twice than a note lost.
+- What was kept is read with care: a part that doesn't fit its field is left out, and the page always opens.
 - "Add another" puts the cursor in the video field, because the topic stays filled in.
 
 ## 9. `/about`
@@ -599,6 +611,16 @@ docked again or closed, and "Skip to content" is gone. Tab goes from the play bu
 
 **In the strip**, moving to a card that is partly outside the row brings the whole card into view, clear of the
 "›" button. The browser alone leaves it there once 32 px of it show.
+
+### 10.2 The credit link and the watch link (AC35)
+
+The credit under a video links to its creator, and the server decides whether it may. It has to be the
+creator's own page on the video's platform: `/@name`, `/channel/…`, `/c/…`, or `/user/…` on YouTube, `/@name`
+on TikTok, `/name` on Instagram. "On the platform's own site" isn't enough, because each of them has an address
+that sends people on to any other site. Anything else leaves the name without a link.
+
+A watch link is saved as an `https://` address without a user name in front of it. The platform's name on a
+card comes from the platform, not from the browser.
 
 ## 11. Every state, at a glance
 

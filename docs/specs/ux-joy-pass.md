@@ -145,16 +145,17 @@ came for, which is the videos.
 
 ### Found while checking the finished build
 - **AC32. Looking isn't editing.** Opening a topic saves it only when it is new to wiki+, or when its
-  title or short description differs from Wikipedia's. A save never erases a description. "Recently
-  curated" lists topics by their newest video. On a topic that is new to wiki+, "Mark topic complete" and
-  "Make hero" work without a reload.
+  title or short description differs from Wikipedia's. A save never erases a title or a description, and
+  is refused under anything but a Wikidata ID. "Recently curated" lists topics by their newest video. On a
+  topic that is new to wiki+, "Mark topic complete" and "Make hero" work without a reload.
 - **AC33. Names and signs.** The name a screen reader or voice control uses for a control contains the
   words the control shows. In high-contrast mode the play sign is still a triangle.
 - **AC34. The feeds go on.** `/recent` and `/watchlist` load page after page until their end, also on the
   production database.
 - **AC35. The server decides what a clip plays and shows.** A saved clip plays the video its link leads to,
   and shows that video's picture. What a browser sends can't point the picture, the player, or the credit
-  link at another site, and can't give a new clip upvotes.
+  link at another site, not by way of the platform's own redirects either. It can't give a new clip upvotes
+  or another platform's name.
 - **AC36. Every save says how it ended.** Also when its window was closed first, when another window is
   open by then, and on a profile page. The words name what wasn't saved. A save never takes the focus away
   from what the reader is doing by then.
@@ -163,7 +164,8 @@ came for, which is the videos.
   height on every other page. Following a link starts at the top. A topic just left comes back at once,
   without asking Wikipedia again.
 - **AC38. A half-written clip stays.** What was typed on `/contribute` is still there after following a
-  link or going back, for as long as the tab is open.
+  link or going back, for as long as the tab is open, with or without a note. A clip that has been added is
+  never offered for adding again, also when the reader left the page while it was being added.
 - **AC39. The keyboard's place is always in view.** The control that has the keyboard focus is marked by a
   ring that stands out from everything around it by at least 3:1, on every surface and in both skins. Tab and
   Shift+Tab never leave that control under the header, a docked player, or a status message, or mostly
