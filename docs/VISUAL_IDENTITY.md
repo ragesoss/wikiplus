@@ -426,6 +426,11 @@ the scroll-transition behavior, geometry, and focus order unchanged. This holds 
 **free-standing home hero** as well as the scroll-aware Topic / content-page hosts: the home header
 reads as a clean flat "off" lockup on a flat dark band — no beam, no white burn slab — at every width.
 
+**Surfaces that change with the skin take a token, never a fixed fill** (`app/globals.css`): an error box
+is `--color-danger-wash`, the active option in a search list is `--color-selected-wash`. An accent token
+that carries words clears 4.5:1 on every surface it sits on, in both skins. `color-scheme: dark` makes
+native form controls and scrollbars follow the skin.
+
 A true dark-theater inversion (e.g. a *spotlight in a dark room* re-derivation of the projector) is a
 **separate future design task, out of scope** — zine-dark deliberately uses the flat lockup rather
 than re-deriving the projector.
@@ -439,9 +444,9 @@ inverting the theater. See `docs/design/skin-system-zine-dark.md` §7.1.
 
 ### 6.5 Static, not animated
 
-The mark is **static** (a single rendered state). No reveal/animation is specified or implied. If a
-future "lamp warm-up" animation is ever proposed, it must be **`prefers-reduced-motion`-gated** — but
-none is in scope now (see §7.4).
+The mark is **static** (a single rendered state). Its one movement is the beam lighting up once, when the
+page has measured the window (§10.2 #6): a 280ms fade that is **`prefers-reduced-motion`-gated**. No other
+reveal or animation is specified or implied (see §7.4).
 
 ---
 
@@ -588,7 +593,9 @@ stands unchanged.
    (c) **page** — the universal scroll-aware header every ordinary content page (`/about/data`,
    `/contribute`, `/contributor`) uses: the same continuous **Tier A** lit aperture + full beam at
    scroll-top collapsing to a flat **Tier C** slim sticky bar when scrolled (beam opacity → 0, band
-   `104 → 56px`), but with no search / seam / title cue — just the beam and a right-anchored auth.
+   `104 → 56px`), but with no search / seam / title cue — just the beam and a right-anchored auth. A page
+   that fills the window and never scrolls (the `/recent` and `/watchlist` feeds) passes `collapsed`,
+   which holds this host in its slim state from the start, so every pixel goes to the video.
    The `page` host also emits a full-bleed beam-landing surface (the `content-white → body grey`
    illumination falloff) behind the page top, so a content page gets both the transition and the
    correct beam landing for free, with no per-page wiring. One component, host configs per surface —
@@ -596,7 +603,8 @@ stands unchanged.
    `docs/design/shared-header.md`.
 
    The **skin toggle** (`components/chrome/FooterSkinToggle.tsx`) is a small `light ↔ zine-dark`
-   control that lives in **`SiteFooter`**, sitting inline with the "About your data" link. It is a
+   control that lives in **`SiteFooter`**, at the end of its row: Recent curations · How it works ·
+   About your data · the toggle. It is a
    quiet text+icon button — never a bordered chip — using `text-link` color and the site focus ring,
    matching the footer's existing affordance language. The destination word ("Dark" / "Light") + a
    decorative sun/moon glyph carry the meaning (**never gold**, never color alone — §7.3). It is
@@ -640,6 +648,14 @@ stands unchanged.
    `~180ms` and **gated on `prefers-reduced-motion`** (reduced motion → end-states, no tween).
    **Tier B is not used** here (it remains defined for future shorter-header contexts). See
    `docs/design/shared-header.md` §3–§4.
+   **Before the window is measured.** The server can't know the window's width, so until
+   `HeaderProjector` has measured it, CSS alone places the lockup at the spot the measured layout will use
+   (`.projector-placed` in `app/globals.css`). Keep those rules in step with `lib/header/anchor.ts` and
+   `SiteHeader`'s constants: a mismatch shows up as a logo that jumps on load. The beam needs the real
+   width, so it stays dark until then.
+   **Whenever the width changes.** Below 380px a scroll-aware header swaps the lockup for the "+" tile,
+   and the lockup leaves the bar while the phone search is open. All of these forms are measured, by one
+   ref that follows whichever is on the page, so a turned phone always gets the header that fits it.
 7. **Performance.** The mark uses CSS `filter` (drop-shadows, blurs) + `mix-blend-mode` + SVG. Confirm
    it's cheap enough to render in the SSR'd header without layout jank; if not, consider shipping it as
    a **pre-rendered static SVG/PNG asset** for Tier A rather than live DOM (it is static, §6.5).

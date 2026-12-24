@@ -4,10 +4,8 @@ import { LoadFailure } from "@/components/chrome/LoadFailure";
 import type { TopicStats } from "@/lib/data/types";
 import { Stat } from "./Stat";
 
-// ＋plus overview panel (design docs/design/plus-overview-redesign.md — Direction A).
-//
-// The panel leads with a state-variant counts/volume block and a primary Browse/Jump
-// scroll action. It is useful to a non-curator.
+// The wiki+ panel (docs/TOPIC_PAGE_DESIGN.md, "Two infoboxes"): a thin indigo cap, then a section for each
+// thing it has to show. Counts come first, then Watch, then the curator's mark-complete control.
 //
 // The derived states share ONE structure (§6), reshaping only the counts/volume block:
 //   - none           (0 curated, 0 suggestions, → no counts block. The General strip says the topic has

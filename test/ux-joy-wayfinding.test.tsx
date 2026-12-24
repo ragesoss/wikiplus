@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
   cleanup,
-  fireEvent,
   render,
   screen,
   within,
@@ -449,6 +448,5 @@ describe("AC23 — /contribute", () => {
       screen.getByText(/A topic Wikidata QID is required/),
     ).toBeInTheDocument();
     expect(qidToTitle).not.toHaveBeenCalled();
-    fireEvent.click(document.body);
   });
 });

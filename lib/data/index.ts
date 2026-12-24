@@ -152,15 +152,6 @@ export function curatedVideoKeys(clips: Clip[]): Set<string> {
   return keys;
 }
 
-/**
- * Fetch the shared, durable dismissed-video keys for a topic (issue #45) as a Set, for the
- * live candidate pipeline's AC9 dedup. Thin wrapper over the server boundary so call sites
- * get a `Set<string>` ready to pass into `suggestCandidates`.
- */
-export async function dismissedVideoKeys(topicQid: string): Promise<Set<string>> {
-  return new Set(await store.dismissedKeys(topicQid));
-}
-
 /** Derive the infobox counts (videos / creators / curators) from a clip set (AC7). */
 export function deriveStats(clips: Clip[]): TopicStats {
   const creators = new Set(clips.map((c) => c.creator.handle));

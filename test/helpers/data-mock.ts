@@ -17,7 +17,7 @@ import type { Candidate, Clip, TopicStats } from "@/lib/data/types";
 // (the component's state machine is what these tests exercise; the data backend is incidental).
 //
 // This keeps the SAME observable seam surface the rewired call sites use: `store.*`,
-// `deriveStats`, `curatedVideoKeys`, `dismissedVideoKeys`, plus a `seedIfEmpty` the tests call.
+// `deriveStats`, `curatedVideoKeys`, plus a `seedIfEmpty` the tests call.
 
 const local = new LocalStorageDataStore();
 
@@ -73,10 +73,6 @@ function curatedVideoKeys(clips: Clip[]): Set<string> {
   return keys;
 }
 
-async function dismissedVideoKeys(topicQid: string): Promise<Set<string>> {
-  return new Set(await local.dismissedKeys(topicQid));
-}
-
 function deriveStats(clips: Clip[]): TopicStats {
   const creators = new Set(clips.map((c) => c.creator.handle));
   const curators = new Set(
@@ -129,7 +125,6 @@ export function buildDataMock() {
     store,
     seedIfEmpty,
     curatedVideoKeys,
-    dismissedVideoKeys,
     deriveStats,
     PHOTOSYNTHESIS_QID,
     UNCURATED_DEMO_QID,

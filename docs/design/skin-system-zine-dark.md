@@ -200,7 +200,7 @@ as text-on-dark while keeping the indigo/teal/blue identity:
 | `--accent-brand-fill` | `#676EB4` | the indigo **fill** (active-glow, stance chip) keeps the brand hex; white text sits on it (the AA-large exemption, §7.2, holds exactly as today) |
 | `--accent-sprout` | `#3FB39A` | lifted teal — link-glyph / accurate accent as text on dark |
 | `--accent-action` | `#4FA6CE` | lifted action blue as text/glyph on dark |
-| `--accent-violet` | `#7E76C9` | lifted deep-violet |
+| `--accent-violet` | `#928BD8` | lifted deep-violet (raised from `#7E76C9` so small labels clear AA: `ux-joy-pass.md` §10) |
 | `--accent-red` | `#E0696E` | lifted AA-safe red as text on dark |
 
 Contrast (AA, text/glyph on dark surfaces):
