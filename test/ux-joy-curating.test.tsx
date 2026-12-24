@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -13,8 +14,8 @@ import type { SubmitOutcome } from "@/components/topic/useCurateSubmit";
 import type { Candidate, Clip } from "@/lib/data/types";
 
 // Writing a note without losing it (docs/specs/ux-joy-pass.md): adding by link (AC15), the question
-// before a note is discarded (AC16), what an expired login and the write limit say (AC28), and a cursor
-// that stays where the reader put it (AC29).
+// before a note is discarded (AC16), what an expired login and the write limit say (AC28), a cursor that
+// stays where the reader put it (AC29), and a form that is still filled in after a detour (AC38).
 
 const resolveOEmbed = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/embed/oembed", () => ({ resolveOEmbedAction: resolveOEmbed }));
@@ -173,6 +174,19 @@ describe("Adding by link (AC15)", () => {
     await userEvent.clear(linkField());
     await userEvent.type(linkField(), LINK);
     expect(resolveOEmbed).not.toHaveBeenCalled();
+  });
+
+  it("takes a link the way people type it, without the https://", async () => {
+    await open();
+    await userEvent.type(
+      linkField(),
+      "  youtube.com/watch?v=AAAAAAAAAAA {Enter}",
+    );
+    expect(await screen.findByText("The video")).toBeInTheDocument();
+    expect(resolveOEmbed).toHaveBeenCalledWith(
+      "youtube",
+      "https://youtube.com/watch?v=AAAAAAAAAAA",
+    );
   });
 
   it("says a link isn't recognized, ties the message to the field, and takes it back on the next edit", async () => {
@@ -593,6 +607,15 @@ describe("/contribute (AC28)", () => {
     ).toBeInTheDocument();
   });
 
+  it("stays a form when that note is then cleared", async () => {
+    const { rerender } = render(<ContributePage />);
+    await userEvent.type(screen.getByLabelText(/Context note/), "A note.");
+    signedOut();
+    rerender(<ContributePage />);
+    await userEvent.clear(screen.getByLabelText(/Context note/));
+    expect(screen.getByLabelText(/Context note/)).toHaveFocus();
+  });
+
   it("shows a signed-out reader the login panel when there is no note to keep", () => {
     signedOut();
     render(<ContributePage />);
@@ -602,5 +625,78 @@ describe("/contribute (AC28)", () => {
         name: /Log in with Wikipedia/,
       }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("What was typed on /contribute stays (AC38)", () => {
+  const note = () => screen.getByLabelText<HTMLInputElement>(/Context note/);
+  const video = () => screen.getByLabelText<HTMLInputElement>("Video URL");
+  const signedInAs = (contributorId: number) =>
+    vi.spyOn(nextAuth, "useSession").mockReturnValue({
+      data: { user: { contributorId, username: "Someone" } },
+      status: "authenticated",
+      update: vi.fn(),
+    } as unknown as ReturnType<typeof nextAuth.useSession>);
+  /** Goes to the page, or back to it. */
+  function visit(address = "/contribute") {
+    cleanup();
+    window.history.replaceState(null, "", address);
+    render(<ContributePage />);
+  }
+  async function write() {
+    await userEvent.type(video(), LINK);
+    await userEvent.selectOptions(screen.getByLabelText("Stance"), "opinion");
+    await userEvent.type(note(), "Half a sentence");
+  }
+  beforeEach(() => visit());
+
+  it("after a trip to another page and back, whole", async () => {
+    await write();
+    visit();
+    expect(note()).toHaveValue("Half a sentence");
+    expect(video()).toHaveValue(LINK);
+    expect(screen.getByLabelText("Stance")).toHaveValue("opinion");
+  });
+
+  it("until it has been saved", async () => {
+    await userEvent.type(screen.getByLabelText("Topic Wikidata QID"), "Q146");
+    await write();
+    await userEvent.click(screen.getByRole("button", { name: "Add clip" }));
+    await screen.findByRole("button", { name: "Add another" });
+    visit();
+    expect(note()).toHaveValue("");
+    expect(video()).toHaveValue("");
+  });
+
+  it("only while it holds a note", async () => {
+    await write();
+    await userEvent.clear(note());
+    visit();
+    expect(video()).toHaveValue("");
+  });
+
+  it("for the person who typed it, and the topic it was typed for", async () => {
+    await write();
+    visit("/contribute?qid=Q42");
+    expect(note()).toHaveValue("");
+    expect(screen.getByLabelText("Topic Wikidata QID")).toHaveValue("Q42");
+    signedInAs(2);
+    visit();
+    expect(note()).toHaveValue("");
+    signedInAs(1);
+    visit();
+    expect(note()).toHaveValue("Half a sentence");
+  });
+
+  it("without getting in the way when the browser keeps nothing", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("full");
+    });
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    visit();
+    await write();
+    expect(note()).toHaveValue("Half a sentence");
   });
 });

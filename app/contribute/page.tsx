@@ -19,7 +19,8 @@ import {
   STANCE_ORDER,
 } from "@/lib/curation/labels";
 import type { AccuracyFlag, Stance } from "@/lib/data/types";
-import { linkProblem, parseVideoUrl } from "@/lib/embed/facade";
+import { fullLink, linkProblem, parseVideoUrl } from "@/lib/embed/facade";
+import { useDraft } from "@/lib/ui/useDraft";
 import { useLeaveWarning } from "@/lib/ui/useLeaveWarning";
 import { whileSaving } from "@/lib/ui/whileSaving";
 import { defaultOrientation } from "@/components/topic/add-media";
@@ -31,6 +32,23 @@ import { topicHref } from "@/lib/wiki/topicRoute";
 // existing add path.
 const STANCES: Stance[] = STANCE_ORDER;
 const ACCURACY: AccuracyFlag[] = ACCURACY_ORDER;
+
+interface ClipForm {
+  qid: string;
+  videoUrl: string;
+  handle: string;
+  contextNote: string;
+  stance: Stance;
+  accuracyFlag: AccuracyFlag;
+}
+const EMPTY_FORM: ClipForm = {
+  qid: "",
+  videoUrl: "",
+  handle: "",
+  contextNote: "",
+  stance: "explainer",
+  accuracyFlag: "accurate",
+};
 
 // The page's reading column, shared by every state so nothing shifts between them.
 const MAIN_CLASS = "mx-auto max-w-xl px-4 py-8";
@@ -49,13 +67,12 @@ function ContributeHeader() {
 }
 
 export default function ContributePage() {
-  const { status } = useSession();
-  const [qid, setQid] = useState("");
-  const [videoUrl, setVideoUrl] = useState("");
-  const [handle, setHandle] = useState("");
-  const [contextNote, setContextNote] = useState("");
-  const [stance, setStance] = useState<Stance>("explainer");
-  const [accuracyFlag, setAccuracyFlag] = useState<AccuracyFlag>("accurate");
+  const { data: session, status } = useSession();
+  const [form, setForm] = useState(EMPTY_FORM);
+  const { qid, videoUrl, handle, contextNote, stance, accuracyFlag } = form;
+  const update = (change: Partial<ClipForm>) =>
+    setForm((prev) => ({ ...prev, ...change }));
+  const videoRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   // The server refused the save for a reason that is no failure: the login had run out, or this person
   // is over the write limit. Each has its own calm words, apart from the red slot `error` fills.
@@ -76,12 +93,12 @@ export default function ContributePage() {
   const [oauthError, setOauthError] = useState<string | null>(null);
   // The URL to return to after login, preserving ?qid= so the form lands prefilled (§2a).
   // Built from the live location on the client (this page is a client component).
-  const [callbackUrl, setCallbackUrl] = useState("/contribute");
+  const [callbackUrl, setCallbackUrl] = useState<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const p = params.get("qid");
-    if (p) setQid(p);
+    if (p) update({ qid: p });
     setCallbackUrl(`${window.location.pathname}${window.location.search}`);
     const err = params.get("error");
     if (err) {
@@ -95,24 +112,37 @@ export default function ContributePage() {
 
   const holdsNote = contextNote.trim() !== "" && !savedTitle;
   useLeaveWarning(holdsNote && !submitting);
+  // Kept per person and per address: the page is reached with a topic's ID filled in, too.
+  const contributorId = session?.user?.contributorId;
+  useDraft(
+    contributorId !== undefined && callbackUrl
+      ? `wikiplus.clip-draft.${contributorId}.${callbackUrl}`
+      : null,
+    holdsNote ? form : null,
+    (kept) => setForm({ ...EMPTY_FORM, ...kept }),
+  );
+  // Once a note has been started, the form stays even if the login runs out and the note is cleared.
+  const [started, setStarted] = useState(false);
+  if (holdsNote && !started) setStarted(true);
   // Logged in again, in this tab or another: the login notice has done its job.
   useEffect(() => {
     if (status === "authenticated") setRefused(null);
   }, [status]);
 
-  // The form (and the button that had focus) is replaced by the success view: move focus to its
-  // heading, so a keyboard or screen-reader user lands on the result instead of on <body>.
+  // The form (and the button that had focus) is replaced by the success view, and "Add another" brings the
+  // form back. The focus goes along, so a keyboard or screen-reader user never lands on <body>: to the
+  // success heading, and then to the video field, since the topic is already filled in.
+  const wasSaved = useRef(false);
   useEffect(() => {
     if (savedTitle) savedHeadingRef.current?.focus();
+    else if (wasSaved.current) videoRef.current?.focus();
+    wasSaved.current = savedTitle !== null;
   }, [savedTitle]);
 
   // Same topic, fresh video: the ID stays, because the next clip is often for the same article.
   function addAnother() {
-    setVideoUrl("");
-    setHandle("");
-    setContextNote("");
-    setStance("explainer");
-    setAccuracyFlag("accurate");
+    setForm({ ...EMPTY_FORM, qid });
+    setStarted(false);
     setAnnounce("");
     setSavedTitle(null);
   }
@@ -126,8 +156,9 @@ export default function ContributePage() {
     const id = qid.trim().toUpperCase();
     if (!/^Q\d+$/.test(id))
       return setError("A topic Wikidata QID is required (e.g. Q146).");
-    const parsed = parseVideoUrl(videoUrl);
-    if (!parsed) return setError(linkProblem(videoUrl));
+    const link = fullLink(videoUrl);
+    const parsed = parseVideoUrl(link);
+    if (!parsed) return setError(linkProblem(link));
     if (!contextNote.trim())
       return setError("A context note is the point — please add one.");
 
@@ -164,7 +195,7 @@ export default function ContributePage() {
         platform: parsed.platform,
         platformLabel,
         orientation: defaultOrientation(parsed.platform),
-        watchUrl: parsed.canonicalUrl ?? videoUrl,
+        watchUrl: parsed.canonicalUrl ?? link,
         embedUrl: parsed.embedUrl,
         thumbnailUrl: parsed.thumbnailUrl,
         caption: contextNote.trim().slice(0, 80),
@@ -249,8 +280,8 @@ export default function ContributePage() {
   // user (an unusable form is the dead-end / false-affordance D7 forbids); show the login
   // gate panel instead, keeping the "Add a clip" heading and preserving ?qid= via callbackUrl.
   // While the session is still resolving, hold a neutral placeholder to avoid a form↔gate flash.
-  // A form with a note in it is the exception: a login that runs out must not take the note with it.
-  if (status !== "authenticated" && !holdsNote) {
+  // A form that has held a note is the exception: a login that runs out must not take it away.
+  if (status !== "authenticated" && !started) {
     return (
       <>
         <ContributeHeader />
@@ -271,7 +302,7 @@ export default function ContributePage() {
             <LoginPromptPanel
               title={AUTH_COPY.gates.contribute.title}
               body={AUTH_COPY.gates.contribute.body}
-              callbackUrl={callbackUrl}
+              callbackUrl={callbackUrl ?? "/contribute"}
               secondaryHref="/"
               secondaryLabel={AUTH_COPY.gates.contribute.secondaryLabel}
               error={oauthError}
@@ -300,7 +331,7 @@ export default function ContributePage() {
           <Field label="Topic Wikidata QID">
             <input
               value={qid}
-              onChange={(e) => setQid(e.target.value)}
+              onChange={(e) => update({ qid: e.target.value })}
               placeholder="Q146"
               className="input"
             />
@@ -308,8 +339,13 @@ export default function ContributePage() {
 
           <Field label="Video URL">
             <input
+              ref={videoRef}
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               value={videoUrl}
-              onChange={(e) => setVideoUrl(e.target.value)}
+              onChange={(e) => update({ videoUrl: e.target.value })}
               placeholder="https://www.youtube.com/watch?v=…"
               className="input"
             />
@@ -318,7 +354,7 @@ export default function ContributePage() {
           <Field label="Creator handle">
             <input
               value={handle}
-              onChange={(e) => setHandle(e.target.value)}
+              onChange={(e) => update({ handle: e.target.value })}
               placeholder="@creator"
               className="input"
             />
@@ -327,7 +363,7 @@ export default function ContributePage() {
           <Field label="Context note — what's fact vs. the creator's opinion">
             <textarea
               value={contextNote}
-              onChange={(e) => setContextNote(e.target.value)}
+              onChange={(e) => update({ contextNote: e.target.value })}
               rows={4}
               className="input"
             />
@@ -337,7 +373,7 @@ export default function ContributePage() {
             <Field label="Stance">
               <select
                 value={stance}
-                onChange={(e) => setStance(e.target.value as Stance)}
+                onChange={(e) => update({ stance: e.target.value as Stance })}
                 className="input"
               >
                 {STANCES.map((s) => (
@@ -351,7 +387,7 @@ export default function ContributePage() {
               <select
                 value={accuracyFlag}
                 onChange={(e) =>
-                  setAccuracyFlag(e.target.value as AccuracyFlag)
+                  update({ accuracyFlag: e.target.value as AccuracyFlag })
                 }
                 className="input"
               >

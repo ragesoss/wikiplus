@@ -216,8 +216,13 @@ export function TopicView() {
   const [article, setArticle] = useState<FullArticle | null>(null);
   const [fetchState, setFetchState] = useState<FetchState>("loading");
   const [storeReady, setStoreReady] = useState(false);
-  // The article whose suggestion search has come back (see `candidatesLoading` below).
-  const [searchedArticle, setSearchedArticle] = useState<FullArticle | null>(null);
+  // The article whose suggestion search has come back (see `candidatesLoading` below), and whether it got
+  // through.
+  const [search, setSearch] = useState<{
+    article: FullArticle;
+    failed: boolean;
+  } | null>(null);
+  const [searchAttempt, setSearchAttempt] = useState(0);
   const [candidateAnnounce, setCandidateAnnounce] = useState("");
 
   // Playback surfaces are chosen by VIEWPORT at play time (issue #120, design §3 / A1):
@@ -409,12 +414,13 @@ export function TopicView() {
   // search must not block the infobox / TOC / band from rendering. It announces to AT.
   // Until this article's search has come back, suggestions may still arrive, so an empty topic isn't
   // called empty yet (./loading-state.ts).
+  const searched = article !== null && search?.article === article;
   const candidatesLoading =
     !storeError &&
     isSuggestionSearchPending({
       enabled: liveCandidatesEnabled() && !untracked,
       article: fetchState,
-      searched: article !== null && searchedArticle === article,
+      searched,
     });
   const resolvedTitle = resolved?.canonicalTitle ?? null;
   const resolvedDisplayTitle = resolved?.displayTitle ?? null;
@@ -660,9 +666,10 @@ export function TopicView() {
     let alive = true;
     setCandidateAnnounce("Looking for suggested videos…");
     (async () => {
-      // A search that throws ends like one that found nothing: the page must not look forever.
-      const live = await store
-        .suggestCandidates({
+      let live: Candidate[] | null = null;
+      let failed = false;
+      try {
+        live = await store.suggestCandidates({
           topicQid: qid,
           topicTitle: article.title,
           sections: article.sections.map((s) => ({
@@ -674,8 +681,10 @@ export function TopicView() {
           // Shared dismissals (issue #45) feed the pipeline's AC9 dedup — the live pipeline is
           // pure + client-side, so the (server-fetched) dismissed set is passed in, not read.
           dismissedVideoKeys: persistedDismissed,
-        })
-        .catch(() => null);
+        });
+      } catch {
+        failed = true;
+      }
       if (!alive) return;
       if (live) {
         setCandidates(live);
@@ -685,10 +694,11 @@ export function TopicView() {
             : `Found ${live.length} suggested videos.`
         );
       } else {
-        // No-key no-op: keep the seeded/empty set already loaded; nothing to announce.
+        // No key, or no answer: keep the seeded/empty set already loaded. An empty band says so when the
+        // search didn't get through; a topic with videos has nothing to announce.
         setCandidateAnnounce("");
       }
-      setSearchedArticle(article);
+      setSearch({ article, failed });
     })();
     return () => {
       alive = false;
@@ -696,7 +706,7 @@ export function TopicView() {
     // `clips` intentionally excluded: it's a dedup input captured at run time, not a
     // re-trigger (the curated set is stable for a topic in the prototype).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [qid, storeReady, storeError, fetchState, article]);
+  }, [qid, storeReady, storeError, fetchState, article, searchAttempt]);
 
   // The topic title is split into canonical vs. display.
   //   - `canonicalTitle` (space-form) keys the "From Wikipedia"/ArticleError URL, the
@@ -1075,6 +1085,13 @@ export function TopicView() {
     rescueFocus(focusBandHeading);
     setStoreRetrying(true);
     setStoreAttempt((n) => n + 1);
+  }, [rescueFocus, focusBandHeading]);
+
+  // Look for suggestions again. The band goes back to "Finding videos…", which has no button.
+  const retrySearch = useCallback(() => {
+    rescueFocus(focusBandHeading);
+    setSearch(null);
+    setSearchAttempt((n) => n + 1);
   }, [rescueFocus, focusBandHeading]);
 
   // Where the focus goes when a card leaves the page (`lib/ui/cards.ts`).
@@ -2187,6 +2204,7 @@ export function TopicView() {
           topicHasVideos={hasCurated || hasSuggestions}
           untracked={untracked}
           onJoin={joinToCurate}
+          onRetrySearch={searched && search.failed ? retrySearch : undefined}
         />
       )}
 

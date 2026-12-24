@@ -11,9 +11,10 @@ import type { CandidateSource, RawCandidate } from "./types";
 //
 // NO-KEY / ERROR POSTURE (AC1/AC14): if no source is enabled (e.g. no key), this
 // returns `null` WITHOUT touching the cache — the caller then falls back to the
-// seeded/empty store. Any source failure is already swallowed inside the source
-// (returns []), so a thrown error never reaches here; an empty live result is a
-// legitimate zero-results set (design §5.2) and IS cached.
+// seeded/empty store. A source that didn't answer is left out, and if none answered this
+// throws: the page says so and offers to try again. An empty answer is a legitimate
+// zero-results set (design §5.2) and IS cached; a set that misses a source's answer never
+// is, so one bad moment can't hide a topic's suggestions for a day.
 
 export interface SuggestInput {
   topicQid: string;
@@ -33,7 +34,7 @@ export interface SuggestInput {
 /**
  * Compute the candidate set for a topic, or return null when no source is enabled
  * (the no-key no-op — caller falls back to seed). A cache hit within the 24h TTL
- * returns the cached set with no source call (AC11).
+ * returns the cached set with no source call (AC11). Throws when no source answered.
  */
 export async function suggestCandidates(
   sources: CandidateSource[],
@@ -60,12 +61,14 @@ export async function suggestCandidates(
   }
 
   // Run each enabled source's single search (Decision 1: one call per source/topic).
-  const rawLists = await Promise.all(
+  const answers = await Promise.allSettled(
     enabled.map((s) =>
       s.search({ topicQid: input.topicQid, topicTitle: input.topicTitle })
     )
   );
-  const raw = rawLists.flat();
+  const failures = answers.filter((a) => a.status === "rejected");
+  if (failures.length === enabled.length) throw failures[0].reason;
+  const raw = answers.flatMap((a) => (a.status === "fulfilled" ? a.value : []));
 
   const deduped = dedupe(raw, input.curatedVideoKeys, input.dismissedVideoKeys);
   const { sectionCandidates, generalCandidates } = placeCandidates(
@@ -79,7 +82,7 @@ export async function suggestCandidates(
 
   // Cache the computed set (AC11). An empty set is a valid zero-results cache entry
   // (so an obscure topic isn't re-searched every visit within the TTL).
-  writeCache(input.topicQid, candidates, now);
+  if (failures.length === 0) writeCache(input.topicQid, candidates, now);
   return candidates;
 }
 

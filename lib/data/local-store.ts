@@ -203,8 +203,8 @@ export class LocalStorageDataStore implements DataStore {
   }): Promise<Candidate[] | null> {
     // Live path (AC2): the pluggable source pipeline (YouTube only this round) does the
     // single search + section matching + dedup + 24h cache. Returns null when no source
-    // is enabled (no key) — the caller falls back to listCandidates (seed). The pipeline
-    // never throws (sources swallow all errors → degrade to seeded/empty, AC14).
+    // is enabled (no key) — the caller falls back to listCandidates (seed). It throws when
+    // no source answered (offline, quota); the caller keeps what it has and says so (AC14).
     return runCandidatePipeline(input);
   }
 

@@ -100,6 +100,21 @@ export function stripDisplayTitle(html: string | null | undefined): string | nul
 }
 
 /**
+ * One question to Wikipedia's or Wikidata's action API. THROWS when it wasn't answered: the request didn't
+ * get through, or the API reports an error, which it does with HTTP 200 (`{"error": {"code": …}}`), for
+ * example while it is busy. `meansNo` is the one error code that does answer the question.
+ */
+async function askMediaWiki(url: string, meansNo?: string) {
+  const res = await fetch(url, { headers: { "Api-User-Agent": UA } });
+  if (!res.ok) throw new Error(`Wikipedia lookup failed: ${res.status}`);
+  const data = await res.json();
+  const code: string | undefined = data?.error?.code;
+  if (code && code !== meansNo)
+    throw new Error(`Wikipedia lookup failed: ${code}`);
+  return data;
+}
+
+/**
  * Resolve a title to its canonical title + display title + QID in a SINGLE action-API
  * request — `action=query&prop=info|pageprops&inprop=displaytitle&
  * ppprop=wikibase_item&redirects=1&titles=…`. One request yields `pages[].title`
@@ -116,9 +131,7 @@ export async function resolvePage(title: string): Promise<ResolvedPage> {
     "?action=query&prop=info%7Cpageprops&inprop=displaytitle" +
     "&ppprop=wikibase_item&redirects=1" +
     `&titles=${encodeURIComponent(title)}&format=json&origin=*`;
-  const res = await fetch(url, { headers: { "Api-User-Agent": UA } });
-  if (!res.ok) throw new Error(`Wikipedia lookup failed: ${res.status}`);
-  const data = await res.json();
+  const data = await askMediaWiki(url);
   const pages = data?.query?.pages;
   if (!pages) return empty;
   const first = Object.values(pages)[0] as
@@ -153,9 +166,7 @@ export async function qidToTitle(qid: string): Promise<string | null> {
     "https://www.wikidata.org/w/api.php" +
     `?action=wbgetentities&ids=${encodeURIComponent(qid)}` +
     "&props=sitelinks&format=json&origin=*";
-  const res = await fetch(url, { headers: { "Api-User-Agent": UA } });
-  if (!res.ok) throw new Error(`Wikidata lookup failed: ${res.status}`);
-  const data = await res.json();
+  const data = await askMediaWiki(url, "no-such-entity");
   return data?.entities?.[qid]?.sitelinks?.enwiki?.title ?? null;
 }
 

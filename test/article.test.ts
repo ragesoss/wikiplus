@@ -415,6 +415,12 @@ describe("qidToTitle (AC20 — QID→title resolution path)", () => {
       })
     );
     expect(await qidToTitle("Q1")).toBeNull();
+    // Wikidata answers "there is no such item" with an error, but it is an answer.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ error: { code: "no-such-entity" } })))
+    );
+    expect(await qidToTitle("Q0")).toBeNull();
   });
 });
 

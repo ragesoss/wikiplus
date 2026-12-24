@@ -709,11 +709,53 @@ describe("A save that fails after its window closed (AC11, AC28)", () => {
     );
   });
 
-  it("opens the login prompt when the login ran out", async () => {
+  it("opens the login prompt when the login ran out, and says what is lost", async () => {
     await publishCloseAndFailWith({ digest: "AUTH_REQUIRED" });
     expect(
       await screen.findByRole("dialog", { name: "Log in again" }),
-    ).toBeInTheDocument();
+    ).toHaveTextContent(/your note wasn't saved/);
+  });
+
+  it("puts no login prompt over a note that is being written", async () => {
+    let fail!: (reason: unknown) => void;
+    store.toggleUpvote.mockReturnValue(
+      new Promise((_, reject) => (fail = reject)),
+    );
+    onPage([clip("1", "A clip")], [FIRST]);
+    render(<TopicView />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: /upvote/i }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Curate this clip: First suggestion",
+      }),
+    );
+    await userEvent.type(screen.getByRole("textbox"), "A note.");
+    await act(async () => fail({ digest: "AUTH_REQUIRED" }));
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(screen.getByRole("textbox")).toHaveFocus();
+    expect(await message()).toHaveTextContent(/Your session ended/);
+  });
+
+  it("is said for a delete too", async () => {
+    let fail!: (reason: unknown) => void;
+    store.deleteClip.mockReturnValue(
+      new Promise((_, reject) => (fail = reject)),
+    );
+    onPage([clip("1", "A clip")]);
+    render(<TopicView />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: /^Delete/ }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Delete clip" }));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await act(async () => fail(new Error("DB down")));
+    expect(await message()).toHaveTextContent(
+      "Couldn't delete that — please try again.",
+    );
+    expect(captions()).toContain("A clip");
   });
 });
 
@@ -1003,13 +1045,42 @@ describe('"No videos yet" is said only when it is true (AC8)', () => {
     expect(screen.queryByText("Finding videos…")).toBeNull();
   });
 
-  it("doesn't look forever when the search fails", async () => {
+  it("comes with a way to look again when the search didn't get through", async () => {
     withSearch();
     onPage([]);
-    store.suggestCandidates.mockRejectedValue(new Error("quota"));
+    store.suggestCandidates.mockRejectedValueOnce(new Error("quota"));
     render(<TopicView />);
     await waitFor(() => expect(none()).toBeInTheDocument());
     expect(screen.queryByText(/Finding videos|Looking for/)).toBeNull();
+    expect(
+      screen.getByText("We couldn't look for suggestions just now."),
+    ).toBeInTheDocument();
+
+    let searchEnds!: (found: Candidate[]) => void;
+    store.suggestCandidates.mockReturnValue(
+      new Promise((resolve) => (searchEnds = resolve)),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.getByText("Finding videos…")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "＋ Suggested videos" }),
+    ).toHaveFocus();
+    await act(async () => searchEnds([FIRST]));
+    expect(captions()).toEqual(["First suggestion"]);
+    expect(screen.queryByText(/couldn't look/)).toBeNull();
+  });
+
+  it("says nothing about a failed search when there is something to show", async () => {
+    withSearch();
+    onPage([clip("1", "A clip")]);
+    store.suggestCandidates.mockRejectedValue(new Error("quota"));
+    render(<TopicView />);
+    await play("A clip");
+    await waitFor(() =>
+      expect(screen.queryByText(/Finding videos|Looking for/)).toBeNull(),
+    );
+    expect(store.suggestCandidates).toHaveBeenCalled();
+    expect(screen.queryByText(/couldn't look/)).toBeNull();
   });
 
   it("isn't said of a topic whose videos all belong to a section", async () => {

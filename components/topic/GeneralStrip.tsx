@@ -76,6 +76,7 @@ export function GeneralStrip({
   topicHasVideos = false,
   untracked = false,
   onJoin,
+  onRetrySearch,
   bandRef,
 }: {
   topicTitle: string;
@@ -172,6 +173,8 @@ export function GeneralStrip({
   untracked?: boolean;
   /** Logged out: open the login prompt from the empty band. Absent → no button. */
   onJoin?: () => void;
+  /** The search for suggestions didn't get through; look again. Absent when it did. */
+  onRetrySearch?: () => void;
   bandRef?: (el: HTMLElement | null) => void;
 }) {
   // ── The three-state derivation (issue #60 §0). Two independent facts; no `mode`. ──
@@ -315,6 +318,7 @@ export function GeneralStrip({
                 signedIn={signedIn}
                 onAdd={onAdd}
                 onJoin={onJoin}
+                onRetrySearch={onRetrySearch}
               />
             )
           ))}
@@ -813,8 +817,8 @@ function FindMore({
 
 /**
  * What a reader can do about a band with nothing in it (docs/TOPIC_PAGE_DESIGN.md, "Empty state"). The
- * heading above has said that there are no videos, so this doesn't say it again. It also covers a
- * suggestion search that failed or ran out of quota: the reader sees the same honest band, never an error.
+ * heading above has said that there are no videos, so this doesn't say it again. If the search for
+ * suggestions didn't get through, there may be some after all: this says so, and offers to look again.
  */
 function NextStep({
   topicTitle,
@@ -822,15 +826,29 @@ function NextStep({
   signedIn,
   onAdd,
   onJoin,
+  onRetrySearch,
 }: {
   topicTitle: string;
   topicHasVideos: boolean;
   signedIn: boolean;
   onAdd: () => void;
   onJoin?: () => void;
+  onRetrySearch?: () => void;
 }) {
   return (
     <div className="pb-5">
+      {onRetrySearch && !topicHasVideos && (
+        <div className="flex flex-wrap items-center gap-x-3 text-sm">
+          <p>We couldn&apos;t look for suggestions just now.</p>
+          <button
+            type="button"
+            onClick={onRetrySearch}
+            className="inline-flex min-h-[44px] items-center font-bold underline"
+          >
+            Try again
+          </button>
+        </div>
+      )}
       <p className="mt-1.5 max-w-prose text-sm leading-relaxed">
         {topicHasVideos &&
           "Every video so far is tied to a section of the article. "}

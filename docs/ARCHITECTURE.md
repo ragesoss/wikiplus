@@ -605,7 +605,7 @@ video text); (b) the **distinct-keyword overlap scoring + deterministic tie-brea
 `matching.ts`, *generalized* to "score a query token-set against a candidate token-set"; (c) the
 **`matchReason` copy discipline** (name a keyword, never assert quality) with new article-side strings;
 and (d) the **pluggable-source shape** (`CandidateSource`/`RawCandidate` in `types.ts`) mirrored as a
-new `ArticleCandidateSource` plus the pipeline's **cache-with-TTL / no-key / silent-degrade posture**.
+new `ArticleCandidateSource` plus the pipeline's **cache-with-TTL / no-key / no-answer posture**.
 *Not* reused: the YouTube source (`youtube.ts`) and the section-placement logic (`placeCandidates()`),
 both specific to the topic→candidate direction. **Implementation is deferred;** only the architecture
 direction + the reuse boundary are committed here (see the v2 design spec §5 for the full REUSE/NEW
@@ -1544,9 +1544,11 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
   **`suggestCandidates({topicQid, topicTitle, sections, curatedVideoKeys})`** (returns the computed set,
   or **`null`** when no source is enabled — the no-key no-op). The key is read **only** from
   `process.env.NEXT_PUBLIC_YOUTUBE_API_KEY`; with it unset (every local/CI build) `isEnabled()` is
-  false, no call is made, nothing is cached, and the seam falls back to `listCandidates` (seeded/empty)
-  — and any source-side quota/network error is swallowed to `[]` (degrade to seeded/empty, never a
-  thrown error or error UI). The computed set is cached per QID in `localStorage`
+  false, no call is made, nothing is cached, and the seam falls back to `listCandidates` (seeded/empty).
+  **An answer and a failure are different things:** a source returns `[]` only when the provider found
+  nothing, and throws when it didn't answer (quota, network). The pipeline shows what the other sources
+  found, and throws if none answered; the page keeps what it has, and an empty band says so with a retry. A
+  set that misses a source's answer is never cached. A complete one is cached per QID in `localStorage`
   (`wikiplus.candidates.<QID>`, `{fetchedAt, candidates}`, 24h TTL, lazy refresh — the same shape as the
   eventual Redis cached set); dismissals persist to `wikiplus.dismissed_candidates` keyed `(topicQid,
   platform, videoId)` (mirrors the `dismissed_candidate` table). Orientation defaults to horizontal,

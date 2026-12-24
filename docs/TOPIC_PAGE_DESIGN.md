@@ -474,10 +474,13 @@ When a topic has nothing at all, the General band says so once and offers one ne
 - **Say it once.** The heading carries the message, so the line gives only the next step. There is no
   `UNCURATED` pill and no "auto-found candidates" line, because there are none; the wiki+ panel shows no
   "0"; and the rail isn't rendered.
-- **Say it only when it is true:** every read and every search has finished, none failed, and neither the
-  band nor the rail has a video. The suggestion search can start only once the article is here, so until
+- **Say it only when it is true:** the topic's videos were read, the search for suggestions has ended, and
+  neither the band nor the rail has a video. The search can start only once the article is here, so until
   both have finished the page is still looking. The rules are pure functions in
   `app/topic/loading-state.ts`.
+- **The search didn't get through** (offline, or YouTube's daily limit is used up). There may be suggestions
+  after all, so a line under the heading says so, "We couldn't look for suggestions just now.", with **Try
+  again**. A topic that has something to show doesn't mention it: suggestions are an extra.
 - **Every video belongs to a section.** A signed-in curator sees **＋ No general videos yet**, "Every
   video so far is tied to a section of the article.", and the same buttons. A reader sees no band.
 - **The article isn't in Wikidata.** See *When Wikipedia can't be reached*.
@@ -592,9 +595,10 @@ breakpoint crossing — only the next play re-evaluates — so a rehost never in
 
 ## Status message
 
-One floating message tells the reader what just happened (`components/topic/StatusMessage.tsx`). It is
-fixed to the window, so it is seen wherever the reader has scrolled. Give every such piece of news to it:
-a notice in the page's flow is out of view for most of the readers it is meant for.
+One floating message tells the reader what just happened (`components/topic/StatusMessage.tsx`), on a topic
+page and on a curator's own profile. It is fixed to the window, so it is seen wherever the reader has
+scrolled. Give every such piece of news to it: a notice in the page's flow is out of view for most of the
+readers it is meant for.
 
 | Type | Glyph | Bar | For |
 |---|---|---|---|
@@ -615,6 +619,9 @@ a notice in the page's flow is out of view for most of the readers it is meant f
 - **Which actions get one.** Publish, add, edit, delete, and remove confirm themselves here, because
   their window has closed. A control that shows its own result (the vote, Watch, Mark complete, the hero)
   speaks here only when it fails.
+- **Every save says how it ended**, also when its window was closed while it was running, and names what was
+  lost: "Couldn't publish. Your note wasn't saved." Report failures with `useSaveReport`
+  (`components/topic/useSaveReport.ts`), so every page says the same thing the same way.
 
 ### Undo for "Not relevant"
 
@@ -623,16 +630,28 @@ suggestion back where it was and removes the saved record. While that is being s
 nothing; if saving fails, the suggestion is hidden again, because the page always matches what is stored.
 Only the person who hid it can undo it. If someone else hid it too, it stays hidden and the message says
 so. Ctrl+Z (⌘Z) does the same while the button is showing, except in a text field or an open window.
+Undo always means the suggestion that was hidden last: hiding another one takes the message away at once.
 
 ### Keeping the reader's place
 
 - **Closing a player** changes nothing on the page, so focus goes back to the control that opened it.
+- **A player goes with its video**, whatever took it off the page.
 - **Removing a card** moves focus to the next card in the same list, or the one before it if it was the
-  last, so a curator can work through the strip or the rail without starting over.
+  last, so a curator can work through the strip, the rail, or their profile without starting over. A card
+  that an edit moves to another section counts as removed from its list.
 - **Removing a card from inside a player** moves focus to the General band heading. The card may be far
   from where the reader is, and the page shouldn't jump to it.
-- With no card or control left to go back to, focus goes to the General band heading.
+- With no card or control left to go back to, focus goes to the General band heading, or to the heading of
+  the profile's list.
 - None of these scroll the page, except to bring a neighboring card into view.
+
+Two rules for code that moves the focus:
+
+- **Move it only to rescue it.** By the time a save ends, the reader may be doing something else. The focus
+  moves only if the update takes the control that has it off the page. `useFocusRescue`
+  (`lib/ui/useFocusRescue.ts`) holds that rule. Call it just before the update.
+- **Ask `controlInUse()` which control was pressed** (`lib/ui/controlInUse.ts`), not
+  `document.activeElement`. Safari doesn't focus a button that is clicked or tapped.
 
 ## Windows that hold a note
 
@@ -644,11 +663,20 @@ asking (`components/topic/useNoteGuard.tsx`, `lib/ui/useLeaveWarning.ts`).
   **Discard**. Closing or reloading the tab brings up the browser's own question, on `/contribute` too. A
   form with nothing to lose closes at once.
 - **The cursor is the writer's.** A window sets its focus once, when it opens, and gives it back once,
-  when it closes. Neither one scrolls the page.
+  when it closes. Neither one scrolls the page. A lookup hands the cursor to the note only if it is still at
+  the link.
+- **One key press, one window.** When windows are on top of each other, only the top one answers the
+  keyboard (`lib/ui/openWindows.ts`).
 - **The link that was looked up is the link that is saved.** Editing the link field changes nothing until
-  that link is looked up too, and looking up another link keeps what is written.
+  that link is looked up too, and looking up another link keeps what is written. A link without its
+  `https://` is made whole first (`fullLink`, `lib/embed/facade.ts`).
 - **Enter looks the link up**, and pasting a recognized link looks it up at once.
-- **A save that fails after its window has closed** is reported in the status message.
+- **A lookup always ends.** One that couldn't even be sent offers **Try again** and **Add anyway**, like one
+  that found nothing.
+
+`/contribute` is a page, not a window, so a link or Back can leave it without a question. It keeps a form
+with a note in it for the tab instead (`lib/ui/useDraft.ts`), for the person who wrote it, until the clip is
+added.
 
 ## When a login runs out
 
@@ -661,6 +689,8 @@ then; say what will.
   `components/auth/SessionEndedNotice.tsx` above its buttons: the note is still here, and **Log in from a
   new tab ↗**. The tabs share the login, so the form then sends as it is. Logging in from the same tab
   would load a new page over the note.
+- **No login prompt opens over such a window.** Whatever else was refused in the meantime is said in the
+  status message.
 
 The words live in `lib/auth/microcopy.ts` (`AUTH_COPY.expired`). Browser code recognizes the refusal
 with `isAuthRequired` (`lib/auth/auth-error.ts`), never by the error's text.
@@ -679,8 +709,9 @@ on a weak connection, and "it didn't answer" is not "there is no such article".
 | The article isn't in Wikidata | The article, and "＋ No videos yet" with the reason: topics are keyed by their Wikidata ID, so there is nothing to attach a video to. No buttons, no Watch, no Mark complete. |
 
 `resolvePage` and `qidToTitle` (`lib/wiki/article.ts`) **throw** when Wikipedia or Wikidata doesn't
-answer, and return empty only when it answered that there is nothing. Every caller handles both. **Try
-again** shows the loading skeleton and moves focus to the page's main content.
+answer, and return empty only when it answered that there is nothing. An error inside an HTTP 200 answer is
+no answer. Every caller handles both. **Try again** shows the loading skeleton and moves focus to the page's
+main content.
 
 ## Data implications (already reflected in the clip model)
 
