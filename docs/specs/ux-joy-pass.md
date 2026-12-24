@@ -59,7 +59,8 @@ came for, which is the videos.
   curations. The footer links to recent curations, How it works, and About your data.
 - **AC4. Feeds say what they are.** `/recent` and `/watchlist` show their name on screen, link to each
   other, fit the window with no part of the video panel cut off, and have a visible control that moves
-  to the next curation.
+  to the next curation. In every window from 320 × 568 up, the whole video, some of its note, and that control
+  are in view together, also while a status message shows.
 
 ### Topic page
 - **AC5. First paint.** The server's HTML for a topic contains the site header and the loading
@@ -111,6 +112,9 @@ came for, which is the videos.
 - **AC28. The right words when a login runs out.** In a production build, an action taken after the
   login has run out opens the login prompt, and the write limit shows its calm notice. A form with a
   note in it stays open, keeps the note, and offers a way to log in from a new tab.
+- **AC42. A login that doesn't work isn't a dead end.** Cancelled, finished too late, or broken on the way: the
+  reader is back on the page they started it from, at the same spot and logged out, and a message says so. They
+  never see an error page of the login library.
 
 ### Curating
 - **AC15. Adding by link.** Pressing Enter in the link field looks the video up. Pasting a link we

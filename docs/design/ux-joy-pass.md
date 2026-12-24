@@ -106,6 +106,12 @@ scrolls and the video is never cut off:
   The end panel is one button all along: "Show more curations", "Loading more curations…", and, under
   "Couldn't load more curations.", "Try again".
 - Phones use the same order stacked: video, details, then the pinned row.
+- **Video, note, and Next share every window.** They sit side by side from 1,024 px, on a phone on its side, and
+  in any window clearly wider than it is tall (5:4). Everywhere else they are stacked, and then the video gives
+  way: it gets narrower, on its black stage, until 180 px are left for the note under a wide video and 120 px
+  under an upright one. It never gets shorter than 120 px. All of it counts from what the feed has left, so a
+  status message makes the video smaller and doesn't push "Next" out of the window. On a phone without a message
+  nothing changes: there is more room than that.
 - Loading, empty, error, and signed-out states keep their words and sit under the same name row.
 
 ## 4. Topic page
@@ -406,6 +412,25 @@ because the button itself shows the result.
 - **Every login button is ready again** for a reader who comes back from Wikipedia without logging in, or
   whose request to log in didn't get through. It doesn't stay on "Connecting…".
 
+**When a login doesn't work (AC42).** The design for logging in asks for an honest notice on the page where it
+was started (`wikimedia-oauth.md` §4), but nothing ever led there. The login library showed a page of its own
+instead: "Server error. There is a problem with the server configuration. Check the server logs for more
+information.", without a way back. Leaving Wikipedia's permission page open for 15 minutes was enough to get it.
+
+| What happened | Where the reader is | What they read |
+|---|---|---|
+| Wikipedia says no: the reader cancelled there | back on their page, at the same spot, logged out | ⓘ Login cancelled. You can try again whenever you're ready. |
+| Anything else: too late, Wikipedia or wiki+ out of order | the same | ! Couldn't sign in just now — please try again. |
+| The reader is logged in already: they went back to Wikipedia's page and approved again | the same, logged in | nothing |
+| The request for Wikipedia's page doesn't get through | still on their page | the second one: in the login prompt they pressed the button in, or else in the status message |
+
+- **In the status message,** also on pages that have none of their own. It stays until it is closed, or until the
+  reader goes to another page: unlike a lost note, it is no news there.
+- **"Try again" is the login button** in the header, or in the prompt that is open.
+- **A page that can't be found again** (the browser kept no trace of it) gives way to the home page.
+- `/contribute` looked for an error in its own address, where none ever arrived. It uses the message like every
+  other page.
+
 This replaces the earlier design for the three forms (`curate-add-persistence.md` §7.2,
 `clip-edit-delete.md` §8), which closed them.
 
@@ -437,7 +462,8 @@ closes nothing, so it can't close a loss that has only just come up.
 loss belongs to the app, not to a page: it shows on the page the reader is on by then, and stays through the
 next ones until they close it. A page that has no status message of its own gets one for this. No login prompt
 opens on the new page, because it wasn't asked for there; the message says that the session ended. Anything
-else that failed on a page the reader has left is not told: nothing they wrote is gone.
+else that failed on a page the reader has left is not told: nothing they wrote is gone. A page that brings a
+status message of its own when it has loaded takes the loss over, and with it the focus, if it was on the ✕.
 
 After the login ran out, the login prompt opens with these words and the button to log in. It keeps them while
 it is open: a second loss is added ("Your session ended, so your note on “*title*” wasn't saved, and your note
@@ -626,7 +652,11 @@ make it anything from 60 to 170 px tall.
 covers its last lines: by the desktop player's height, as it already is on a phone, and by a message's. Without
 it the article's attribution stays under the player, and the last section's button under the message. A feed
 fills the window exactly and never scrolls it, so it gives up that much height instead, and its "Next" stays in
-reach.
+reach. It ends above the message and begins below the header, so a control inside it needs no more room than
+12 px.
+
+**A field in a form** comes into view whole. The browser alone brings only the line with the cursor, and leaves
+the rest of a note field under the edge of the window or under a message.
 
 **When the window is too short for all of that**, the control comes first. A laptop shows a page in about 620 to
 700 px, and an upright video, the header, and a message can take more than that together. So the room at the
@@ -687,10 +717,10 @@ Wikipedia's own line breaks.
 
 ## 12. How it will be checked
 
-- New gallery scenes: the status message (hidden with Undo, and a failed vote), contents open on a phone,
-  videos that failed to load, Wikipedia out of reach, an article that isn't in Wikidata, the vote in the
-  phone player, and the curate window as it opens, with a half-written note, and after the login ran out.
-  The home and empty-topic scenes show their new state.
+- New gallery scenes: the status message (hidden with Undo, a failed vote, and a cancelled login), contents
+  open on a phone, videos that failed to load, Wikipedia out of reach, an article that isn't in Wikidata, the
+  vote in the phone player, and the curate window as it opens, with a half-written note, and after the login
+  ran out. The home and empty-topic scenes show their new state.
 - The same 66 captures and the same contrast, target-size, and position measurements as the review,
   run before and after.
 - The focus ring is measured, not judged by eye: every Tab stop on every page, both skins, phone and desktop,
