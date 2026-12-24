@@ -602,6 +602,10 @@ stands unchanged.
    there is no separate per-page header implementation. See `docs/specs/shared-header.md` +
    `docs/design/shared-header.md`.
 
+   **The account button never reaches the lockup.** Below `sm` a signed-in reader's avatar stands for their
+   name, on every host. From `sm` the name takes up to `8rem`, then ends in an ellipsis. The account menu begins
+   with the whole name.
+
    The **skin toggle** (`components/chrome/FooterSkinToggle.tsx`) is a small `light ↔ zine-dark`
    control that lives in **`SiteFooter`**, at the end of its row: Recent curations · How it works ·
    About your data · the toggle. It is a

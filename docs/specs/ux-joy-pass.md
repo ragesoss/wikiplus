@@ -172,6 +172,9 @@ came for, which is the videos.
   outside the window.
 - **AC40. Lost words are never lost quietly.** When a note or an edit isn't saved after its window has
   closed, the message names the video. A later success doesn't wipe it away.
+- **AC41. Long words and names fit.** However long a word is in a title, a note, a web address, or a name, it
+  stays in its box and the page keeps its width, from 320 px up. In the header, a reader's name never covers
+  the logo.
 
 ### Safety
 - **AC24. Nothing else breaks.** Type check, unit tests, end-to-end tests, and the build pass. No new

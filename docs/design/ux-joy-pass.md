@@ -71,8 +71,8 @@ no extra request.
 
 ### 3.3 Menu and footer (AC3)
 
-- **Account menu:** My curations · My watchlist · Recent curations · About your data · (divider) ·
-  Sign out.
+- **Account menu:** the reader's name (small, muted, not an item) · My curations · My watchlist · Recent
+  curations · About your data · (divider) · Sign out.
 - **Footer:** Recent curations · How it works · About your data · the skin toggle. The row wraps on
   phones. Each item is at least 24 px tall and spaced so taps don't collide.
 
@@ -622,6 +622,19 @@ that sends people on to any other site. Anything else leaves the name without a 
 A watch link is saved as an `https://` address without a user name in front of it. The platform's name on a
 card comes from the platform, not from the browser.
 
+### 10.3 Long words and names (AC41)
+
+A curator pastes a web address into a note, a video is titled with its file name, an article's title is one word
+of eighty letters. On a phone each of these made the page up to 800 px wider, or ran out of its card. A signed-in
+reader's name of about twelve letters or more was printed across the logo.
+
+- **Words** break at the edge of their box when there is no space to break at. Titles of two lines still end in
+  an ellipsis, and credits still take one line.
+- **Header.** Below 640 px the avatar stands for the name on every page, as it does on topic pages. From 640 px
+  the name shows up to 128 px of itself, then an ellipsis. The account menu begins with the whole name.
+- **Profile.** The heading shows the whole name, on as many lines as it takes.
+- **Feeds.** The topic's name takes the room that's left beside Previous and Next, which never shrink.
+
 ## 11. Every state, at a glance
 
 | Surface | Loading | Empty | Error | Populated |
@@ -644,3 +657,5 @@ card comes from the platform, not from the browser.
   is photographed with and without the focus. A stop passes when an area at least as large as a 2 px line
   around the control changes by 3:1 or more. A second run tabs forward and back through every page and
   measures how much of each focused control can be seen.
+- Every text that people or platforms supply is replaced by one very long word, on 18 screens at four widths,
+  and each line of it is compared with the boxes around it.

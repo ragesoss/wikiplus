@@ -706,6 +706,21 @@ ring it needs. It never styles a ring of its own: a utility loses to the page-wi
 - **A heading or region that a script focuses has no ring.** It is a landing spot, not a control.
 - **Measure, don't eyeball.** `e2e/keyboard-focus.spec.ts` tabs through a topic page and checks both rules.
 
+## Long words and names
+
+**Text from people and platforms can hold a word of any length, and no such word may widen the page or leave its
+box.** A web address in a note, a file name as a video's title, and an article title of eighty letters are all
+normal.
+
+- **Plain text needs nothing.** `body` sets `overflow-wrap: break-word`, so a long word breaks at the edge of its
+  block.
+- **A grid or a flex row has to be told that it may shrink.** Give a grid its columns: `grid-cols-1` can shrink,
+  and a bare `grid` takes the width of its longest word. Give the text in a flex row `min-w-0`, and a button
+  beside it `shrink-0`.
+- **A name in the header stays clear of the logo** (VISUAL_IDENTITY §10.1).
+- `e2e/long-words.spec.ts` puts a long address in place of every supplied text and checks each page at phone and
+  desktop width.
+
 ## Windows that hold a note
 
 The Curate, Add video, and Edit windows hold words the curator wrote. Nothing throws them away without
