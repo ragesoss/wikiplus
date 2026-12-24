@@ -264,6 +264,8 @@ because the button itself shows the result.
   prompt would throw the note away.
 - **Delete and moderator remove** have nothing to lose, so they close and the login prompt opens.
 
+- **`/contribute`** shows the same notice, and keeps the form on screen while there is a note in it.
+
 This replaces the earlier design for the three forms (`curate-add-persistence.md` §7.2,
 `clip-edit-delete.md` §8), which closed them.
 
@@ -300,10 +302,26 @@ the newest curation:
 
 - **Add by link (AC15).** Enter looks the link up. Pasting a recognized YouTube, TikTok, or Instagram
   link looks it up at once. The "Fetch details" button stays.
-- **Unsaved note (AC16).** If the note has text that isn't saved, then Esc, a click outside, ✕, and
-  Cancel show a panel inside the window: "Discard your note?" with **Keep writing** (focused) and
-  **Discard**. Esc inside the panel means keep writing. An untouched form closes as it does today. In
-  the edit window, only a changed note counts.
+- **Unsaved note (AC16).** If the note has text that isn't saved, then Esc, a click outside, ✕, Cancel,
+  and the browser's Back show a panel over the window, with the note still visible behind it. The
+  buttons are **Keep writing** (focused) and **Discard**. Esc or a click outside means keep writing, and
+  puts the cursor back in the note. An untouched form closes as it does today.
+
+  | Window | Question | Line below it |
+  |---|---|---|
+  | Curate, Add | Discard your note? | It isn't published yet, and closing this window deletes it. |
+  | Edit, note changed | Discard your changes? | Your published note stays as it is. |
+
+  Closing or reloading the tab brings up the browser's own question. Back is held where the browser
+  allows a page to hold it; elsewhere it works as it does today. Looking up another link in the add
+  window keeps what is written. Closing the window while the note is being saved asks nothing, because
+  the note is already on its way. If that save then fails, the status message says so: "Couldn't publish.
+  Your note wasn't saved."
+- **The link that was looked up is the link that is saved.** Editing the link field after a lookup
+  doesn't change the video being added until that link is looked up too.
+- **The cursor (AC29).** A window sets its focus once, when it opens, and gives it back once, when it
+  closes. Neither one scrolls the page.
+- **Window title bar.** Every window has the same one, with a 44 px ✕.
 - **Phone player (AC17).** The Curate panel on a curated video shows "Found this useful?" and the
   upvote control at 44 px.
 

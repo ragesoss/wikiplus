@@ -31,6 +31,7 @@ came for, which is the videos.
 | Closing a video on a phone loses your place. | A video played 4,008 px down the page: closing it scrolled the page up to 610 px. |
 | Videos wait in a queue. | A topic makes four server requests, one after another, before its first video can show: 871 ms on a connection with a 150 ms round trip. |
 | The article is rebuilt while you read it. | Scrolling a long article past 40 steps rebuilt 19,638 page elements. Selected text was lost, a wide table snapped back to its first column, and pressing Tab at the end of a section went back to the start of that section, so a keyboard reader could never leave it. |
+| A half-written note loses its cursor. | Start a note in "Add a video", look at the video in another tab, come back, and keep typing: the rest of the sentence goes into the link field. |
 | When a login runs out, the site gives the wrong advice. | Every action says "please try again", which can't work. The login prompt and the "too fast" notice written for these cases never appear in production, because the server's error arrives there without its name or text. |
 
 ## 2. Who gains what
@@ -104,7 +105,9 @@ came for, which is the videos.
 - **AC15. Adding by link.** Pressing Enter in the link field looks the video up. Pasting a link we
   recognize looks it up without another click.
 - **AC16. Notes are safe.** Closing the curate, add, or edit window with an unsaved note asks before
-  discarding it.
+  discarding it, and so does leaving the page. Looking up another link keeps the note.
+- **AC29. The cursor stays put.** While a window is open, nothing but the reader moves the focus in it:
+  not a page update, and not coming back from another tab.
 - **AC17. Phone player.** For a signed-in reader, the Curate panel on a curated video has a working
   upvote.
 
