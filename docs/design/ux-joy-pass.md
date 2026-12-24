@@ -154,7 +154,8 @@ When a topic has no videos and no suggestions, and the search for them has finis
 | Signed in | ＋ No videos yet | Search a platform, or add one by link. | Search TikTok ↗ · Search YouTube ↗ · **＋ Add video** |
 
 - The heading says it, so the line doesn't say it again.
-
+- Until the page knows whether somebody is signed in, only the heading shows. Nobody who is signed in sees
+  an invitation to log in, and the login button in the header waits in the same way.
 - The "uncurated" label and the "auto-found candidates" line don't appear, because there are none.
 - The overview card drops its "0 uncurated videos" box and keeps "Watch topic".
 - The side column no longer repeats the message. With nothing in it, it isn't there at all.
