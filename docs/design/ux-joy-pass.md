@@ -263,13 +263,19 @@ loading it from Wikipedia a second time.
   the browser.
 - **The page holds the place while it settles.** Videos, pictures, and the cards above can arrive later and
   push the text down. The page corrects for that until the reader does anything (scrolls, taps, presses a
-  key), and for five seconds at most. A reader who has moved on is never moved back.
+  key), and for five seconds at most once the text is there. A reader who has moved on is never moved back.
 - **The last six topics stay in memory** in this tab, so going back to one shows it at once and asks
   Wikipedia for nothing. Its videos are read again, because they may have changed.
+- **The wordmark opens the home page inside the app,** as the other links do. On the baseline it loads the
+  whole app again, which is slower and would empty that memory.
+- **An address that needs correcting loads its article once.** `/topic/photosynthesis/` becomes
+  `/topic/Photosynthesis/`. On the baseline that takes two lookups and downloads the article twice, and it
+  is what typing a name in lower case into the search leads to.
+- **A feed asks for enough videos to reach the one that was in the window,** in one go, up to 120.
 - **Logging in** comes back to the same place too. "You'll come right back to this page" should mean the
   spot, not the top of it.
-- A place that can't be found (the section is gone, or the feed no longer has the video) falls back to the
-  height, or to the start of the feed.
+- A place that can't be found (the section is gone, the feed no longer has the video, or it is further down
+  than that) falls back to the height, or to the start of the feed.
 
 ## 5. Knowing what happened
 
