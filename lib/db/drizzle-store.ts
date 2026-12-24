@@ -9,6 +9,7 @@ import {
   eq,
   inArray,
   isNull,
+  lt,
   ne,
   or,
   sql,
@@ -602,19 +603,19 @@ export class DrizzleDataStore implements DataStore {
     // (a forged or cross-store cursor — `Number(i)` would be NaN, which Postgres rejects as an
     // invalid integer) DROPS the tiebreak branch and uses the `created_at < t` boundary alone —
     // a safe degrade that never sends NaN to the query (DEF-1).
+    // `lt` and `eq` write the date the way the column does. A bare `sql` template hands it over as it is,
+    // which the production driver refuses and the in-memory test database accepts.
     const idTiebreak = Number(cursor?.i);
-    const where = cursor
+    const boundary = cursor && new Date(cursor.t);
+    const where = boundary
       ? and(
           visible,
           Number.isInteger(idTiebreak)
             ? or(
-                sql`${clip.createdAt} < ${new Date(cursor.t)}`,
-                and(
-                  sql`${clip.createdAt} = ${new Date(cursor.t)}`,
-                  sql`${clip.id} < ${idTiebreak}`
-                )
+                lt(clip.createdAt, boundary),
+                and(eq(clip.createdAt, boundary), lt(clip.id, idTiebreak))
               )
-            : sql`${clip.createdAt} < ${new Date(cursor.t)}`
+            : lt(clip.createdAt, boundary)
         )
       : visible;
 
@@ -775,14 +776,19 @@ export class DrizzleDataStore implements DataStore {
         providerVideoId: input.videoId,
         contributorId: attributedId,
       })
-      // Idempotent on the (topic, provider, provider_video_id) unique identity (AC5):
-      // re-dismissing the same candidate is a no-op, not a duplicate-key error.
-      .onConflictDoNothing({
+      // One record per candidate, whoever dismisses it and however often (AC5). A second person's dismissal
+      // makes the record nobody's own, so that neither of them can take back what the other hid too.
+      .onConflictDoUpdate({
         target: [
           dismissedCandidate.topicId,
           dismissedCandidate.provider,
           dismissedCandidate.providerVideoId,
         ],
+        set: { contributorId: null },
+        setWhere:
+          attributedId === null
+            ? undefined
+            : ne(dismissedCandidate.contributorId, attributedId),
       });
   }
 
@@ -809,7 +815,7 @@ export class DrizzleDataStore implements DataStore {
     await this.db
       .delete(dismissedCandidate)
       .where(and(thisCandidate, eq(dismissedCandidate.contributorId, ownerId)));
-    // A record that survives belongs to someone else, and the candidate stays hidden.
+    // A record that survives isn't this person's own, and the candidate stays hidden.
     const remaining = await this.db
       .select({ id: dismissedCandidate.id })
       .from(dismissedCandidate)

@@ -230,9 +230,9 @@ describe("backfillInstagramPlaceholders — bound + scope (AC6)", () => {
     );
     const other = await addClipAction(
       placeholderReel({
-        platform: "other",
-        platformLabel: "Video",
-        watchUrl: "https://example.com/v",
+        platform: "youtube",
+        platformLabel: "YouTube",
+        watchUrl: "https://youtu.be/sQK3Yr4Sc_k",
       }),
       true
     );

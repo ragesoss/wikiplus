@@ -32,11 +32,13 @@ export function parseVideoUrl(raw: string): ParsedVideo | null {
   } catch {
     return null;
   }
+  // The link becomes the address of a "watch it there" link, so it has to be a web page.
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
   const host = url.hostname.replace(/^www\./, "");
 
   // YouTube
   if (host === "youtu.be") {
-    const id = url.pathname.slice(1);
+    const id = url.pathname.split("/")[1];
     if (id) return youtube(id);
   }
   if (host === "youtube.com" || host === "m.youtube.com") {
@@ -129,7 +131,9 @@ export function instagramThumbnailPath(code: string): string {
   return `${process.env.NEXT_PUBLIC_BASE_PATH || ""}/api/thumb/instagram/${code}`;
 }
 
-function youtube(id: string): ParsedVideo {
+/** Only YouTube's own alphabet, so nothing else reaches the player's or the picture's address. */
+function youtube(id: string): ParsedVideo | null {
+  if (!/^[A-Za-z0-9_-]+$/.test(id)) return null;
   return {
     platform: "youtube",
     videoId: id,

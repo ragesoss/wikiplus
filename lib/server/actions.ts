@@ -4,6 +4,7 @@ import { DrizzleDataStore } from "@/lib/db/drizzle-store";
 import type {
   Clip,
   ContributorClip,
+  Orientation,
   Platform,
   PublicContributor,
   RecentCurationsPage,
@@ -20,7 +21,7 @@ import { requireContributor } from "@/lib/auth/require-session";
 import { checkWriteRateLimit, recordWriteEvent } from "@/lib/auth/rate-limit";
 import { isModeratorContributor } from "@/lib/auth/moderators";
 import { getDb } from "@/lib/db/client";
-import { parseVideoUrl } from "@/lib/embed/facade";
+import { trustedMedia } from "@/lib/embed/clip-media";
 
 // The server data-access boundary (issue #45 — deliverable 1/4).
 //
@@ -61,9 +62,9 @@ function store(): DrizzleDataStore {
 
 // ── Input validation on the write boundary ──────────────────────────────────────────────
 // Cheap server-side guards that run alongside the auth gate + rate limit above: a length cap on
-// free text so a write can't store absurd blobs, and a closed-set guard so the curation enums
+// free text so a write can't store absurd blobs, a closed-set guard so the curation enums
 // (stance / accuracy / platform) can't be poisoned with out-of-vocabulary values that would
-// break chip rendering downstream.
+// break chip rendering downstream, and the server's own say in what a clip plays, shows, and links to.
 
 /** Max length for free-text fields (`context_note`, `caption`). A sane cap, not a UX limit. */
 const MAX_TEXT = 5000;
@@ -78,8 +79,9 @@ const MAX_MODIFIER = 512;
 
 const STANCES = new Set<string>(STANCE_ORDER);
 const ACCURACY = new Set<string>(ACCURACY_ORDER);
-// The closed `Platform` enum (lib/data/types.ts). `parseVideoUrl` only ever yields these.
+// The closed `Platform` and `Orientation` enums (lib/data/types.ts).
 const PLATFORMS = new Set<Platform>(["youtube", "tiktok", "instagram", "other"]);
+const ORIENTATIONS = new Set<Orientation>(["vertical", "horizontal"]);
 
 function capText(value: string, field: string): string {
   if (value.length > MAX_TEXT) {
@@ -95,7 +97,11 @@ function capModifier(value: string, field: string): string {
   return value;
 }
 
-/** Closed-set + length-cap guard for an incoming clip add (the public `addClip` boundary). */
+/**
+ * The clip to save, from what the browser sent (the public `addClip` boundary): closed sets, length caps,
+ * and only the addresses `trustedMedia` lets through. A starting vote count, a date label, and color classes
+ * belong to the seed data, so they are dropped here.
+ */
 function validateClipInput(
   input: Omit<Clip, "id" | "createdAt">
 ): Omit<Clip, "id" | "createdAt"> {
@@ -109,6 +115,12 @@ function validateClipInput(
     capModifier(input.sectionSlug, "sectionSlug");
   if (input.sectionLabel !== undefined)
     capModifier(input.sectionLabel, "sectionLabel");
+  capModifier(input.platformLabel, "platformLabel");
+  capModifier(input.creator.handle, "creator.handle");
+  capModifier(input.creator.name, "creator.name");
+  capText(input.watchUrl, "watchUrl");
+  capText(input.thumbnailUrl ?? "", "thumbnailUrl");
+  capText(input.creator.url ?? "", "creator.url");
   if (!STANCES.has(input.stance)) {
     throw new Error(`Unknown stance: ${input.stance}`);
   }
@@ -118,22 +130,34 @@ function validateClipInput(
   if (!PLATFORMS.has(input.platform)) {
     throw new Error(`Unknown platform: ${input.platform}`);
   }
-  if (input.platform === "instagram") {
-    // An Instagram clip plays in-app, so its iframe source and its thumbnail redirect path are
-    // re-derived server-side from the watch URL (fixed www.instagram.com origin + a validated
-    // shortcode) — a client can never choose what an Instagram clip frames or shows.
-    const parsed = parseVideoUrl(input.watchUrl);
-    if (!parsed || parsed.platform !== "instagram") {
-      throw new Error("Unrecognized Instagram link.");
-    }
-    return {
-      ...input,
-      watchUrl: parsed.canonicalUrl ?? input.watchUrl,
-      embedUrl: parsed.embedUrl,
-      thumbnailUrl: parsed.thumbnailUrl,
-    };
+  if (!ORIENTATIONS.has(input.orientation)) {
+    throw new Error(`Unknown orientation: ${input.orientation}`);
   }
-  return input;
+  const media = trustedMedia(input);
+  if (!media) throw new Error(`Unrecognized ${input.platformLabel} link.`);
+  return {
+    ...input,
+    ...media,
+    upvotes: undefined,
+    curatedAt: undefined,
+    thumbGrad: undefined,
+  };
+}
+
+/** The one suggestion a dismissal, or its undo, is about. */
+function validateSuggestion(input: {
+  topicQid: string;
+  platform: string;
+  videoId: string;
+}) {
+  const { topicQid, platform, videoId } = input;
+  if (typeof topicQid !== "string" || typeof videoId !== "string" || !videoId) {
+    throw new Error("That names no suggestion.");
+  }
+  if (!PLATFORMS.has(platform as Platform)) {
+    throw new Error(`Unknown platform: ${platform}`);
+  }
+  return { topicQid, platform, videoId: capModifier(videoId, "videoId") };
 }
 
 /** Length-cap guard for an incoming topic upsert (the public `upsertTopic` boundary). */
@@ -754,7 +778,7 @@ export async function recordDismissalAction(input: {
   // pure-read check, the event recorded after the dismissal lands.
   const db = getDb();
   await checkWriteRateLimit(db, contributorId);
-  await store().recordDismissal(input, contributorId);
+  await store().recordDismissal(validateSuggestion(input), contributorId);
   await recordWriteEvent(db, contributorId, "dismiss");
 }
 
@@ -762,8 +786,8 @@ export async function recordDismissalAction(input: {
  * Undo a "Not relevant" (docs/TOPIC_PAGE_DESIGN.md, "Status message"). The gate→limit→write contract of
  * every other counted write applies: an anonymous or expired caller is rejected before any DB touch, and
  * an over-cap caller changes nothing. The store removes the record only where it belongs to the signed-in
- * contributor, so one person can never bring back what another hid. Resolves `false` when someone else's
- * record still hides the candidate.
+ * contributor alone, so one person can never bring back what another hid. Resolves `false` when the
+ * candidate stays hidden.
  */
 export async function undoDismissalAction(input: {
   topicQid: string;
@@ -773,7 +797,10 @@ export async function undoDismissalAction(input: {
   const { contributorId } = await requireContributor();
   const db = getDb();
   await checkWriteRateLimit(db, contributorId);
-  const restored = await store().undoDismissal(input, contributorId);
+  const restored = await store().undoDismissal(
+    validateSuggestion(input),
+    contributorId
+  );
   await recordWriteEvent(db, contributorId, "undismiss");
   return restored;
 }

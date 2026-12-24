@@ -18,6 +18,11 @@ describe("parseVideoUrl — YouTube (AC11 youtube-nocookie embed)", () => {
     );
   });
 
+  it("parses a youtu.be link with a slash after the video", () => {
+    const p = parseVideoUrl("https://youtu.be/sQK3Yr4Sc_k/?si=x");
+    expect(p?.videoId).toBe("sQK3Yr4Sc_k");
+  });
+
   it("parses a watch?v= link", () => {
     const p = parseVideoUrl("https://www.youtube.com/watch?v=CMiPYHNNg28");
     expect(p?.platform).toBe("youtube");
@@ -94,6 +99,15 @@ describe("parseVideoUrl — rejection (AC18 error state)", () => {
 
   it("returns null for a YouTube URL with no video id", () => {
     expect(parseVideoUrl("https://www.youtube.com/")).toBeNull();
+  });
+
+  it.each([
+    "javascript://www.youtube.com/watch?v=sQK3Yr4Sc_k%0aalert(1)",
+    "ftp://www.youtube.com/watch?v=sQK3Yr4Sc_k",
+    "https://www.youtube.com/watch?v=../../login",
+    "https://youtu.be/%22onload=alert(1)",
+  ])("returns null for %s", (link) => {
+    expect(parseVideoUrl(link)).toBeNull();
   });
 });
 

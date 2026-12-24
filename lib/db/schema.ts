@@ -310,7 +310,7 @@ export const dismissedCandidate = pgTable(
       .references(() => topic.id, { onDelete: "cascade" }),
     provider: text("provider").notNull(), // platform: youtube | tiktok | …
     providerVideoId: text("provider_video_id").notNull(),
-    /** Who dismissed it; nullable in B (interim stub attribution, AC13). */
+    /** The one person who dismissed it, and may take that back. Null once a second person did too. */
     contributorId: integer("contributor_id").references(() => contributor.id, {
       onDelete: "set null",
     }),

@@ -84,13 +84,33 @@ describe("undoing 'Not relevant'", () => {
   it("leaves someone else's record alone and says the suggestion is still hidden", async () => {
     await recordDismissalAction(VIDEO);
     await signInAs("Grace", "sub-grace");
-    await recordDismissalAction(VIDEO); // Ada's record already covers it, so this adds nothing
+    await recordDismissalAction(VIDEO); // still one record, but it is no longer Ada's alone
 
     expect(await undoDismissalAction(VIDEO)).toBe(false);
 
     const rows = await records();
     expect(rows).toHaveLength(1);
     expect(await dismissedKeysAction(QID)).toEqual(["youtube:v1"]);
+  });
+
+  it("still works after you hid the same suggestion twice", async () => {
+    await recordDismissalAction(VIDEO);
+    await recordDismissalAction(VIDEO); // from another tab
+    expect(await undoDismissalAction(VIDEO)).toBe(true);
+    expect(await records()).toHaveLength(0);
+  });
+
+  it.each<[string, unknown]>([
+    ["no video", { topicQid: QID, platform: "youtube" }],
+    ["an empty video", { ...VIDEO, videoId: "" }],
+    ["a video that isn't text", { ...VIDEO, videoId: { v: 1 } }],
+    ["a video as long as a book", { ...VIDEO, videoId: "v".repeat(600) }],
+    ["a platform we don't know", { ...VIDEO, platform: "myspace" }],
+    ["no topic", { platform: "youtube", videoId: "v1" }],
+  ])("a dismissal that names %s is refused", async (_, input) => {
+    await expect(recordDismissalAction(input as typeof VIDEO)).rejects.toThrow();
+    await expect(undoDismissalAction(input as typeof VIDEO)).rejects.toThrow();
+    expect(await records()).toHaveLength(0);
   });
 
   it("touches only the named suggestion, on the named topic", async () => {
