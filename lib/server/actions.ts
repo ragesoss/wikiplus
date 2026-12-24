@@ -22,6 +22,7 @@ import { checkWriteRateLimit, recordWriteEvent } from "@/lib/auth/rate-limit";
 import { isModeratorContributor } from "@/lib/auth/moderators";
 import { getDb } from "@/lib/db/client";
 import { trustedMedia } from "@/lib/embed/clip-media";
+import { PLATFORM_LABEL } from "@/lib/embed/facade";
 
 // The server data-access boundary (issue #45 — deliverable 1/4).
 //
@@ -115,7 +116,6 @@ function validateClipInput(
     capModifier(input.sectionSlug, "sectionSlug");
   if (input.sectionLabel !== undefined)
     capModifier(input.sectionLabel, "sectionLabel");
-  capModifier(input.platformLabel, "platformLabel");
   capModifier(input.creator.handle, "creator.handle");
   capModifier(input.creator.name, "creator.name");
   capText(input.watchUrl, "watchUrl");
@@ -134,7 +134,8 @@ function validateClipInput(
     throw new Error(`Unknown orientation: ${input.orientation}`);
   }
   const media = trustedMedia(input);
-  if (!media) throw new Error(`Unrecognized ${input.platformLabel} link.`);
+  if (!media)
+    throw new Error(`Unrecognized ${PLATFORM_LABEL[input.platform]} link.`);
   return {
     ...input,
     ...media,
@@ -160,11 +161,29 @@ function validateSuggestion(input: {
   return { topicQid, platform, videoId: capModifier(videoId, "videoId") };
 }
 
-/** Length-cap guard for an incoming topic upsert (the public `upsertTopic` boundary). */
-function validateTopicInput(input: Topic): Topic {
-  capText(input.title ?? "", "title");
-  if (input.description) capText(input.description, "description");
-  return input;
+/** Titles on Wikipedia are at most this long. */
+const MAX_TITLE = 255;
+
+/**
+ * The topic record to make or to bring up to date, if it can be one (the public `upsertTopic` boundary). The
+ * title is what the browser says it is. A wrong one lasts until the next signed-in reader opens the topic,
+ * whose page saves the article's own.
+ */
+function validateTopicInput({ qid, title, description }: Topic): Topic {
+  if (typeof qid !== "string" || !/^Q[1-9]\d{0,14}$/.test(qid)) {
+    throw new Error("A topic is saved under its Wikidata ID.");
+  }
+  if (typeof title !== "string" || !title.trim()) {
+    throw new Error("A topic is saved with its title.");
+  }
+  if (title.length > MAX_TITLE) {
+    throw new Error(`title exceeds the ${MAX_TITLE}-character limit.`);
+  }
+  return {
+    qid,
+    title: title.trim(),
+    description: description && capText(description, "description"),
+  };
 }
 
 // ── Topics ───────────────────────────────────────────────────────────────────────────

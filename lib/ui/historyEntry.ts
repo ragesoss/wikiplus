@@ -32,6 +32,11 @@ function placeFromLogin() {
 
 if (typeof window !== "undefined") {
   arrival = placeFromLogin();
+  // Back from the login page without logging in, to this page just as it was left: it is still at the place,
+  // and a later visit isn't a return from the login.
+  window.addEventListener("pageshow", ({ persisted }) => {
+    if (persisted) placeFromLogin();
+  });
 
   window.addEventListener(
     "click",

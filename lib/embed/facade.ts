@@ -66,7 +66,7 @@ export function parseVideoUrl(raw: string): ParsedVideo | null {
 
   // TikTok
   if (host === "tiktok.com") {
-    const m = url.pathname.match(/\/video\/(\d+)/);
+    const m = url.pathname.match(/^\/(?:@[^/]*\/)?video\/(\d+)/);
     if (m) {
       // The canonical `@handle` segment of the share URL (D1) — the real platform handle, used in
       // precedence over the author-name derivation for the resolved credit (C10).

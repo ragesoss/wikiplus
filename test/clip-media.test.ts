@@ -56,6 +56,7 @@ describe("trustedMedia", () => {
     expect(
       trustedMedia({ ...YOUTUBE, thumbnailUrl: "https://evil.example/x.gif" }),
     ).toEqual({
+      platformLabel: "YouTube",
       watchUrl: YOUTUBE.watchUrl,
       embedUrl: "https://www.youtube-nocookie.com/embed/sQK3Yr4Sc_k",
       thumbnailUrl: "https://i.ytimg.com/vi/sQK3Yr4Sc_k/hqdefault.jpg",
@@ -65,6 +66,7 @@ describe("trustedMedia", () => {
 
   it("keeps TikTok's own picture, which its links don't give", () => {
     expect(trustedMedia(TIKTOK)).toEqual({
+      platformLabel: "TikTok",
       watchUrl: TIKTOK.watchUrl,
       embedUrl: "https://www.tiktok.com/embed/v2/7242553660062944558",
       thumbnailUrl: TIKTOK.thumbnailUrl,
@@ -94,8 +96,16 @@ describe("trustedMedia", () => {
     "https://youtube.com.evil.example/@crashcourse",
     "https://notyoutube.com/@crashcourse",
     "https://www.tiktok.com/@crashcourse", // another platform's
+    // On YouTube, but not a creator's page. The first two lead on to any other site.
+    "https://www.youtube.com/redirect?q=https%3A%2F%2Fevil.example",
+    "https://www.youtube.com/attribution_link?u=https%3A%2F%2Fevil.example",
+    "https://www.youtube.com/@crashcourse/../redirect?q=https%3A%2F%2Fevil.example",
+    "https://accounts.youtube.com/@crashcourse",
+    "https://www.youtube.com/",
+    YOUTUBE.watchUrl,
     "javascript:alert(1)",
     "//evil.example",
+    "",
   ])("leaves out a credit link to %j", (url) => {
     const media = trustedMedia({
       ...YOUTUBE,
@@ -105,11 +115,57 @@ describe("trustedMedia", () => {
   });
 
   it.each([
+    [YOUTUBE, "https://youtube.com/@crashcourse", ""],
+    [YOUTUBE, "https://www.youtube.com/channel/UCX6b17PVsYBQ0ip5gyeme-Q", ""],
+    [YOUTUBE, "https://www.youtube.com/c/crashcourse", ""],
+    [YOUTUBE, "https://www.youtube.com/user/crashcourse", ""],
+    [YOUTUBE, "https://www.youtube.com/@%D0%9A%D0%BE%D1%82", ""],
+    [YOUTUBE, "https://www.youtube.com/@crashcourse", "?si=abc&q=evil#top"],
+    [TIKTOK, "https://www.tiktok.com/@dr.christinacosta", "?lang=en"],
+    [
+      {
+        ...YOUTUBE,
+        platform: "instagram",
+        watchUrl: "https://www.instagram.com/reel/C9xYz_1-Ab/",
+      } as const,
+      "https://www.instagram.com/tailbitpets/",
+      "?utm_source=ig_embed",
+    ],
+  ])("links a credit to the creator's own page: %#", (video, page, rest) => {
+    const media = trustedMedia({
+      ...video,
+      creator: { ...video.creator, url: page + rest },
+    });
+    expect(media?.creator.url).toBe(page);
+  });
+
+  it.each([
+    ["http://www.youtube.com/watch?v=sQK3Yr4Sc_k", YOUTUBE.watchUrl],
+    [
+      "https://bank.example@www.youtube.com/watch?v=sQK3Yr4Sc_k",
+      YOUTUBE.watchUrl,
+    ],
+    // The moment the video starts at is part of what the curator chose.
+    [`${YOUTUBE.watchUrl}&t=30s`, `${YOUTUBE.watchUrl}&t=30s`],
+  ])("saves the watch link %j as %j", (watchUrl, saved) => {
+    expect(trustedMedia({ ...YOUTUBE, watchUrl })?.watchUrl).toBe(saved);
+  });
+
+  it("refuses a TikTok address that only has a video's number somewhere in it", () => {
+    const watchUrl =
+      "https://www.tiktok.com/link/v2/video/123?target=https%3A%2F%2Fevil.example";
+    expect(trustedMedia({ ...TIKTOK, watchUrl })).toBeNull();
+  });
+
+  it.each([
     ["a page that isn't a video", "https://www.youtube.com/@crashcourse"],
     ["another site", "https://evil.example/watch?v=sQK3Yr4Sc_k"],
     ["another platform", TIKTOK.watchUrl],
     ["a script", "javascript://youtube.com/watch?v=sQK3Yr4Sc_k%0aalert(1)"],
-    ["a video id that is a path", "https://youtube.com/watch?v=..%2F..%2Flogin"],
+    [
+      "a video id that is a path",
+      "https://youtube.com/watch?v=..%2F..%2Flogin",
+    ],
     ["nothing", ""],
   ])("refuses a link that leads to %s", (_, watchUrl) => {
     expect(trustedMedia({ ...YOUTUBE, watchUrl })).toBeNull();
@@ -169,7 +225,10 @@ describe("addClipAction", () => {
     ["a link to no video", { watchUrl: "https://evil.example/" }],
     ["another platform's name", { platform: "tiktok" }],
     ["a shape that doesn't exist", { orientation: "round" as "vertical" }],
-    ["a credit as long as a book", { creator: { ...clip.creator, name: "x".repeat(600) } }],
+    [
+      "a credit as long as a book",
+      { creator: { ...clip.creator, name: "x".repeat(600) } },
+    ],
   ])("saves nothing with %s", async (_, wrong) => {
     await expect(
       addClipAction({ ...clip, topicQid: QID, ...wrong }, true),

@@ -1,0 +1,141 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { findOrCreateContributor } from "@/lib/auth/contributor";
+import type { Db } from "@/lib/db/client";
+import { _resetStubContributorCache } from "@/lib/db/drizzle-store";
+import type { Topic } from "@/lib/data/types";
+import { trustedMedia } from "@/lib/embed/clip-media";
+import { makeTestDb, type TestDb } from "./helpers/pglite-db";
+
+// What a signed-in browser can store that other readers then see (docs/specs/ux-joy-pass.md AC32, AC35),
+// against the real Server Actions on in-memory Postgres.
+
+let currentDb: Db;
+let currentSession: {
+  user: { contributorId: number; username: string };
+} | null = null;
+vi.mock("@/lib/db/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/db/client")>();
+  return { ...actual, getDb: () => currentDb };
+});
+vi.mock("@/lib/auth/config", () => ({ auth: async () => currentSession }));
+
+import {
+  addClipAction,
+  getTopicAction,
+  listClipsAction,
+  upsertTopicAction,
+} from "@/lib/server/actions";
+
+const QID = "Q146";
+let h: TestDb;
+
+async function signInAs(username: string) {
+  const { contributorId, handle } = await findOrCreateContributor(
+    { subject: `sub-${username}`, username, email: null },
+    h.db,
+  );
+  currentSession = { user: { contributorId, username: handle } };
+}
+beforeEach(async () => {
+  _resetStubContributorCache();
+  h = await makeTestDb();
+  currentDb = h.db;
+  await signInAs("Ada");
+  await upsertTopicAction({ qid: QID, title: "Cat", description: "A pet" });
+});
+afterEach(async () => {
+  currentSession = null;
+  await h.close();
+});
+
+const EVIL = encodeURIComponent("https://evil.example/");
+describe("a credit link that leads to another site by way of the platform (AC35)", () => {
+  it.each([
+    [
+      "youtube",
+      "https://www.youtube.com/watch?v=sQK3Yr4Sc_k",
+      `https://www.youtube.com/redirect?q=${EVIL}`,
+    ],
+    [
+      "instagram",
+      "https://www.instagram.com/reel/C1a2b3c4d5e/",
+      `https://l.instagram.com/?u=${EVIL}`,
+    ],
+    [
+      "tiktok",
+      "https://www.tiktok.com/@a/video/7242553660062944558",
+      `https://www.tiktok.com/link/v2?aid=1988&target=${EVIL}`,
+    ],
+  ] as const)("is left out: %s", (platform, watchUrl, url) => {
+    const media = trustedMedia({
+      platform,
+      watchUrl,
+      thumbnailUrl: undefined,
+      creator: { handle: "@a", name: "A", platform, url },
+    });
+    expect(media).not.toBeNull();
+    expect(media!.creator.url).toBeUndefined();
+  });
+});
+
+describe("a new clip", () => {
+  it("is labeled with its platform's own name, not with words the browser sent", async () => {
+    await addClipAction({
+      topicQid: QID,
+      platform: "youtube",
+      platformLabel: "Free gifts at evil.example",
+      orientation: "horizontal",
+      watchUrl: "https://www.youtube.com/watch?v=sQK3Yr4Sc_k",
+      embedUrl: "",
+      caption: "A video",
+      creator: { handle: "@a", name: "A", platform: "youtube" },
+      contextNote: "A note.",
+      stance: "explainer",
+      accuracyFlag: "accurate",
+      general: true,
+    } as unknown as Parameters<typeof addClipAction>[0]);
+    const [clip] = await listClipsAction(QID);
+    expect(clip.platformLabel).toBe("YouTube");
+  });
+});
+
+describe("a topic that others have curated", () => {
+  it.each([
+    ["a blank one", ""],
+    ["spaces", "  "],
+    ["no name at all", undefined],
+    ["one longer than any title on Wikipedia", "x".repeat(256)],
+  ])("keeps its name when somebody sends %s", async (_, title) => {
+    await signInAs("Bo");
+    await expect(
+      upsertTopicAction({ qid: QID, title } as Topic),
+    ).rejects.toThrow(/title/);
+    expect((await getTopicAction(QID))?.title).toBe("Cat");
+  });
+
+  it("gets its own name back from the page of the next reader who opens it", async () => {
+    await signInAs("Bo");
+    await upsertTopicAction({ qid: QID, title: "Dog" });
+    await signInAs("Cy");
+    await upsertTopicAction({ qid: QID, title: "Cat", description: "A pet" });
+    expect(await getTopicAction(QID)).toMatchObject({
+      title: "Cat",
+      description: "A pet",
+    });
+  });
+
+  it.each([
+    ["an empty one", ""],
+    ["a word", "not-a-qid"],
+    ["one with a space", "Q146 "],
+    ["number zero", "Q0"],
+    ["one with 20,000 letters", "Q".repeat(20_000)],
+    ["one with 20,000 digits", `Q${"1".repeat(20_000)}`],
+  ])("can't be made under an id that isn't one: %s", async (_, qid) => {
+    await expect(upsertTopicAction({ qid, title: "Cat" })).rejects.toThrow(
+      /Wikidata ID/,
+    );
+    expect(await getTopicAction(qid)).toBeNull();
+  });
+});

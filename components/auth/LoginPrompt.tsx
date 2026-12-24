@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useId } from "react";
 import { ModalHeader } from "@/components/topic/ModalHeader";
 import { ModalShell } from "@/components/topic/ModalShell";
 import { AUTH_COPY } from "@/lib/auth/microcopy";
-import { logIn } from "@/lib/auth/log-in";
+import { useLogIn } from "@/lib/auth/log-in";
 import { WikiGlyph } from "./WikiGlyph";
 
 // ── LoginPrompt (issue C, design §2 / §9). ────────────────────────────────────────────────
@@ -29,16 +29,13 @@ function LoginButton({
   callbackUrl?: string;
   onIndigo?: boolean;
 }) {
-  const [connecting, setConnecting] = useState(false);
+  const { connecting, logIn } = useLogIn();
   return (
     <button
       type="button"
       aria-busy={connecting}
       disabled={connecting}
-      onClick={() => {
-        setConnecting(true);
-        logIn(callbackUrl);
-      }}
+      onClick={() => logIn(callbackUrl)}
       className={`hardbox-sm inline-flex min-h-[44px] items-center gap-1.5 border-2 border-hardbox px-3 py-2 text-sm font-bold transition hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none disabled:cursor-progress disabled:opacity-80 ${
         onIndigo ? "bg-surface-raised text-action" : "bg-brand text-white"
       }`}

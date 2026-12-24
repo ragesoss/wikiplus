@@ -1,5 +1,5 @@
-import type { Clip } from "@/lib/data/types";
-import { parseVideoUrl } from "./facade";
+import type { Clip, Platform } from "@/lib/data/types";
+import { parseVideoUrl, PLATFORM_LABEL } from "./facade";
 
 // What a saved clip plays, shows, and links to (docs/ARCHITECTURE.md, "Persistence").
 //
@@ -18,26 +18,53 @@ const TIKTOK_PICTURES = [
   "muscdn.com",
 ];
 
-/** The address, if it is an https one on one of these domains. */
-function onDomain(
-  address: string | undefined,
-  domains: string[],
-): string | undefined {
-  if (!address) return undefined;
+/**
+ * A creator's own page on each platform. The rest of a platform's site isn't good enough for a credit: each
+ * of them has an address that sends people on to any other site (`youtube.com/redirect?q=…`).
+ */
+const CREATOR_PAGE: Partial<Record<Platform, RegExp>> = {
+  youtube: /^(www\.|m\.)?youtube\.com\/(@[^/]+|(channel|c|user)\/[^/]+)\/?$/,
+  tiktok: /^(www\.|m\.)?tiktok\.com\/@[^/]+\/?$/,
+  instagram: /^(www\.|m\.)?instagram\.com\/[\w.]+\/?$/,
+};
+
+function parse(address: string | undefined): URL | null {
   try {
-    const { protocol, hostname } = new URL(address);
-    const known = domains.some(
-      (domain) => hostname === domain || hostname.endsWith(`.${domain}`),
-    );
-    return protocol === "https:" && known ? address : undefined;
+    return new URL(address ?? "");
   } catch {
-    return undefined;
+    return null;
   }
 }
 
+function picture(address: string | undefined): string | undefined {
+  const url = parse(address);
+  const known = TIKTOK_PICTURES.some(
+    (domain) =>
+      url?.hostname === domain || url?.hostname.endsWith(`.${domain}`),
+  );
+  return url?.protocol === "https:" && known ? address : undefined;
+}
+
+function creatorPage(
+  address: string | undefined,
+  platform: Platform,
+): string | undefined {
+  const url = parse(address);
+  const page = url && url.hostname + url.pathname;
+  return page && CREATOR_PAGE[platform]?.test(page)
+    ? `https://${page}`
+    : undefined;
+}
+
+/** The same page over https, and without a user name in front of the site's own. */
+function overHttps(address: string): string {
+  const { hostname, pathname, search, hash } = new URL(address);
+  return `https://${hostname}${pathname}${search}${hash}`;
+}
+
 /**
- * A clip's addresses and credit, as far as they can be trusted. Null when the link doesn't lead to a video
- * on the clip's platform.
+ * A clip's addresses, its platform's name, and its credit, as far as they can be trusted. Null when the link
+ * doesn't lead to a video on the clip's platform.
  */
 export function trustedMedia({
   platform,
@@ -48,14 +75,15 @@ export function trustedMedia({
   const video = parseVideoUrl(watchUrl);
   if (!video || video.platform !== platform) return null;
   return {
-    watchUrl: video.canonicalUrl ?? watchUrl,
+    platformLabel: PLATFORM_LABEL[platform],
+    watchUrl: video.canonicalUrl ?? overHttps(watchUrl),
     embedUrl: video.embedUrl,
-    thumbnailUrl: video.thumbnailUrl ?? onDomain(thumbnailUrl, TIKTOK_PICTURES),
+    thumbnailUrl: video.thumbnailUrl ?? picture(thumbnailUrl),
     creator: {
       handle: creator.handle,
       name: creator.name,
       platform,
-      url: onDomain(creator.url, [`${platform}.com`]),
+      url: creatorPage(creator.url, platform),
     },
   };
 }

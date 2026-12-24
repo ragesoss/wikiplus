@@ -59,6 +59,7 @@ import HomePage from "@/app/page";
 import { RecentFeedView } from "@/app/recent/RecentFeedView";
 import { TopicView } from "@/app/topic/TopicView";
 import { WatchlistView } from "@/app/watchlist/WatchlistView";
+import { LoginPromptPanel } from "@/components/auth/LoginPrompt";
 import { logIn } from "@/lib/auth/log-in";
 import { keepPlace, takePlace } from "@/lib/ui/historyEntry";
 import { useReadingPlace } from "@/lib/ui/useReadingPlace";
@@ -159,6 +160,31 @@ describe("what a history entry keeps", () => {
     const elsewhere = await comeBackTo("/another/");
     open("/page/?q=1"); // A link there.
     expect(elsewhere.takePlace()).toBeNull();
+  });
+});
+
+describe("Back from the login page without having logged in (AC28)", () => {
+  /** Some browsers show the page again just as it was left, without loading it. */
+  const comeBack = () =>
+    fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+
+  it("finds the login button ready again", () => {
+    render(<LoginPromptPanel title="Log in" body="" />);
+    const button = screen.getByRole("button", { name: /Log in with/ });
+    fireEvent.click(button);
+    expect(button).toHaveTextContent("Connecting…");
+    expect(button).toBeDisabled();
+    comeBack();
+    expect(button).toHaveTextContent("Log in with Wikipedia");
+    expect(button).toBeEnabled();
+  });
+
+  it("leaves no place behind for a later visit", () => {
+    open("/page/", { wikiplusPlace: { y: 70 } });
+    logIn();
+    expect(sessionStorage).toHaveLength(1);
+    comeBack();
+    expect(sessionStorage).toHaveLength(0);
   });
 });
 
