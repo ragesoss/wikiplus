@@ -112,11 +112,11 @@ scrolls and the video is never cut off:
   wide video and 120 px under an upright one. It never gets shorter than 120 px. All of it counts from what the
   feed has left, so a status message makes the video smaller and doesn't push "Next" out of the window. Under a
   long message, the title is what stays in view of the panel.
-- **The note follows in the panel, which scrolls.** Its first line is in view wherever the two sit side by side,
-  and mostly from 760 px of height on where they are stacked. On lower phones (Safari on an iPhone leaves 664 px),
-  an upright video leaves room for the title, the creator, and the chips. The video can't give more: there it is
-  179 px wide, and YouTube asks for at least 200. The creator, the chips, and the note keep the order they have
-  everywhere (`recent-feed.md` §2.1).
+- **The note follows in the panel, which scrolls.** Its first line is in view from 430 px of height on where the two
+  sit side by side, and mostly from 760 px on where they are stacked. Many phones have less, on their side as well
+  as upright (Safari on an iPhone leaves 664 px). There the title, the creator, and the chips fill the panel, on an
+  upright phone only under an upright video. The video can't give more: it is 179 px wide then, and YouTube asks for
+  at least 200. The creator, the chips, and the note keep the order they have everywhere (`recent-feed.md` §2.1).
 - Loading, empty, error, and signed-out states keep their words and sit under the same name row.
 
 ## 4. Topic page
@@ -436,8 +436,11 @@ information.", without a way back. Leaving Wikipedia's permission page open for 
   away, so it never speaks of an earlier try while a prompt speaks of this one.
 - **Wikipedia's no** arrives without its reason: Auth.js passes on only that there was one. So a fault that
   Wikipedia itself reports this way reads as cancelled too.
+- **Whether the browser keeps cookies** is found out by setting one. Asked directly, it says yes also where the
+  reader has blocked them.
 - **Logging out can fail as well.** The reader stays where they are, still logged in, and reads: ! Couldn't sign
-  you out just now — please try again.
+  you out just now — please try again. The page makes sure that the server answers first, because the library takes
+  silence for a logout.
 - **A page that can't be found again** (the browser kept no trace of it) gives way to the home page.
 - **What happened** gets to the page as one word in a cookie, which the page deletes when it reads it, and which
   is gone after a minute anyway. It holds nothing about the reader, so what `/about/data` says stays true.
