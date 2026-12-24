@@ -19,7 +19,7 @@ import {
   STANCE_ORDER,
 } from "@/lib/curation/labels";
 import type { AccuracyFlag, Stance } from "@/lib/data/types";
-import { parseVideoUrl } from "@/lib/embed/facade";
+import { linkProblem, parseVideoUrl } from "@/lib/embed/facade";
 import { useLeaveWarning } from "@/lib/ui/useLeaveWarning";
 import { whileSaving } from "@/lib/ui/whileSaving";
 import { defaultOrientation } from "@/components/topic/add-media";
@@ -127,10 +127,7 @@ export default function ContributePage() {
     if (!/^Q\d+$/.test(id))
       return setError("A topic Wikidata QID is required (e.g. Q146).");
     const parsed = parseVideoUrl(videoUrl);
-    if (!parsed)
-      return setError(
-        "Unrecognized video URL — YouTube, TikTok, or Instagram supported.",
-      );
+    if (!parsed) return setError(linkProblem(videoUrl));
     if (!contextNote.trim())
       return setError("A context note is the point — please add one.");
 

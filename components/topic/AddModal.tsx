@@ -2,7 +2,12 @@
 
 import { useSession } from "next-auth/react";
 import { useId, useRef, useState, type ChangeEvent } from "react";
-import { parseVideoUrl, type ParsedVideo } from "@/lib/embed/facade";
+import {
+  isShortShareLink,
+  linkProblem,
+  parseVideoUrl,
+  type ParsedVideo,
+} from "@/lib/embed/facade";
 import { resolveOEmbedAction, type ResolvedMeta } from "@/lib/embed/oembed";
 import type { Clip, Platform } from "@/lib/data/types";
 import { whileSaving } from "@/lib/ui/whileSaving";
@@ -94,7 +99,8 @@ export function AddModal({
   const linkErrorId = useId();
   const [link, setLink] = useState("");
   const [phase, setPhase] = useState<Phase>({ kind: "entry" });
-  const [linkError, setLinkError] = useState(false);
+  /** Why the link in the field can't be used, once we have said so. */
+  const [linkError, setLinkError] = useState<string | null>(null);
   const submit = useCurateSubmit();
   const { requestClose, formProps, panel } = useNoteGuard({
     unsaved: submit.hasNote && !submit.pending,
@@ -119,7 +125,7 @@ export function AddModal({
 
   async function runResolve({ link, parsed }: LookedUp) {
     const seq = ++resolveSeq.current;
-    setLinkError(false);
+    setLinkError(null);
     setPhase({ kind: "resolving", link, parsed });
     const result = await resolveOEmbedAction(parsed.platform, link);
     if (seq !== resolveSeq.current) return; // superseded/cancelled — ignore the late resolve.
@@ -138,31 +144,31 @@ export function AddModal({
     }
   }
 
-  function fetchDetails() {
-    const typed = link.trim();
-    const parsed = parseVideoUrl(typed);
+  /** Look a link up, or say why it can't be used. */
+  function lookUp(link: string) {
+    const parsed = parseVideoUrl(link);
     if (!parsed) {
-      // Unrecognized link (state F / AC9): the modal's OWN pre-persistence validation. Persistence
-      // is never reached; distinct from the §6 resolution failure (state D). UNCHANGED behavior.
+      // Unusable link (state F / AC9): the modal's OWN pre-persistence validation. Persistence
+      // is never reached; distinct from the §6 resolution failure (state D).
       resolveSeq.current++; // a lookup still under way is for a link that has been replaced
-      setLinkError(true);
+      setLinkError(linkProblem(link));
       setPhase({ kind: "entry" });
       return;
     }
-    void runResolve({ link: typed, parsed });
+    void runResolve({ link, parsed });
   }
 
-  // Typing only edits the field: half a link says nothing yet. A pasted or dropped link is whole, so a
-  // recognized one is looked up at once. One we don't recognize waits for the button, since the curator
-  // may be about to fix it.
+  // Typing only edits the field: half a link says nothing yet. A pasted or dropped link is whole, so it
+  // gets its answer at once: a recognized one is looked up, and a short share link says what to do with it.
+  // Anything else waits for the button, since the curator may be about to fix it.
   function onLinkChange(e: ChangeEvent<HTMLInputElement>) {
     const next = e.target.value;
     setLink(next);
-    setLinkError(false);
+    setLinkError(null);
     const { inputType } = e.nativeEvent as InputEvent;
     if (inputType !== "insertFromPaste" && inputType !== "insertFromDrop") return;
-    const parsed = parseVideoUrl(next.trim());
-    if (parsed) void runResolve({ link: next.trim(), parsed });
+    const pasted = next.trim();
+    if (parseVideoUrl(pasted) || isShortShareLink(pasted)) lookUp(pasted);
   }
 
   // The media source the curator has SEEN — resolved (C) or the accepted placeholder (E/G). Only
@@ -242,16 +248,16 @@ export function AddModal({
                 onKeyDown={(e) => {
                   if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
                   e.preventDefault(); // Enter here means "look this up", never "publish"
-                  fetchDetails();
+                  lookUp(link.trim());
                 }}
-                aria-invalid={linkError || undefined}
+                aria-invalid={linkError ? true : undefined}
                 aria-describedby={linkError ? linkErrorId : undefined}
                 placeholder="https://youtu.be/… or https://www.instagram.com/reel/…"
                 className="field"
               />
               <button
                 type="button"
-                onClick={fetchDetails}
+                onClick={() => lookUp(link.trim())}
                 className="shrink-0 border-2 border-hardbox bg-surface-raised px-2.5 py-1 text-[12px] font-bold text-ink-plus hover:shadow-[2px_2px_0_var(--color-hardbox-offset)] aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:shadow-none"
                 {...whileSaving(resolving)}
               >
@@ -264,14 +270,14 @@ export function AddModal({
             </p>
           </label>
 
-          {/* State F — Unrecognized link (AC9), UNCHANGED: red accred validation alert. */}
+          {/* State F — a link we can't use (AC9): red accred validation alert. */}
           {linkError && (
             <div
               id={linkErrorId}
               role="alert"
               className="border-2 border-accred bg-danger-wash px-3 py-2 text-[12px] font-semibold text-accred"
             >
-              Unrecognized link — paste a YouTube, TikTok, or Instagram Reels URL.
+              {linkError}
             </div>
           )}
 

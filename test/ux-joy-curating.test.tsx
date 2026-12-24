@@ -187,6 +187,23 @@ describe("Adding by link (AC15)", () => {
     expect(linkField()).not.toHaveAttribute("aria-invalid");
   });
 
+  it("answers a pasted short share link at once, and keeps what was written", async () => {
+    open();
+    await windowsReadyToPublish();
+    const written = note().value;
+    expect(written).not.toBe("");
+    await pasteLink("https://vm.tiktok.com/ZMh1abcd2/");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /^This is a short share link/,
+    );
+    expect(resolveOEmbed).toHaveBeenCalledTimes(1);
+
+    await pasteLink("https://www.tiktok.com/@maker/video/7212345678901234567");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(resolveOEmbed).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(note()).toHaveValue(written));
+  });
+
   it("never publishes on Enter in the link field", async () => {
     const onSubmit = open();
     await windowsReadyToPublish();

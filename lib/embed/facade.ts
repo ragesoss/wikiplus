@@ -44,8 +44,8 @@ export function parseVideoUrl(raw: string): ParsedVideo | null {
       const id = url.searchParams.get("v");
       if (id) return youtube(id);
     }
-    const shorts = url.pathname.match(/^\/shorts\/([^/]+)/);
-    if (shorts) return youtube(shorts[1]);
+    const other = url.pathname.match(/^\/(?:shorts|live)\/([^/]+)/);
+    if (other) return youtube(other[1]);
   }
 
   // TikTok
@@ -68,7 +68,11 @@ export function parseVideoUrl(raw: string): ParsedVideo | null {
   // Instagram (Reels + posts). Share links arrive as `/reel/<code>`, `/reels/<code>`, `/p/<code>`,
   // `/tv/<code>`, or username-prefixed `/<user>/reel/<code>`, usually with a `?igsh=` tracking query.
   // The shortcode is validated to Instagram's alphabet so nothing untrusted reaches the iframe `src`.
-  if (host === "instagram.com" || host === "m.instagram.com") {
+  // What follows `/share/reel/` is not one (`isShortShareLink`).
+  if (
+    (host === "instagram.com" || host === "m.instagram.com") &&
+    !isShortShareLink(raw)
+  ) {
     const m = url.pathname.match(
       /^\/(?:[A-Za-z0-9._]+\/)?(reels?|p|tv)\/([A-Za-z0-9_-]+)\/?$/
     );
@@ -86,6 +90,33 @@ export function parseVideoUrl(raw: string): ParsedVideo | null {
   }
 
   return null;
+}
+
+/**
+ * A share link that leads to its video only through a redirect, so it doesn't say which video that is:
+ * what TikTok's "Copy link" gives on a phone, and some of Instagram's.
+ */
+export function isShortShareLink(raw: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return false;
+  }
+  const host = url.hostname.replace(/^(www|m)\./, "");
+  return (
+    host === "vm.tiktok.com" ||
+    host === "vt.tiktok.com" ||
+    (host === "tiktok.com" && url.pathname.startsWith("/t/")) ||
+    (host === "instagram.com" && url.pathname.startsWith("/share/"))
+  );
+}
+
+/** Why a link that `parseVideoUrl` can't read can't be used, and what to do about it. */
+export function linkProblem(raw: string): string {
+  return isShortShareLink(raw)
+    ? "This is a short share link, and we can't tell which video it leads to. Paste it into your browser's address bar, then copy the full address that appears."
+    : "Unrecognized link — paste a YouTube, TikTok, or Instagram Reels URL.";
 }
 
 /**

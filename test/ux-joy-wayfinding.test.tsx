@@ -359,13 +359,11 @@ describe("AC23 — /contribute", () => {
   async function fillAndSubmit(
     user: ReturnType<typeof userEvent.setup>,
     qid = "q146",
+    link = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
   ) {
     render(<ContributePage />);
     await user.type(screen.getByLabelText("Topic Wikidata QID"), qid);
-    await user.type(
-      screen.getByLabelText("Video URL"),
-      "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-    );
+    await user.type(screen.getByLabelText("Video URL"), link);
     await user.type(screen.getByLabelText(/Context note/), "Mostly fact.");
     await user.click(screen.getByRole("button", { name: "Add clip" }));
   }
@@ -440,5 +438,12 @@ describe("AC23 — /contribute", () => {
       screen.getByText(/A topic Wikidata QID is required/),
     ).toBeInTheDocument();
     expect(qidToTitle).not.toHaveBeenCalled();
+  });
+
+  it("says what to do with a short share link", async () => {
+    const user = userEvent.setup();
+    await fillAndSubmit(user, "q146", "https://vm.tiktok.com/ZMh1abcd2/");
+    expect(screen.getByText(/^This is a short share link/)).toBeInTheDocument();
+    expect(store.addClip).not.toHaveBeenCalled();
   });
 });
