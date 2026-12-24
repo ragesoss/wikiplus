@@ -1071,11 +1071,13 @@ database** on the VPS, so everyone on `wikiplus.video` reads and writes the **sa
   that check is part of the delete itself, so nobody can bring back what someone else hid. When a second
   person dismisses the same candidate, its record stops belonging to the first (`contributor_id` becomes
   null), because by then both of them hid it. A **minimal input stopgap** sits on the write actions (after
-  the gate) — a **length cap** on free text and a **closed-set guard** on the enums (`stance` /
-  `accuracy_flag` / `platform` / `orientation`), rejecting out-of-vocabulary values before any DB call.
+  the gate) — a **length cap** on free text (after a check that it is text) and a **closed-set guard** on
+  the enums (`stance` / `accuracy_flag` / `platform` / `orientation`), rejecting out-of-vocabulary values
+  before any DB call.
   A topic record is saved only under a Wikidata ID and only with a title. The title is what the browser says,
-  since the server never calls Wikipedia: a wrong one lasts until the next signed-in reader opens the topic,
-  whose page saves the article's own title again.
+  since the server never calls Wikipedia: a wrong one lasts until a signed-in reader opens the topic at its own
+  address, whose page saves the article's own title again. A link on the home page doesn't lead there while the
+  title is wrong, because topic addresses are made from titles.
 - **The server decides what a clip plays, shows, and links to** (`lib/embed/clip-media.ts`). Every
   reader's browser loads a clip's picture with the page and frames its player on a click, and anyone can
   send a Server Action any value. So the watch link has to lead to a video on the clip's platform, and the

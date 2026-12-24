@@ -212,8 +212,32 @@ When analytics arrive, watch the share of topic visits that play a video, and ho
 
 - **Assumption:** "a joy to use" means fixing friction and finishing rough edges within the committed
   Indigo Press identity, not replacing it.
-- **Follow-up:** `/about/data` does not mention that watched topics are stored. The wording is
-  canonical, so the owner should approve any change.
-- **Follow-up:** follow a short share link to its video on the server, so that nobody has to. It needs a
-  request to TikTok with its own security review, and a test against the real site.
-- **Follow-up:** decide whether to load the design's fonts (Source Sans and Open Sans) site-wide.
+
+**For the owner to decide**
+
+- **Topic titles.** The server saves the title that the browser sends, because it never calls Wikipedia
+  (`docs/ARCHITECTURE.md`). So any signed-in account can rename a topic by calling the server directly. The
+  topic's page saves the right title again when a signed-in reader opens it at its own address. Looking titles
+  up at Wikidata on the server would close this, and change that rule.
+- **Fonts.** Whether to load the design's own (Source Sans and Open Sans) site-wide.
+- **`/about/data`** does not mention that watched topics are stored. The wording is canonical.
+- **A phone player on a wide, short window.** It fills every window under 1,024 px that is wider than tall. That
+  is right for a phone on its side, and hides the page in half a laptop screen.
+- **A Content-Security-Policy** for the whole site, as a second line of defense.
+
+**Known gaps, none of them new**
+
+- Somebody who returns to a topic before a slow save has landed is offered the same suggestion again, and can
+  publish it twice.
+- Suggestions from YouTube credit an account name made from the channel's title, which can be somebody else's.
+- A link to a section of another article opens that article at its top.
+- Clips saved before the check on clip addresses are not checked again.
+- While a video fills a phone's window, a message is behind it. One that only says "done" can be gone by the
+  time the video is closed.
+- Short share links have to be opened by hand. Following them on the server needs a request to TikTok, with its
+  own security review.
+
+**To look at on real devices and the live site**
+
+- Safari on an iPhone: Back and Forward, the player when the phone is turned, and focus after a tap.
+- Live answers from Wikipedia, YouTube, and TikTok, and with them the list of TikTok's picture domains.
