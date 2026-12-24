@@ -1940,6 +1940,26 @@
     "focus": false
   },
   {
+    "id": "status-login-cancelled",
+    "group": "Topic · status message",
+    "label": "Status message — a login that was cancelled",
+    "viewport": "desktop",
+    "auth": "out",
+    "skin": "light",
+    "file": "status-login-cancelled-desktop-logged-out.png",
+    "focus": false
+  },
+  {
+    "id": "status-login-cancelled",
+    "group": "Topic · status message",
+    "label": "Status message — a login that was cancelled",
+    "viewport": "mobile",
+    "auth": "out",
+    "skin": "light",
+    "file": "status-login-cancelled-mobile-logged-out.png",
+    "focus": false
+  },
+  {
     "id": "window-curate",
     "group": "Windows",
     "label": "Curate this clip",
