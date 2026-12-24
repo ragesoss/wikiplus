@@ -430,9 +430,12 @@ writing the next note, and "your note wasn't saved" would read as if it meant th
 **A loss waits its turn (AC40).** A message about a lost note or lost changes is the only sign that something
 the reader wrote is gone, and it can arrive behind an open window. So a later message covers it, but doesn't
 replace it: when the later one leaves, the loss is back, and it is announced again. It goes when the reader
-closes it. Several losses line up the same way, the newest on top.
+closes it. Several losses line up the same way, the newest on top. The second click of a double click on ✕
+closes nothing, so it can't close a loss that has only just come up.
 
-After the login ran out, the login prompt opens with these words and the button to log in. While a window
+After the login ran out, the login prompt opens with these words and the button to log in. It keeps them while
+it is open: a second loss is added ("Your session ended, so your note on “*title*” wasn't saved, and your note
+on “*title*” wasn't saved."), and an action that failed without a loss changes nothing. While a window
 that holds a note is open, the prompt would cover it, and logging in there would load a new page over the
 note. The status message says it then, for a single action too: "Your session ended, so that didn't go
 through."
