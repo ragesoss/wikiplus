@@ -475,8 +475,9 @@ export async function homeReady(page: Page): Promise<void> {
 // ── Recent-curations feed setups (issue #160 / `/recent`, design §10). ──────────────────────────
 // The feed's data is the `listRecentCurations` Server Action POST to the `/recent` route itself
 // (the GET that delivers the document must still pass through — only the POST is the read). Stall it
-// for the loading face, abort it for the error face; the populated/empty faces use the seeded DB
-// through the normal POST. Registered LAST (after applyStub) so the handler wins.
+// for the loading face, abort it for the error face; the populated faces use the seeded DB through the
+// normal POST, and the empty and vertical ones a part of its answer. Registered LAST (after applyStub)
+// so the handler wins.
 
 /** Stall the feed read (the `/recent` Server Action POST) so the initial loading skeletons hold. */
 async function stallRecentLoading(page: Page): Promise<void> {
@@ -508,6 +509,29 @@ async function recentErrorReady(page: Page): Promise<void> {
   await page.waitForTimeout(300);
 }
 
+/** Setup — a feed of only those items that `keep` accepts. The seeded feed is never empty, and it begins with
+ *  a landscape clip. In an action's answer, the line "1:" holds what the action returned. */
+function recentItems(keep: (item: { orientation: string }) => boolean) {
+  return async (page: Page): Promise<void> => {
+    await page.route("**/recent**", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      const response = await route.fetch();
+      const body = (await response.text()).replace(/^1:(.*)$/m, (_line, json: string) => {
+        const items = JSON.parse(json).items.filter(keep);
+        return `1:${JSON.stringify({ items, nextCursor: null })}`;
+      });
+      return route.fulfill({ response, body });
+    });
+  };
+}
+
+/** Ready for the empty scene: the header + the "No curations yet" heading. */
+async function recentEmptyReady(page: Page): Promise<void> {
+  await homeReady(page);
+  await page.getByText("No curations yet").waitFor({ timeout: 8000 });
+  await page.waitForTimeout(300);
+}
+
 /** Ready for a populated feed: the header + the first item's play affordance settled. */
 async function recentPopulatedReady(page: Page): Promise<void> {
   await homeReady(page);
@@ -532,7 +556,7 @@ async function scrollRecentToEnd(page: Page): Promise<void> {
     await more.first().click().catch(() => {});
     await page.waitForTimeout(200);
   }
-  await page.getByText("You're all caught up.").waitFor({ timeout: 8000 }).catch(() => {});
+  await page.getByText("You're all caught up.").scrollIntoViewIfNeeded({ timeout: 8000 });
   await page.waitForTimeout(300);
 }
 
@@ -1621,8 +1645,8 @@ export const SCENES: Scene[] = [
   // The cross-topic feed of recently-curated clips: full-viewport snap-scroll, click-to-play, all
   // states. Framed "viewport" (one full-viewport item/panel below the slim header) rather than
   // "fullPage" — the snap track is a fixed-height internal scroller, so the live viewport is the
-  // shot. Populated/playing/landscape/vertical render against the seeded curated DB; loading/error
-  // use the stall/abort setups; empty uses the no-curations `empty` stub (Cat seeds zero clips).
+  // shot. Populated/playing/landscape render against the seeded curated DB; vertical and empty get a
+  // part of that feed (`recentItems`); loading/error use the stall/abort setups.
   {
     id: "recent-feed-populated",
     focus: true,
@@ -1651,6 +1675,7 @@ export const SCENES: Scene[] = [
     note: "A vertical (9:16) clip height-capped + centred on black, letterboxed L/R when the stage is wider (§2.3).",
     route: "/recent",
     stub: "curated",
+    setup: recentItems((item) => item.orientation === "vertical"),
     ready: recentPopulatedReady,
     clip: "viewport",
   },
@@ -1683,7 +1708,8 @@ export const SCENES: Scene[] = [
     note: "The read succeeded with zero items (the fresh-site bootstrap): the 'No curations yet' panel sending the reader to find a topic — the honest path (you curate ON a topic).",
     route: "/recent",
     stub: "empty",
-    ready: homeReady,
+    setup: recentItems(() => false),
+    ready: recentEmptyReady,
     clip: "viewport",
   },
   {

@@ -40,9 +40,30 @@ function groupSlug(group: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+/** Wait until every picture has loaded or failed (3 s at most). One far down the page only starts to load
+ *  when it is near the screen, so a full-page shot would show it half way. */
+async function settlePictures(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const pending = Array.from(document.images).filter((image) => !image.complete);
+    const settled = pending.map(
+      (image) =>
+        new Promise((resolve) => {
+          image.addEventListener("load", resolve, { once: true });
+          image.addEventListener("error", resolve, { once: true });
+          image.loading = "eager";
+        })
+    );
+    await Promise.race([
+      Promise.all(settled),
+      new Promise((resolve) => setTimeout(resolve, 3000)),
+    ]);
+  });
+}
+
 /** Frame and write one shot. Rect clips are clamped to the live viewport width (so a full-width
  *  slim-bar rect works at every viewport without overflowing the narrow ones). */
 async function capture(page: Page, path: string, clip: Clip, viewportWidth: number): Promise<void> {
+  await settlePictures(page);
   if (clip === "fullPage") {
     await page.screenshot({ path, fullPage: true });
   } else if (clip === "viewport") {
