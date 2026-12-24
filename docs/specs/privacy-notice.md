@@ -86,6 +86,16 @@ list is flagged below.
 | Light or dark look | The `wikiplus-skin` cookie — `lib/skin/client.ts` | A year |
 | CSRF token and return address | Auth.js cookies, set on the first visit | The browser is closed |
 
+### What other sites see
+
+The visitor's own browser asks these, so each sees an IP address along with the question.
+
+| Site | When | What it is asked |
+|---|---|---|
+| Wikipedia, Wikidata | A topic is opened, or somebody types in the search box — `lib/wiki/article.ts`, `lib/wiki/suggest.ts` | The article, or the words typed so far |
+| YouTube's search | A topic is opened, unless its suggestions are still in the browser — `lib/candidates/youtube.ts` | The topic's title |
+| YouTube, TikTok, Instagram | A video's picture is shown, or a video is played — `lib/embed/` | That video |
+
 > **The notice need not enumerate every internal table.** Faithful, plain-language coverage of the
 > four categories the issue names — **account / contributor / session cookie / curation
 > contributions** — is the bar. UX should fold the moderator flag, vote, dismissal, and write-event
@@ -99,6 +109,9 @@ profile reads are **anonymous** — no auth gate, no per-read DB identity write,
 *read* if already present. The only DB write a login makes is the **one** find-or-create identity
 mapping in the `jwt` callback on sign-in (`lib/auth/config.ts:97–117`). **Only contributing creates
 stored identity + the session cookie.** The notice must state this plainly.
+
+"Anonymous" is about wiki+'s own data. The server's log and the sites above see an IP address, so the notice says
+"Reading needs no account", and names both.
 
 ### The public-vs-private boundary (with code citation)
 

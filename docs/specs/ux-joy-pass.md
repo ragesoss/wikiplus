@@ -200,7 +200,8 @@ note comes first (AC4). The other two:
   wrote is kept. The write limit also holds for saves that arrive at the same moment.
 - **AC44. `/about/data` is complete.** It says that wiki+ stores which topics somebody watches, and whether they
   picked the light or the dark look. It says that watched topics are never shown publicly. It names what stays in the
-  browser, also for somebody who never logs in, and that the web server keeps a log.
+  browser, also for somebody who never logs in, that the web server keeps a log, and what Wikipedia and the video
+  sites see. No heading promises more than the text below it.
 
 ## 4. Out of scope
 
@@ -236,11 +237,13 @@ When analytics arrive, watch the share of topic visits that play a video, and ho
 - **What AC43 costs:** a topic that is new to wiki+ can be saved only while the server reaches Wikipedia, as it
   already has to for a login.
 - **Assumption (AC44):** the light or dark look, the browser's storage, and the server's log go in with the watched
-  topics, because the page says it is the whole picture. What it says of the log follows from
-  `deploy/Caddyfile`, which leaves Caddy's own set of fields as it is.
+  topics, because the page says it is the whole picture. The same goes for what other sites see. What it says of the log
+  follows from `deploy/Caddyfile`, which leaves Caddy's own set of fields as it is. The heading "Reading is
+  anonymous" became "Reading needs no account", because the log has IP addresses.
 
 **For the owner to decide**
 
+- **How long the web server's log is kept.** Nothing in `deploy/` limits it, so `/about/data` can't say.
 - **Fonts.** Whether to load the design's own (Source Sans and Open Sans) site-wide.
 - **Upright videos in the feeds on a phone.** Safari on an iPhone leaves 664 px for the page. There the video is
   179 px wide, less than the 200 px YouTube asks for. More would take the room of the note.

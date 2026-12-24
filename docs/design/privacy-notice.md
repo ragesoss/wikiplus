@@ -266,10 +266,12 @@ order answers the questions in the order a person asks them:
 
 1. **What this page is** (a prototype data notice, not a legal policy) — sets honest scope up front
    (AC6).
-2. **Reading is anonymous** (AC5) — the reassuring default first.
-3. **What logging in and contributing stores** (AC3) — the four categories in plain language.
-4. **What's public and what's never shown** (AC4) — the boundary, with email as a positive promise.
-5. A short closing line + back-link home.
+2. **Reading needs no account** (AC5) — the reassuring default first, and what other sites and the server's
+   log see all the same.
+3. **What stays in your browser** — logged in or not.
+4. **What logging in and contributing stores** (AC3) — the four categories in plain language.
+5. **What's public and what's never shown** (AC4) — the boundary, with email as a positive promise.
+6. A short closing line + back-link home.
 
 No interactive controls (no "delete my data" / "export" buttons — AC6). It is read-only prose.
 
@@ -286,11 +288,14 @@ this exact order and text. (Inline links named below; the rest is plain prose.)
 > terms of service, and it doesn't offer data-export or account-deletion requests; if wiki+ grows
 > into a full service, a proper privacy policy will come with it.
 >
-> **H2 — "Reading is anonymous"**
+> **H2 — "Reading needs no account"**
 >
 > You can browse topics, read the Wikipedia articles, search, and watch the curated videos **without
-> logging in**. Reading stores no identity about you and sets no login cookie. The article text is
-> fetched straight from Wikipedia as you read it.
+> logging in**. Reading stores no identity about you and sets no login cookie.
+>
+> Your browser gets articles and search results straight from Wikipedia, and videos, their pictures, and
+> suggested videos straight from YouTube, TikTok, or Instagram. As with any site you visit, they see your IP
+> address and what you open or search for.
 >
 > As web servers usually do, ours writes a log of the pages it sends. For each, that includes the address
 > of the page, the time, your IP address, and which browser you use.
@@ -353,9 +358,10 @@ Mapping to the ACs:
   Never shown" section states it both ways and makes "email is never displayed anywhere" a flat
   promise — consistent with `rowToPublicContributor` / the `PublicContributor` contract. It does not
   imply email is shown.
-- **AC5 (reading anonymous, explicit & true):** the "Reading is anonymous" section is unambiguous —
-  no login, no identity stored, no login cookie on the read path. It also says what is there all the
-  same: the server's log, and what stays in the reader's own browser. And "You only log in when you want
+- **AC5 (reading anonymous, explicit & true):** the "Reading needs no account" section is unambiguous —
+  no login, no identity stored, no login cookie on the read path. It also says who learns something all the
+  same: Wikipedia and the video sites, and the server's log. Both see an IP address, so the heading promises
+  no account rather than anonymity. And "You only log in when you want
   to contribute" makes the one write the inventory describes the *only* identity-creating act.
 - **AC6 (no overclaim, prototype framing):** the intro says it's a prototype, **not** a legal policy,
   and **explicitly disclaims** export/deletion requests rather than promising them. The closing line

@@ -251,8 +251,9 @@ a suggestion, watching, "Mark topic complete", and "Make hero" all hang on that 
   description differs from the article's, it is brought up to date. Otherwise nothing is saved.
 - It waits for both the article and the topic's own data, so it knows what is already there. A signed-out
   reader saves nothing and asks for nothing.
-- Without a short description in the article, the one on record stays. A line break inside one is a space, as it is
-  for Wikipedia's API, so the two can agree.
+- Without a short description in the article, the one on record stays. The article and Wikipedia's API don't space
+  one alike: the article can have line breaks, and either can have a no-break space where the other has a plain one.
+  wiki+ makes all of them plain spaces, on both sides, so the two can agree.
 - The page uses the record it just made, so every button works right away.
 - If making the record fails, the next save tries again first. Without a record, "Not relevant" and Watch
   would say they worked and save nothing.
@@ -584,6 +585,8 @@ the newest curation:
   would overwrite the title of a topic that already exists.) The server checks the title once more (§4.10). Some
   IDs belong to a title that only leads on to another article. They get the same words, because trying again
   wouldn't help.
+- When the clip is added, the page names and links the topic by the title it looked up. That one leads to the
+  article. The topic's record can still have the title from before a rename, which may be another article's by now.
 - **What was typed stays (AC38).** The page sends readers to a topic page, so it has to survive the trip.
   Whatever differs from the form as it opened is kept for the tab, and is there again after a link, Back, or
   a reload. It goes when the clip is added or the tab is closed. It is kept per account: somebody else who
@@ -619,9 +622,16 @@ can always tell it from one that passed (CURATION §7.1).
 
 ## 9b. "About your data" (AC44)
 
-The page says it is the whole picture, so it names everything that is stored about a person. The new words are in
-`docs/design/privacy-notice.md` §4.2: a fourth item in the list of what wiki+ stores, and watched topics among what is
-never shown publicly. The page's structure, its tone, and the short notice in the login window stay.
+The page says it is the whole picture, so it names everything that is stored about a person, and who else learns
+something. The words are in `docs/design/privacy-notice.md` §4.2. New are:
+
+- a fourth item in the list of what wiki+ stores (the watchlist and the look), and watched topics among what is never
+  shown publicly;
+- the section "What stays in your browser";
+- under the first heading, what Wikipedia and the video sites see, and what the web server's log has. That heading is
+  "Reading needs no account", since both of them see an IP address.
+
+The page's tone and the short notice in the login window stay.
 
 ## 10. Look and accessibility
 
