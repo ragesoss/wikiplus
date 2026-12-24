@@ -4,13 +4,14 @@ import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { LoginPromptPanel } from "@/components/auth/LoginPrompt";
+import { SessionEndedNotice } from "@/components/auth/SessionEndedNotice";
 import { SiteFooter } from "@/components/chrome/SiteFooter";
 import { MAIN_CONTENT_ID } from "@/components/chrome/SkipLink";
 import { AuthControl } from "@/components/auth/AuthControl";
 import { SiteHeader } from "@/components/header/SiteHeader";
 import { store } from "@/lib/data";
 import { AUTH_COPY } from "@/lib/auth/microcopy";
-import { isAuthRequired } from "@/lib/auth/auth-error";
+import { isAuthRequired, isRateLimited } from "@/lib/auth/auth-error";
 import {
   ACCURACY_LABEL,
   ACCURACY_ORDER,
@@ -19,6 +20,7 @@ import {
 } from "@/lib/curation/labels";
 import type { AccuracyFlag, Stance } from "@/lib/data/types";
 import { parseVideoUrl } from "@/lib/embed/facade";
+import { useLeaveWarning } from "@/lib/ui/useLeaveWarning";
 import { defaultOrientation } from "@/components/topic/add-media";
 import { qidToTitle } from "@/lib/wiki/article";
 import { topicHref } from "@/lib/wiki/topicRoute";
@@ -54,6 +56,9 @@ export default function ContributePage() {
   const [stance, setStance] = useState<Stance>("explainer");
   const [accuracyFlag, setAccuracyFlag] = useState<AccuracyFlag>("accurate");
   const [error, setError] = useState<string | null>(null);
+  // The server refused the save for a reason that is no failure: the login had run out, or this person
+  // is over the write limit. Each has its own calm words, apart from the red slot `error` fills.
+  const [refused, setRefused] = useState<"expired" | "limited" | null>(null);
   // The saved topic's article title — set only after the server confirms; it is the success view.
   const [savedTitle, setSavedTitle] = useState<string | null>(null);
   const savedHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -91,6 +96,13 @@ export default function ContributePage() {
     }
   }, []);
 
+  const holdsNote = contextNote.trim() !== "" && !savedTitle;
+  useLeaveWarning(holdsNote && !submitting);
+  // Logged in again, in this tab or another: the login notice has done its job.
+  useEffect(() => {
+    if (status === "authenticated") setRefused(null);
+  }, [status]);
+
   // After a failed add re-enables the submit, return focus to it (DEFECT-2). Runs once the
   // re-render with `submitting === false` has committed, so the button is focusable.
   useEffect(() => {
@@ -121,6 +133,7 @@ export default function ContributePage() {
     e.preventDefault();
     if (submitting) return; // guard against a double-submit firing two addClips
     setError(null);
+    setRefused(null);
     // Client-side validation stays SYNCHRONOUS, BEFORE the round-trip (design parity).
     const id = qid.trim().toUpperCase();
     if (!/^Q\d+$/.test(id))
@@ -183,16 +196,12 @@ export default function ContributePage() {
       setAnnounce("Clip added.");
       setSavedTitle(title); // success view — only AFTER the server confirms (awaited)
     } catch (err) {
-      // Issue C (design §4): a session that expired between render and submit is rejected at
-      // the auth-gated boundary (AC7). Surface the expired-session prompt in the error slot
-      // (every typed field is preserved; the form falls back to the gate on re-render once
-      // the session is gone) rather than the generic save-failure copy.
-      const message = isAuthRequired(err)
-        ? AUTH_COPY.errors.expiredSession
-        : "Couldn't save your clip — please try again.";
-      // Write failure (DB down / network / constraint / expired auth): the "Clip added." success is
-      // never shown (no false success, no silent loss).
-      fail(message);
+      // The "Clip added." success is never shown after a failed write (no false success, no silent
+      // loss). A session that expired between render and submit is rejected at the auth-gated boundary
+      // (issue C, AC7): trying again can't help, so the notice offers the login instead.
+      if (isAuthRequired(err)) refuse("expired");
+      else if (isRateLimited(err)) refuse("limited");
+      else fail("Couldn't save your clip — please try again.");
       return;
     }
     setSubmitting(false);
@@ -206,6 +215,15 @@ export default function ContributePage() {
     setError(message);
     setAnnounce(message);
     refocusOnFail.current = true;
+    setSubmitting(false);
+  }
+
+  // The same promise for a refused save. The login notice takes the focus itself, since the way forward
+  // is a link inside it; after the write limit, the way forward is the submit button again.
+  function refuse(reason: "expired" | "limited") {
+    setRefused(reason);
+    setAnnounce(reason === "limited" ? AUTH_COPY.rateLimit.notice : "");
+    refocusOnFail.current = reason === "limited";
     setSubmitting(false);
   }
 
@@ -249,7 +267,8 @@ export default function ContributePage() {
   // user (an unusable form is the dead-end / false-affordance D7 forbids); show the login
   // gate panel instead, keeping the "Add a clip" heading and preserving ?qid= via callbackUrl.
   // While the session is still resolving, hold a neutral placeholder to avoid a form↔gate flash.
-  if (status !== "authenticated") {
+  // A form with a note in it is the exception: a login that runs out must not take the note with it.
+  if (status !== "authenticated" && !holdsNote) {
     return (
       <>
         <ContributeHeader />
@@ -363,6 +382,14 @@ export default function ContributePage() {
             </Field>
           </div>
 
+          {(refused === "expired" || status === "unauthenticated") && (
+            <SessionEndedNotice takeFocus={refused === "expired"} />
+          )}
+          {refused === "limited" && (
+            <p className="border-2 border-brand bg-surface-2 px-3 py-2 text-sm font-semibold text-ink-plus">
+              {AUTH_COPY.rateLimit.notice}
+            </p>
+          )}
           {error && (
             <p className="border-2 border-accred bg-danger-wash px-3 py-2 text-sm font-semibold text-accred">
               {error}

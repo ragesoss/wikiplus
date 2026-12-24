@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { Clip } from "@/lib/data/types";
 import { AUTH_COPY } from "@/lib/auth/microcopy";
+import { ModalHeader } from "./ModalHeader";
 import { ModalShell } from "./ModalShell";
 import type { SubmitOutcome } from "./useCurateSubmit";
 
@@ -97,19 +98,7 @@ export function DeleteConfirmDialog({
       initialFocusSelector="button[data-delete-cancel]"
     >
       <div className="plus-card">
-        <div className="flex items-center justify-between border-b-2 border-hardbox bg-brand px-3 py-2 text-white">
-          <h2 id={titleId} className="plus-disp text-lg font-bold">
-            Delete this curation?
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cancel"
-            className="text-lg font-bold"
-          >
-            ✕
-          </button>
-        </div>
+        <ModalHeader titleId={titleId} title="Delete this curation?" onClose={onClose} />
         <div className="space-y-4 p-4">
           <p className="text-[12px] font-bold text-ink-plus">{clip.caption}</p>
           <p className="text-[13px] leading-snug text-ink2">

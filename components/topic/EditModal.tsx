@@ -2,11 +2,12 @@
 
 import { useId } from "react";
 import type { Clip } from "@/lib/data/types";
-import { AUTH_COPY } from "@/lib/auth/microcopy";
 import { CurateFields } from "./CurateForm";
 import { ModalActionRow } from "./ModalActionRow";
+import { ModalHeader } from "./ModalHeader";
 import { ModalShell } from "./ModalShell";
 import { useCurateSubmit, type SubmitOutcome } from "./useCurateSubmit";
+import { useNoteGuard } from "./useNoteGuard";
 import { patchFromForm, type ClipEditFormPatch } from "./curate-clip";
 
 // "Edit curation" modal (issue #53 / D2, design §6). A clone of D1's `CurateModal` that reuses
@@ -18,8 +19,8 @@ import { patchFromForm, type ClipEditFormPatch } from "./curate-clip";
 //   - the §5.3 agreement is CONDITIONAL (`alwaysRequired={false}` + `initialNote`): hidden on
 //     open, revealed + required only on a material note change (§4 — CurateFields owns this).
 // The Save microcopy is "✓ Save changes" / "Saving…" (a revise, not a first publish). The host
-// (TopicView) owns the write (the auth-gated `updateClipAction` via the seam), the in-place
-// re-render, and the expired-session gate; it supplies `onSubmit`. Reached ONLY for the owner
+// (TopicView, ProfileView) owns the write (the auth-gated `updateClipAction` via the seam) and the
+// in-place re-render; it supplies `onSubmit`. Reached ONLY for the owner
 // (the affordance renders only then) — but the SERVER gate is the real control regardless.
 export function EditModal({
   clip,
@@ -32,27 +33,33 @@ export function EditModal({
   onClose: () => void;
   /**
    * Persist the edit (host owns the write + in-place state). Resolves `{ outcome: "added" }` on
-   * success (the modal closes; "added" is the shared success outcome) or `{ outcome: "expired" }`
-   * when the session expired (host shows the gate); REJECTS on a generic server error (the modal
-   * stays open with the edits intact + the §6 alert).
+   * success (the shared success outcome), `{ outcome: "expired" }` when the login ran out, or
+   * `{ outcome: "limited" }` at the write limit; REJECTS on a generic server error. Only success closes
+   * the window; every failure keeps the edits.
    */
   onSubmit: (patch: ClipEditFormPatch, agreed: boolean) => Promise<SubmitOutcome>;
 }) {
   const titleId = useId();
   const licenseStatementId = useId();
   const submit = useCurateSubmit();
+  const { requestClose, formProps, panel } = useNoteGuard({
+    unsaved: submit.materialNote && !submit.pending,
+    editing: true,
+    onClose,
+  });
 
   // Pre-select the current section: "General" when the clip is general, else its slug (§6.2).
   const defaultSection = clip.general ? "__general" : clip.sectionSlug ?? "__general";
 
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={requestClose}
       labelledBy={titleId}
       className="w-full max-w-lg"
       initialFocusSelector="textarea[name=note]"
     >
       <form
+        {...formProps}
         className="plus-card max-h-[90vh] overflow-y-auto"
         onSubmit={(e) => {
           e.preventDefault();
@@ -63,19 +70,7 @@ export function EditModal({
           );
         }}
       >
-        <div className="flex items-center justify-between border-b-2 border-hardbox bg-brand px-3 py-2 text-white">
-          <h2 id={titleId} className="plus-disp text-lg font-bold">
-            Edit curation
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cancel"
-            className="text-lg font-bold"
-          >
-            ✕
-          </button>
-        </div>
+        <ModalHeader titleId={titleId} title="Edit curation" onClose={requestClose} />
         <div className="space-y-4 p-4">
           {/* Read-only clip summary (§6.1): the curated clip's caption + creator/platform —
               NO "auto-suggested" line (this is a curated clip). The media/creator identity is
@@ -103,20 +98,14 @@ export function EditModal({
             publishBusyLabel="Saving…"
             canPublish={submit.hasNote && (!submit.materialNote || submit.agreed)}
             pending={submit.pending}
-            error={submit.error}
-            // D5a (design §5.1/§5.3): the edit modal is a counted gated write — on the rate-limit
-            // outcome show the calm limit notice; otherwise the D2 generic "Couldn't save" red error.
-            variant={submit.errorKind === "limited" ? "limit" : "error"}
-            errorMessage={
-              submit.errorKind === "limited"
-                ? AUTH_COPY.rateLimit.notice
-                : "Couldn't save — please try again."
-            }
+            errorKind={submit.errorKind}
+            failureMessage="Couldn't save — please try again."
             licenseStatementId={licenseStatementId}
-            onCancel={onClose}
+            onCancel={requestClose}
           />
         </div>
       </form>
+      {panel}
     </ModalShell>
   );
 }

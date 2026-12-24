@@ -526,6 +526,43 @@ describe("The topic's data (AC14, AC26)", () => {
   });
 });
 
+describe("A save that fails after its window closed (AC11, AC28)", () => {
+  /** Publishes the first suggestion, closes the window mid-save, then lets the save fail. */
+  async function publishCloseAndFailWith(error: unknown) {
+    onPage([], [FIRST]);
+    let fail!: (reason: unknown) => void;
+    store.addClip.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+    render(<TopicView />);
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: "Curate this clip: First suggestion",
+      }),
+    );
+    await userEvent.type(screen.getByRole("textbox"), "A note.");
+    await userEvent.click(screen.getByRole("checkbox"));
+    await userEvent.click(
+      screen.getByRole("button", { name: /Publish curation/ }),
+    );
+    await userEvent.click(screen.getByText("Cancel"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => fail(error));
+  }
+
+  it("is said on the page", async () => {
+    await publishCloseAndFailWith(new Error("DB down"));
+    expect(await message()).toHaveTextContent(
+      "Couldn't publish. Your note wasn't saved.",
+    );
+  });
+
+  it("opens the login prompt when the login ran out", async () => {
+    await publishCloseAndFailWith({ digest: "AUTH_REQUIRED" });
+    expect(
+      await screen.findByRole("dialog", { name: "Log in again" }),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("The article stays put (AC27)", () => {
   const sections = [
     { slug: "one", title: "One", level: 2, html: "<p>First part.</p>" },

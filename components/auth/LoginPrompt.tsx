@@ -3,6 +3,7 @@
 import { signIn } from "next-auth/react";
 import Link from "next/link";
 import { useId, useState } from "react";
+import { ModalHeader } from "@/components/topic/ModalHeader";
 import { ModalShell } from "@/components/topic/ModalShell";
 import { AUTH_COPY } from "@/lib/auth/microcopy";
 import { currentCallbackUrl } from "@/lib/auth/callback-url";
@@ -150,19 +151,7 @@ export function LoginPromptDialog({
   return (
     <ModalShell onClose={onClose} labelledBy={titleId} className="w-full max-w-md">
       <div className="plus-card max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between gap-2 border-b-2 border-hardbox bg-brand px-3 py-2 text-white">
-          <h2 id={titleId} className="plus-disp text-lg font-bold">
-            {title}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cancel"
-            className="text-lg font-bold"
-          >
-            ✕
-          </button>
-        </div>
+        <ModalHeader titleId={titleId} title={title} onClose={onClose} />
         <div className="space-y-4 p-4">
           <p className="text-sm leading-relaxed text-ink2">{body}</p>
           <GateDataNotice />

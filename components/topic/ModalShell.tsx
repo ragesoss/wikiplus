@@ -4,6 +4,11 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 // Shared dialog behavior (design §11.4 / AC21): role=dialog aria-modal, focus
 // trap, Esc + backdrop close, focus returned to the trigger on close.
+//
+// The dialog moves the focus twice: in when it opens, and back when it closes, without scrolling the
+// page. In between the focus is the reader's. Hosts pass a new `onClose` on every render (a page update,
+// a session refresh on coming back from another tab), so it is read through a ref: an effect that
+// depended on it would run again and pull the cursor out of a half-written note.
 export function ModalShell({
   onClose,
   labelledBy,
@@ -24,6 +29,8 @@ export function ModalShell({
   dark?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
   useEffect(() => {
     const dialog = ref.current;
@@ -35,7 +42,11 @@ export function ModalShell({
         dialog.querySelectorAll<HTMLElement>(
           'a[href],button:not([disabled]),textarea,input,select,[tabindex]:not([tabindex="-1"])'
         )
-      ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+      ).filter(
+        (el) =>
+          !el.closest("[inert]") &&
+          (el.offsetParent !== null || el === document.activeElement)
+      );
 
     const initial = initialFocusSelector
       ? dialog.querySelector<HTMLElement>(initialFocusSelector)
@@ -43,9 +54,10 @@ export function ModalShell({
     (initial ?? focusables()[0] ?? dialog).focus();
 
     function onKey(e: KeyboardEvent) {
+      if (e.isComposing) return; // Esc and Tab belong to the input method while it is composing.
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose();
+        closeRef.current();
         return;
       }
       if (e.key !== "Tab") return;
@@ -68,9 +80,11 @@ export function ModalShell({
     return () => {
       document.removeEventListener("keydown", onKey, true);
       document.body.style.overflow = prevOverflow;
-      prevActive?.focus?.();
+      prevActive?.focus?.({ preventScroll: true });
     };
-  }, [onClose, initialFocusSelector]);
+    // Once per opening: see the note on focus above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div
@@ -88,7 +102,7 @@ export function ModalShell({
         aria-label={ariaLabel}
         aria-labelledby={labelledBy}
         tabIndex={-1}
-        className={className}
+        className={`relative ${className}`}
       >
         {children}
       </div>

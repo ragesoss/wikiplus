@@ -13,7 +13,8 @@ import { LoginPromptDialog } from "./LoginPrompt";
 //                  is NOT auto-resumed on return — UX-2) with the current URL as callbackUrl.
 // It also exposes `showExpiredGate()` so a boundary `AuthRequiredError` caught mid-action
 // (a session that expired between render and click) is surfaced as the expired-session gate
-// (design §2d / §4 — "Your session ended — please log in again."), not a raw error.
+// (design §2d — "Log in again"), not a raw error. It serves single-step actions; a form that holds a
+// note stays open and shows `SessionEndedNotice`, because closing it would throw the note away.
 //
 // The hook returns `{ requireLogin, showExpiredGate, signedIn, gateElement }`. The host renders
 // `gateElement` once; it is the modal (null when no gate is open).
@@ -21,7 +22,6 @@ import { LoginPromptDialog } from "./LoginPrompt";
 interface OpenGate {
   title: string;
   body: string;
-  error?: string;
 }
 
 export function useRequireLogin() {
@@ -45,18 +45,13 @@ export function useRequireLogin() {
 
   /** Surface the expired-session gate (a boundary rejection mid-action — §2d/§4). */
   const showExpiredGate = useCallback(() => {
-    setGate({
-      title: AUTH_COPY.gates.curate.title,
-      body: AUTH_COPY.gates.curate.body,
-      error: AUTH_COPY.errors.expiredSession,
-    });
+    setGate({ title: AUTH_COPY.expired.title, body: AUTH_COPY.expired.body });
   }, []);
 
   const gateElement = gate ? (
     <LoginPromptDialog
       title={gate.title}
       body={gate.body}
-      error={gate.error}
       onClose={() => setGate(null)}
     />
   ) : null;

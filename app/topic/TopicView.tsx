@@ -1482,14 +1482,30 @@ export function TopicView() {
     requireLogin({ gate: "watch", action: runWatch });
   }, [requireLogin, runWatch]);
 
+  // A save goes on after its window is closed. If it then fails, the window can't say so, so the page
+  // does.
+  const noteWindowOpen = useRef(false);
+  noteWindowOpen.current = curateOpen || addOpen || editClip !== null;
+
+  /** What a window that holds a note is told about a save that failed (`useCurateSubmit`). */
+  const failedSave = useCallback(
+    (err: unknown, textIfClosed: string): SubmitOutcome => {
+      if (!noteWindowOpen.current) reportFailure(err, textIfClosed);
+      if (isAuthRequired(err)) return { outcome: "expired" };
+      if (isRateLimited(err)) return { outcome: "limited" };
+      throw err;
+    },
+    [reportFailure]
+  );
+
   // ── Persist a curated clip (issue #52 / D1, AC1–AC5). ──────────────────────────────────
   // The two modals (Promote / Add) hand the assembled clip + the CC BY-SA consent up here; the
   // host owns the write (the auth-gated boundary), the in-memory clip-state update (the new clip
   // renders with no reload — AC2/AC5; the first curation moves the page empty→mixed since
-  // `hasCurated` derives from `clips.length`, issue #60 §0), and the expired-session gate (it
-  // holds `useRequireLogin`). It returns the
-  // SubmitOutcome the modal's submit machine expects: "added" / "expired" resolve (modal closes),
-  // a generic error THROWS (modal stays open with the note intact + the §6 alert — AC11).
+  // `hasCurated` derives from `clips.length`, issue #60 §0), and the confirmation. It returns the
+  // SubmitOutcome the modal's submit machine expects: only "added" closes the modal; "expired",
+  // "limited", and a generic error (THROWN) each keep it open with the note intact and a notice of
+  // their own (AC11).
   const persistClip = useCallback(
     async (
       clip: Omit<Clip, "id" | "createdAt">,
@@ -1513,22 +1529,10 @@ export function TopicView() {
         show({ kind: "done", text: opts.confirmation });
         return { outcome: "added" };
       } catch (err) {
-        // Session expired between opening the modal and submit (design §7.2 / AC9): surface the
-        // expired-session gate exactly like the dismiss path — NOT the generic in-modal error.
-        if (isAuthRequired(err)) {
-          showExpiredGate();
-          return { outcome: "expired" };
-        }
-        // D5a §5.1: the per-identity write cap was hit (RateLimitedError). The modal STAYS OPEN
-        // with the note + fields intact and shows the CALM limit notice (publish to idle) — NOT
-        // the gate (the user is signed in) and NOT the generic red error (nothing is broken).
-        if (isRateLimited(err)) {
-          return { outcome: "limited" };
-        }
-        throw err; // generic server/boundary error → the modal keeps open + shows its §6 alert
+        return failedSave(err, "Couldn't publish. Your note wasn't saved.");
       }
     },
-    [show, showExpiredGate]
+    [show, failedSave]
   );
 
   // Promote a candidate (design §2.1 / AC1–AC3). On success: drop the promoted candidate from the
@@ -1836,20 +1840,11 @@ export function TopicView() {
           show({ kind: "done", text: "Saved. Your changes are live." });
           return { outcome: "added" } satisfies SubmitOutcome;
         } catch (err) {
-          if (isAuthRequired(err)) {
-            showExpiredGate();
-            return { outcome: "expired" } satisfies SubmitOutcome;
-          }
-          // D5a §5.3: the edit is a counted gated write — on the rate-limit cap keep the modal open
-          // with the edits intact + the calm limit notice (not the gate, not the generic red error).
-          if (isRateLimited(err)) {
-            return { outcome: "limited" } satisfies SubmitOutcome;
-          }
-          throw err; // generic error → the modal keeps open + shows its §6 alert
+          return failedSave(err, "Couldn't save your changes.");
         }
       })();
     },
-    [editClip, show, showExpiredGate]
+    [editClip, show, failedSave]
   );
 
   // Delete confirm (design §2.2 / §7.2 / §7.3 / AC3). The confirm dialog runs this; the host

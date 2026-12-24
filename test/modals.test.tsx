@@ -230,15 +230,32 @@ describe("CurateModal — Promote target (AC19 / CURATION §1–§5; D1)", () =>
     expect(screen.getByRole("button", { name: /Publish curation/ })).toBeEnabled();
   });
 
-  it("closes WITHOUT an in-modal error when the host reports an expired session (AC9)", async () => {
-    const onSubmit = vi.fn<OnSubmit>(async () => ({ outcome: "expired" }));
+  it("stays OPEN with the note when the login ran out, and offers a login from a new tab (ux-joy-pass AC28)", async () => {
+    const onSubmit = vi
+      .fn<OnSubmit>()
+      .mockResolvedValueOnce({ outcome: "expired" })
+      .mockResolvedValueOnce({ outcome: "added" });
     const onClose = vi.fn();
     renderCurate(onSubmit, onClose);
     await userEvent.type(screen.getByRole("textbox"), "note");
     await userEvent.click(screen.getByRole("checkbox"));
     await userEvent.click(screen.getByRole("button", { name: /Publish curation/ }));
-    expect(onClose).toHaveBeenCalled();
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox")).toHaveValue("note");
+    // Calm, not a failure; and the focus is on it, since the way forward is inside.
     expect(screen.queryByRole("alert")).toBeNull();
+    const notice = screen
+      .getByText("Your session ended — please log in again. Your note is still here.")
+      .closest<HTMLElement>('[role="status"]')!;
+    expect(notice).toHaveFocus();
+    const link = within(notice).getByRole("link", { name: /Log in from a new tab/ });
+    expect(link).toHaveAttribute("target", "_blank");
+
+    // Logged in again over there: the same form sends as it is.
+    await userEvent.click(screen.getByRole("button", { name: /Publish curation/ }));
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenCalled();
   });
 
   it("does not double-submit: while a write is pending the publish control is busy + disabled and a second click is a no-op (AC11)", async () => {

@@ -1,55 +1,50 @@
-// Client-safe detection of the boundary's auth-required rejection (issue C, design §2d/§4).
-// The gated Server Actions throw `AuthRequiredError` (lib/auth/require-session.ts) when there
-// is no session. This module is SAFE to import on the client (it imports no server-only code);
-// it only inspects a caught error so the client can surface the expired-session gate rather
-// than the generic failure notice.
+// Client-safe detection of the two rejections a gated Server Action raises by design: there is no valid
+// login (`AuthRequiredError`, lib/auth/require-session.ts), and too many writes in a short time
+// (`RateLimitedError`, lib/auth/rate-limit.ts). This module is SAFE to import on the client: it imports
+// no server-only code and only inspects a caught error.
 //
-// Caveat: Next.js redacts Server Action error MESSAGES in production builds (replacing them
-// with a generic string + a digest), so a message match is only reliable in dev. The PRIMARY
-// guard is the client-side gate (`useRequireLogin`), which means `runDismiss` is reached while
-// signed-out only if the session expired between render and click — a rare edge. This helper
-// is the best-effort secondary signal for that edge; when the message is redacted it simply
-// falls through to the generic notice (still honest, never a false success).
+// `digest` is what the browser goes by. In a production build Next.js sends the browser none of a Server
+// Action error's `name`, `code`, or `message`; it does send `digest`, and it keeps the one an error
+// already has. So each of the two errors carries its marker as its digest. The other fields arrive only
+// in development and in tests, where they do just as well. An error class the browser must recognize
+// needs a digest of its own, or production readers get the generic failure text instead.
+//
+// The client-side gate (`useRequireLogin`) stops a signed-out reader before the write. These detectors
+// serve what gets past it: a login that ran out while the page was open, and the write limit.
 
-/** Stable marker the boundary's AuthRequiredError carries in its message. */
+/** The marker `AuthRequiredError` carries as its `digest` and `code`, and in its message. */
 export const AUTH_REQUIRED_MARKER = "AUTH_REQUIRED";
 
-export function isAuthRequired(err: unknown): boolean {
-  if (!err) return false;
-  if (typeof err === "object") {
-    const e = err as { name?: string; code?: string; message?: string };
-    if (e.name === "AuthRequiredError" || e.code === AUTH_REQUIRED_MARKER) {
-      return true;
-    }
-    if (typeof e.message === "string" && e.message.includes(AUTH_REQUIRED_MARKER)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-// ── The per-identity write rate-limit signal (issue #57 / D5a, design §2/§4). ──────────────
-// The boundary throws `RateLimitedError` (lib/auth/rate-limit.ts) when a signed-in contributor
-// exceeds their per-identity write window. This detector MIRRORS `isAuthRequired` exactly: it is
-// client-safe (imports no server-only code, only inspects a caught error), and matches on the
-// distinct `name` / stable `code` marker — the SAME channel that survives Next.js's production
-// Server-Action message redaction (a message-substring fallback covers dev). The three-arm catch
-// at each gated-write call-site uses it to surface the calm "too fast" notice instead of the login
-// gate (the user IS signed in) or the generic write error (nothing is broken) — AC3.
-
-/** Stable marker the boundary's RateLimitedError carries in its `code` + message. */
+/** The marker `RateLimitedError` carries as its `digest` and `code`, and in its message. */
 export const RATE_LIMITED_MARKER = "RATE_LIMITED";
 
+/** No valid login: offer the login prompt, not "please try again", which can't work. */
+export function isAuthRequired(err: unknown): boolean {
+  return carries(err, "AuthRequiredError", AUTH_REQUIRED_MARKER);
+}
+
+/**
+ * The per-identity write limit (issue #57 / D5a, design §2/§4): show the calm "too fast" notice. The
+ * user IS signed in, so it is not the login prompt; nothing is broken, so it is not a failure (AC3).
+ */
 export function isRateLimited(err: unknown): boolean {
-  if (!err) return false;
-  if (typeof err === "object") {
-    const e = err as { name?: string; code?: string; message?: string };
-    if (e.name === "RateLimitedError" || e.code === RATE_LIMITED_MARKER) {
-      return true;
-    }
-    if (typeof e.message === "string" && e.message.includes(RATE_LIMITED_MARKER)) {
-      return true;
-    }
-  }
-  return false;
+  return carries(err, "RateLimitedError", RATE_LIMITED_MARKER);
+}
+
+// Next.js can append its own error code to a digest, so the marker is looked for inside it.
+function carries(err: unknown, name: string, marker: string): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as {
+    name?: unknown;
+    code?: unknown;
+    digest?: unknown;
+    message?: unknown;
+  };
+  return (
+    e.name === name ||
+    e.code === marker ||
+    [e.digest, e.message].some(
+      (text) => typeof text === "string" && text.includes(marker),
+    )
+  );
 }

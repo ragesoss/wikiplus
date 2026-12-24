@@ -26,6 +26,8 @@ import { writeEvent } from "@/lib/db/schema";
 /** The error a gated write raises when the per-identity window cap is exceeded. */
 export class RateLimitedError extends Error {
   readonly code = RATE_LIMITED_MARKER;
+  /** The one field a production browser receives (lib/auth/auth-error.ts). */
+  readonly digest = RATE_LIMITED_MARKER;
   constructor(
     message = `${RATE_LIMITED_MARKER}: too many writes in the window — slow down and retry shortly.`
   ) {

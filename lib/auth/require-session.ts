@@ -12,6 +12,8 @@ import { AUTH_REQUIRED_MARKER } from "./auth-error";
 /** The error a gated write raises when there is no authenticated session. */
 export class AuthRequiredError extends Error {
   readonly code = AUTH_REQUIRED_MARKER;
+  /** The one field a production browser receives (lib/auth/auth-error.ts). */
+  readonly digest = AUTH_REQUIRED_MARKER;
   constructor(message = `${AUTH_REQUIRED_MARKER}: you must be logged in to do that.`) {
     super(message);
     this.name = "AuthRequiredError";

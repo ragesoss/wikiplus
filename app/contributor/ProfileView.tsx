@@ -57,7 +57,8 @@ export function ProfileView() {
   // decide owner framing + the owner affordance, the SAME compare D2 uses; never the security gate.
   const { data: session } = useSession();
   const myContributorId = session?.user?.contributorId;
-  // Expired-session gate for the owner Edit/Delete writes (mirrors TopicView).
+  // Expired-session gate for the owner Delete (mirrors TopicView). The Edit window holds a note, so it
+  // stays open and shows its own notice.
   const { showExpiredGate, gateElement } = useRequireLogin();
 
   const [state, setState] = useState<State>("loading");
@@ -154,11 +155,10 @@ export function ProfileView() {
           );
           return { outcome: "added" } satisfies SubmitOutcome;
         } catch (err) {
+          // Every failure keeps the window open with the edits in it (`useCurateSubmit`).
           if (isAuthRequired(err)) {
-            showExpiredGate();
             return { outcome: "expired" } satisfies SubmitOutcome;
           }
-          // D5a §5.3: a rate-limited edit keeps the modal open with the calm limit notice.
           if (isRateLimited(err)) {
             return { outcome: "limited" } satisfies SubmitOutcome;
           }
@@ -166,7 +166,7 @@ export function ProfileView() {
         }
       })();
     },
-    [editClip, showExpiredGate]
+    [editClip]
   );
 
   // Owner Delete — reuses D2's DeleteConfirmDialog + the auth-gated deleteClipAction, then removes

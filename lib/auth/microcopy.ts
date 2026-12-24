@@ -45,6 +45,16 @@ export const AUTH_COPY = {
     },
   },
 
+  // A login that ran out while the page was open (docs/TOPIC_PAGE_DESIGN.md, "When a login runs out").
+  // One prompt for every single-step action, so its words fit any of them. A form that holds a note
+  // stays open and shows `errors.expiredSession` with `noteKept` and `newTabLink` instead.
+  expired: {
+    title: "Log in again",
+    body: "Your session ended, so that didn't go through. Log in, and you'll come right back to this page.",
+    noteKept: "Your note is still here.",
+    newTabLink: "Log in from a new tab",
+  },
+
   errors: {
     cancelled: "Login cancelled. You can try again whenever you're ready.",
     provider: "Couldn't sign in just now — please try again.",
