@@ -71,6 +71,10 @@ came for, which is the videos.
 - **AC8. Empty topics.** A topic with no videos and no suggestions says so once and offers one next
   step: signed out, "Log in to curate videos for this topic"; signed in, the search links and
   "＋ Add video". No other topic says it has no videos.
+- **AC30. When Wikipedia can't be reached.** If the lookup behind the address doesn't get through, the
+  page says it couldn't load the article, and "Try again" works. It says an article doesn't exist only
+  when Wikipedia says so. An article that isn't in Wikidata finishes loading and says why it can't have
+  videos.
 - **AC9. Side-column cards.** A curated card shows the video's title. On a suggestion, only the
   creator's name links to the creator; the video title does not leave the site.
 - **AC10. Overview card.** The counts have even spacing above and below, and "1 uncurated video" is
@@ -96,7 +100,7 @@ came for, which is the videos.
   button loads them without a page refresh.
 - **AC25. You keep your place.** Closing a player returns keyboard focus to the control that opened
   it. Removing a card moves focus to a neighboring card. Neither one scrolls the page away from what
-  the reader was looking at.
+  the reader was looking at. When the video that is playing is removed, its player closes.
 
 - **AC28. The right words when a login runs out.** In a production build, an action taken after the
   login has run out opens the login prompt, and the write limit shows its calm notice. A form with a
@@ -124,6 +128,8 @@ came for, which is the videos.
   and "Curated on …" links are at least 24 px tall.
 - **AC21. Dark home header.** On the dark skin the logo is centered as it is on the light skin and
   lines up with the login button.
+- **AC31. Turning the phone.** After a phone is turned, the header is drawn for the new width, also when
+  the phone is a small one or its search was opened first.
 - **AC22. Focus boxes.** Headings that receive focus from a script show no focus box. Every control
   keeps its visible keyboard focus.
 - **AC23. `/contribute`.** The page uses the site's button style, explains that adding from a topic

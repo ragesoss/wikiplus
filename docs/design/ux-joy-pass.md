@@ -127,6 +127,7 @@ each other.
 - `aria-expanded` and `aria-controls` are wired. The target is at least 44 px tall.
 - It stays as the reader left it. Jumping to a section does not close it, so the page does not shift
   under the jump.
+- Each row of the opened list is at least 44 px tall, for a finger.
 - At 1024 px and up it is the plain heading and an open list, as today.
 
 ### 4.3 The General strip (AC7)
@@ -135,6 +136,9 @@ each other.
   with the thumbnails: "‹" (Previous videos) and "›" (More videos). Each press moves by most of one
   window. At an end, that end's button is hidden. They appear only for a mouse or trackpad at 768 px
   and up. Touch readers swipe.
+- **Resting place.** A swipe, a wheel, or a button press comes to rest with a card (or the search
+  buttons that lead an uncurated row) at the content edge, never halfway through one. The row always
+  opens at its beginning.
 - **Curator badge.** The note keeps enough space on its right for the badge, so no words sit under it.
   The badge shows the first letter or number of the name, skipping a leading "@".
 - **Even cards.** Curated cards in the row share one height, and notes line up along the bottom.
@@ -146,8 +150,10 @@ When a topic has no videos and no suggestions, and the search for them has finis
 
 | Reader | Band heading | Line | Next step |
 |---|---|---|---|
-| Signed out | ＋ No videos yet | No videos found for this topic yet. If you know a good one, you can add it once you log in. | **Log in to curate videos for this topic** |
-| Signed in | ＋ No videos yet | No videos found for this topic yet. Search a platform, or add one by link. | Search TikTok ↗ · Search YouTube ↗ · **＋ Add video** |
+| Signed out | ＋ No videos yet | If you know a good one, you can add it once you log in. | **Log in to curate videos for this topic** |
+| Signed in | ＋ No videos yet | Search a platform, or add one by link. | Search TikTok ↗ · Search YouTube ↗ · **＋ Add video** |
+
+- The heading says it, so the line doesn't say it again.
 
 - The "uncurated" label and the "auto-found candidates" line don't appear, because there are none.
 - The overview card drops its "0 uncurated videos" box and keeps "Watch topic".
@@ -189,6 +195,24 @@ The home page keeps its line word for word and adds the same button after it.
 The article's own HTML is put on the page once and left alone until the article itself changes.
 Scrolling past a heading, voting, or a finished video search updates only what they are about. A
 reader's selected text, keyboard focus, and position in a wide table are theirs to keep.
+
+### 4.9 When Wikipedia can't be reached (AC30)
+
+The page asks Wikipedia which article an address means, then loads that article. Either request can fail
+on a weak connection.
+
+| What happened | What shows |
+|---|---|
+| The lookup didn't get through | The article's title from the address, then the card "Couldn't load the article" with **Try again** and Open on Wikipedia. No plus side: without the lookup, nobody knows which videos belong here. |
+| The lookup didn't get through, but wiki+ knows the topic | The page goes on with the title and ID it has stored, as today. |
+| The article didn't load | The same title and card. If the topic has videos, the card adds "The curated videos are still here." It doesn't say where, because that differs by screen. |
+| Wikipedia answered that there is no such article | The "Topic not found" page, as today. This is the only case that shows it. |
+| The article isn't in Wikidata | The article, and the band "＋ No videos yet. This article isn't in Wikidata yet, and wiki+ needs that to keep its videos in one place." No buttons, no Watch, no "Mark topic complete": there is nothing to attach them to. |
+
+- **Try again** shows the loading skeleton. Focus moves to the page's main content, because the button is
+  gone.
+- `/contribute` says "Couldn't reach Wikipedia to look up that topic" when Wikidata doesn't answer, and
+  "No Wikipedia article matches that QID" only when it did.
 
 ## 5. Knowing what happened
 
@@ -260,6 +284,8 @@ because the button itself shows the result.
   way, so a curator can work through either one. With no card left, focus goes to the band heading.
 - **Removing a card from inside a player** moves focus to the band heading. The card may be far from
   where the reader is now, and the page shouldn't jump to it.
+- **A player goes with its video.** Whatever removes the card, from the player or from the page, also
+  closes the player that is showing it. Undo brings back the card, not the player.
 - None of these scroll the page. The one exception: if the neighboring card is out of view, the page
   moves just enough to show it.
 
@@ -368,6 +394,7 @@ contributor" is only for a name that was looked up and not found. Your own empty
 | Upvotes, card section links, footer links, "See all recent curations", "Curated on …" (AC20) | 17–23 px | at least 24 px |
 | Dark home header (AC21) | logo left and low | centered at 768 px and up, left below that, on the login button's line |
 | Script-focused headings (AC22) | thick box | none |
+| Header after the window's width changes (AC31) | kept the small mark, or the old beam width, until a reload | measured again whichever form it is in |
 | Form controls and scrollbars, dark skin | light | dark, through `color-scheme` |
 | Error boxes and the active search result, dark skin | fixed light fills | skin tokens |
 
@@ -375,7 +402,7 @@ contributor" is only for a name that was looked up and not found. Your own empty
 
 | Surface | Loading | Empty | Error | Populated |
 |---|---|---|---|---|
-| Topic | §4.1 | §4.4 | §4.7 | §4.2–§4.6 |
+| Topic | §4.1 | §4.4 | §4.7, §4.9 | §4.2–§4.6 |
 | Status message | Undo button disabled | nothing shown | problem type | §5.1 |
 | Feeds | existing skeleton under the name row | existing panel under the name row | existing panel with Try again | §3.4 |
 | Home curation | outline and bars | column absent | column absent | §6 |
