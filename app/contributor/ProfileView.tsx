@@ -16,7 +16,11 @@ import { StatusMessage } from "@/components/topic/StatusMessage";
 import { ProfileClipRow } from "@/components/profile/ProfileClipRow";
 import type { ClipEditFormPatch } from "@/components/topic/curate-clip";
 import type { SubmitOutcome } from "@/components/topic/useCurateSubmit";
-import { useSaveReport } from "@/components/topic/useSaveReport";
+import {
+  lostChanges,
+  quoted,
+  useSaveReport,
+} from "@/components/topic/useSaveReport";
 import { store } from "@/lib/data";
 import type { Clip, ContributorClip, PublicContributor } from "@/lib/data/types";
 import { pluralize } from "@/lib/format";
@@ -81,7 +85,7 @@ export function ProfileView() {
   const [deleteFor, setDeleteFor] = useState<ContributorClip | null>(null);
 
   // Editing and deleting answer the way they do on a topic page, in the same words.
-  const { message, show, clear, failedSave, gateElement } = useSaveReport(
+  const { message, show, close, failedSave, gateElement } = useSaveReport(
     editClip !== null
   );
   const rescueFocus = useFocusRescue();
@@ -168,8 +172,8 @@ export function ProfileView() {
           return failedSave(
             err,
             from,
-            "Couldn't save your changes.",
-            "your changes weren't saved"
+            `Couldn't save your changes to ${quoted(target.caption)}.`,
+            lostChanges(target.caption)
           );
         }
       })();
@@ -196,7 +200,11 @@ export function ProfileView() {
         show({ kind: "done", text: "Deleted. Your curation is off this topic." });
         return { outcome: "added" } satisfies SubmitOutcome;
       } catch (err) {
-        return failedSave(err, from, "Couldn't delete that — please try again.");
+        return failedSave(
+          err,
+          from,
+          `Couldn't delete ${quoted(target.caption)} — please try again.`
+        );
       }
     })();
   }, [deleteFor, rescueFocus, focusListHeading, show, failedSave]);
@@ -236,7 +244,7 @@ export function ProfileView() {
             <IdentityHeader profile={profile} isOwner={isOwner} />
             <StatusMessage
               message={message}
-              onClose={clear}
+              onClose={close}
               onFocusLost={focusListHeading}
             />
             <h2

@@ -614,15 +614,18 @@ readers it is meant for.
 - **How long.** A plain "Done" leaves after six seconds, and waits while the pointer or focus is on it.
   Anything with a button, and every problem or notice, stays until it is closed, replaced, or acted on:
   nobody has to race a timer.
-- **One at a time.** A new message replaces the old one.
+- **One at a time.** A new message replaces the old one. The exception is a message that says the reader's
+  words are lost (`keep`): a later message covers it, and it is back when that one leaves. Only the reader
+  closes it. Losing a note is never news they can miss because the next note went well.
 - **Focus doesn't move to it.** A polite live region announces it, and it sits just before the General
   band in reading order, one step back from where focus lands after a card is removed.
 - **Which actions get one.** Publish, add, edit, delete, and remove confirm themselves here, because
   their window has closed. A control that shows its own result (the vote, Watch, Mark complete, the hero)
   speaks here only when it fails.
-- **Every save says how it ended**, also when its window was closed while it was running, and names what was
-  lost: "Couldn't publish. Your note wasn't saved." Report failures with `useSaveReport`
-  (`components/topic/useSaveReport.ts`), so every page says the same thing the same way.
+- **Every save says how it ended**, also when its window was closed while it was running. A failure names the
+  video and what was lost: "Couldn't publish “Inside the mitochondria”. Your note wasn't saved." By then the
+  reader may be writing about the next one. A title is quoted up to 60 characters. Report failures with
+  `useSaveReport` (`components/topic/useSaveReport.ts`), so every page says the same thing the same way.
 
 ### Undo for "Not relevant"
 

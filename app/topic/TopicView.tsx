@@ -45,7 +45,12 @@ import {
 import { PlayerModal } from "@/components/topic/PlayerModal";
 import { StatusMessage } from "@/components/topic/StatusMessage";
 import { Toc, type TocEntry } from "@/components/topic/Toc";
-import { useSaveReport } from "@/components/topic/useSaveReport";
+import {
+  lostChanges,
+  lostNote,
+  quoted,
+  useSaveReport,
+} from "@/components/topic/useSaveReport";
 import { SiteHeader, TopicHeaderSearch } from "@/components/header/SiteHeader";
 import { HeaderAuth } from "@/components/header/HeaderAuth";
 import { useSession } from "next-auth/react";
@@ -295,6 +300,7 @@ export function TopicView() {
   const {
     message,
     show,
+    close,
     clear,
     clearFailure,
     reportFailure,
@@ -1629,8 +1635,8 @@ export function TopicView() {
         return failedSave(
           err,
           from,
-          "Couldn't publish. Your note wasn't saved.",
-          "your note wasn't saved"
+          `Couldn't publish ${quoted(clip.caption)}. Your note wasn't saved.`,
+          lostNote(clip.caption)
         );
       }
     },
@@ -1929,8 +1935,8 @@ export function TopicView() {
           return failedSave(
             err,
             from,
-            "Couldn't save your changes.",
-            "your changes weren't saved"
+            `Couldn't save your changes to ${quoted(target.caption)}.`,
+            lostChanges(target.caption)
           );
         }
       })();
@@ -1957,7 +1963,11 @@ export function TopicView() {
         show({ kind: "done", text: "Deleted. Your curation is off this topic." });
         return { outcome: "added" } satisfies SubmitOutcome;
       } catch (err) {
-        return failedSave(err, from, "Couldn't delete that — please try again.");
+        return failedSave(
+          err,
+          from,
+          `Couldn't delete ${quoted(target.caption)} — please try again.`
+        );
       }
     })();
   }, [deleteFor, rescueFocus, planFocus, show, failedSave]);
@@ -1985,7 +1995,11 @@ export function TopicView() {
           show({ kind: "done", text: "Removed. This curation is no longer shown." });
           return { outcome: "added" } satisfies SubmitOutcome;
         } catch (err) {
-          return failedSave(err, from, "Couldn't remove that — please try again.");
+          return failedSave(
+            err,
+            from,
+            `Couldn't remove ${quoted(target.caption)} — please try again.`
+          );
         }
       })();
     },
@@ -2182,7 +2196,7 @@ export function TopicView() {
           order it comes just before the General band, one step back from the band heading. */}
       <StatusMessage
         message={message}
-        onClose={clear}
+        onClose={close}
         onFocusLost={focusBandHeading}
         lift={
           mobileDock && dockMetrics.docked && dockMetrics.edge === "bottom"

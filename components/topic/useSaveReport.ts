@@ -8,8 +8,26 @@ import { isWindowOpen, type OpenWindow } from "@/lib/ui/openWindows";
 import { useStatusMessage } from "./StatusMessage";
 import type { SubmitOutcome } from "./useCurateSubmit";
 
-/** What wasn't saved, when the window that held the words is gone. */
-export type Lost = "your note wasn't saved" | "your changes weren't saved";
+/** The longest title a message quotes. */
+const MAX_TITLE = 60;
+
+/** A video's title in quotes. It can be a whole paragraph, so a long one is cut. */
+export function quoted(title: string): string {
+  const letters = [...title.trim()];
+  return letters.length <= MAX_TITLE
+    ? `“${letters.join("")}”`
+    : `“${letters
+        .slice(0, MAX_TITLE - 1)
+        .join("")
+        .trimEnd()}…”`;
+}
+
+// What wasn't saved, when the window that held the words is gone. It names the video: by the time the page
+// says it, the reader may be writing the next note.
+export const lostNote = (title: string) =>
+  `your note on ${quoted(title)} wasn't saved`;
+export const lostChanges = (title: string) =>
+  `your changes to ${quoted(title)} weren't saved`;
 
 /**
  * How a page tells the reader that a save didn't go through (docs/TOPIC_PAGE_DESIGN.md, "Status message" and
@@ -20,33 +38,35 @@ export type Lost = "your note wasn't saved" | "your changes weren't saved";
  */
 export function useSaveReport(noteWindow: boolean) {
   const { requireLogin, showExpiredGate, gateElement } = useRequireLogin();
-  const { message, show, clear, clearFailure } = useStatusMessage();
+  const { message, show, close, clear, clearFailure } = useStatusMessage();
   const noteWindowOpen = useRef(noteWindow);
   noteWindowOpen.current = noteWindow;
 
   /**
    * A write that didn't take. The page takes its own change back first, then ends here with one of three
    * outcomes: a login that ran out opens the login prompt, the write limit says so calmly, and anything else
-   * names what didn't happen.
+   * names what didn't happen. `lost` (`lostNote`, `lostChanges`) says that the reader's words are gone.
    */
   const reportFailure = useCallback(
     (
       err: unknown,
       text: string,
-      { undo, lost }: { undo?: () => void; lost?: Lost } = {},
+      { undo, lost }: { undo?: () => void; lost?: string } = {},
     ) => {
+      const keep = Boolean(lost);
       if (isAuthRequired(err)) {
         if (noteWindowOpen.current) {
-          show({ kind: "notice", text: sessionEnded(lost) });
+          show({ kind: "notice", text: sessionEnded(lost), keep });
         } else {
           clear();
           showExpiredGate(lost);
         }
       } else if (isRateLimited(err)) {
         const loss = lost ? ` ${lost[0].toUpperCase()}${lost.slice(1)}.` : "";
-        show({ kind: "notice", text: AUTH_COPY.rateLimit.notice + loss, undo });
+        const slowDown = AUTH_COPY.rateLimit.notice + loss;
+        show({ kind: "notice", text: slowDown, undo, keep });
       } else {
-        show({ kind: "problem", text, undo });
+        show({ kind: "problem", text, undo, keep });
       }
     },
     [clear, show, showExpiredGate],
@@ -62,7 +82,7 @@ export function useSaveReport(noteWindow: boolean) {
       err: unknown,
       from: OpenWindow | undefined,
       text: string,
-      lost?: Lost,
+      lost?: string,
     ): SubmitOutcome => {
       const expired = isAuthRequired(err);
       if (!isWindowOpen(from) || (expired && !lost))
@@ -77,6 +97,7 @@ export function useSaveReport(noteWindow: boolean) {
   return {
     message,
     show,
+    close,
     clear,
     clearFailure,
     reportFailure,

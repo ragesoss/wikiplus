@@ -11,8 +11,9 @@ import {
 
 // The Topic page's one message about what just happened (docs/TOPIC_PAGE_DESIGN.md, "Status message").
 // It floats at the bottom of the window, so a reader sees it wherever they have scrolled. One message
-// shows at a time, and a new one replaces it. It never takes focus: a screen reader hears it through the
-// polite live region, and a keyboard reader finds it just before the General strip.
+// shows at a time, and a new one replaces it, except one that has to be read (`keep`). It never takes focus:
+// a screen reader hears it through the polite live region, and a keyboard reader finds it just before the
+// General strip.
 
 export interface Status {
   /** `done`: it worked. `notice`: calm information (the write limit). `problem`: it didn't work. */
@@ -22,6 +23,9 @@ export interface Status {
   undo?: () => void;
   /** The undo is being saved, so its button does nothing. */
   undoing?: boolean;
+  /** Only this message says that the reader's words are lost. A later one covers it, and when that one leaves,
+   *  this one is back. It goes when the reader closes it. */
+  keep?: boolean;
 }
 
 type ShownStatus = Status & { id: number };
@@ -30,21 +34,32 @@ type ShownStatus = Status & { id: number };
 export const DONE_MS = 6000;
 
 export function useStatusMessage() {
-  const [message, setMessage] = useState<ShownStatus | null>(null);
+  // The last one is showing. The others are waiting for it to leave.
+  const [messages, setMessages] = useState<ShownStatus[]>([]);
   const lastId = useRef(0);
 
   const show = useCallback((status: Status) => {
     lastId.current += 1;
-    setMessage({ ...status, id: lastId.current });
+    const shown = { ...status, id: lastId.current };
+    setMessages((all) => [...all.filter((m) => m.keep), shown]);
   }, []);
-  const clear = useCallback(() => setMessage(null), []);
-  /** Take away a failure that a fresh attempt makes stale. A message that offers Undo stays. */
+  /** The reader closed the message that is showing, or its time is up. */
+  const close = useCallback(() => setMessages((all) => all.slice(0, -1)), []);
+  /** Take away what a fresh action makes stale. */
+  const clear = useCallback(
+    () => setMessages((all) => all.filter((m) => m.keep)),
+    [],
+  );
+  /** The same, for a failure only. A message that offers Undo stays. */
   const clearFailure = useCallback(
-    () => setMessage((m) => (m && m.kind !== "done" && !m.undo ? null : m)),
+    () =>
+      setMessages((all) =>
+        all.filter((m) => m.keep || m.kind === "done" || m.undo),
+      ),
     [],
   );
 
-  return { message, show, clear, clearFailure };
+  return { message: messages.at(-1) ?? null, show, close, clear, clearFailure };
 }
 
 // The word and the glyph carry the type. The bar color only supports them.

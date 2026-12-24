@@ -15,6 +15,7 @@ import {
   useStatusMessage,
   DONE_MS,
 } from "@/components/topic/StatusMessage";
+import { quoted } from "@/components/topic/useSaveReport";
 import type { Candidate, Clip } from "@/lib/data/types";
 import type { FullArticle } from "@/lib/wiki/article";
 
@@ -705,15 +706,94 @@ describe("A save that fails after its window closed (AC11, AC28)", () => {
   it("is said on the page", async () => {
     await publishCloseAndFailWith(new Error("DB down"));
     expect(await message()).toHaveTextContent(
-      "Couldn't publish. Your note wasn't saved.",
+      "Couldn't publish “First suggestion”. Your note wasn't saved.",
     );
+  });
+
+  /** Writes a note on a suggestion and presses Publish. */
+  async function publishNote(caption: string) {
+    await userEvent.click(
+      screen.getByRole("button", { name: `Curate this clip: ${caption}` }),
+    );
+    await userEvent.type(screen.getByRole("textbox"), "A note.");
+    await userEvent.click(screen.getByRole("checkbox"));
+    await userEvent.click(
+      screen.getByRole("button", { name: /Publish curation/ }),
+    );
+  }
+
+  it("is back after the next note is published, until the reader closes it (AC40)", async () => {
+    onPage([], [FIRST, SECOND]);
+    let failFirst!: (reason: unknown) => void;
+    store.addClip
+      .mockReturnValueOnce(new Promise((_, reject) => (failFirst = reject)))
+      .mockResolvedValueOnce(clip("9", "Second suggestion", { general: true }));
+    render(<TopicView />);
+    await play("First suggestion");
+    await publishNote("First suggestion");
+    await userEvent.click(screen.getByText("Cancel"));
+    // The first save fails while the second note is being written, and that one goes through.
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Curate this clip: Second suggestion",
+      }),
+    );
+    await act(async () => failFirst(new Error("DB down")));
+    const lost = "Couldn't publish “First suggestion”. Your note wasn't saved.";
+    expect(await message()).toHaveTextContent(lost);
+    await userEvent.click(screen.getByText("Cancel"));
+    await publishNote("Second suggestion");
+    expect(await message()).toHaveTextContent("Published.");
+    expect(await message()).not.toHaveTextContent(lost);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Dismiss message" }),
+    );
+    expect(await message()).toHaveTextContent(`Problem: ${lost}`);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Dismiss message" }),
+    );
+    expect(screen.queryByRole("region", { name: "Status message" })).toBeNull();
+  });
+
+  it("stays while the reader does something else on the page (AC40)", async () => {
+    onPage([clip("1", "A clip")], [FIRST, SECOND]);
+    store.toggleUpvote.mockResolvedValue({ voted: true, count: 4 });
+    store.undoDismissal.mockResolvedValue(true);
+    let fail!: (reason: unknown) => void;
+    store.addClip.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+    render(<TopicView />);
+    await play("First suggestion");
+    await publishNote("First suggestion");
+    await userEvent.click(screen.getByText("Cancel"));
+    await act(async () => fail(new RateLimitedError()));
+    const lost = "Your note on “First suggestion” wasn't saved.";
+    expect(await message()).toHaveTextContent(lost);
+
+    // A vote takes stale failures away, and hiding a suggestion takes any message away. Not this one.
+    await userEvent.click(screen.getByRole("button", { name: /^Upvote/ }));
+    expect(await message()).toHaveTextContent(lost);
+    await notRelevant("Second suggestion");
+    await screen.findByRole("button", { name: "Undo" });
+    await userEvent.click(
+      screen.getByRole("button", { name: "Dismiss message" }),
+    );
+    expect(await message()).toHaveTextContent(lost);
+  });
+
+  it("quotes a long title only in part", () => {
+    expect(quoted(" Short ")).toBe("“Short”");
+    expect(quoted("a".repeat(60))).toBe(`“${"a".repeat(60)}”`);
+    const long = quoted(`${"Word ".repeat(12)}and more`);
+    expect(long).toBe(`“${"Word ".repeat(12).trimEnd()}…”`);
+    expect([...quoted("🌱".repeat(90))]).toHaveLength(62);
   });
 
   it("opens the login prompt when the login ran out, and says what is lost", async () => {
     await publishCloseAndFailWith({ digest: "AUTH_REQUIRED" });
     expect(
       await screen.findByRole("dialog", { name: "Log in again" }),
-    ).toHaveTextContent(/your note wasn't saved/);
+    ).toHaveTextContent("so your note on “First suggestion” wasn't saved.");
   });
 
   it("puts no login prompt over a note that is being written", async () => {
@@ -753,7 +833,7 @@ describe("A save that fails after its window closed (AC11, AC28)", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
     await act(async () => fail(new Error("DB down")));
     expect(await message()).toHaveTextContent(
-      "Couldn't delete that — please try again.",
+      "Couldn't delete “A clip” — please try again.",
     );
     expect(captions()).toContain("A clip");
   });
