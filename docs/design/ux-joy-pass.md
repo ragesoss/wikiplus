@@ -1,0 +1,304 @@
+# Design spec: UX joy pass
+
+- **Role:** UX / Design · **Status:** design contract, committed before any code · **Slug:**
+  `ux-joy-pass`
+- **Designs against:** `docs/specs/ux-joy-pass.md` (AC1–AC24)
+- **Stays inside:** the Indigo Press identity, the faithful Wikipedia article column, the
+  `SiteHeader` hosts, and the owner decisions listed in §1.
+
+## 0. The idea in one line
+
+Get people to a video sooner, always tell them what just happened, and never leave them stuck.
+
+## 1. What this pass must not change
+
+These are recorded decisions. The pass works around them.
+
+- Signed-out readers never see "Add a video". Their one invitation is "Log in to curate videos for
+  this topic".
+- Home keeps its headline, its intro copy, the lone `Recently curated` heading, topics with at least
+  one curated video only, and the line "Couldn't load topics — please refresh."
+- Curated videos come before suggestions and are never mixed with them. The "unvetted" signal appears
+  once per group, not on every card.
+- Every trust signal on a curated card stays: chips, note, and "context by".
+- The topic page has no footer. The header mark is never forked.
+- Gold is a sparing accent. A meaning is never carried by color alone.
+- The contents list stays inline in the page on phones: no drawer and no bottom sheet.
+
+## 2. People and stories
+
+- **Rosa, a reader on a phone.** "I tapped a link to Photosynthesis. I want to see the video, not
+  scroll past a list of headings first." → §4.1, §4.2
+- **Dev, a reader on a laptop with six tabs open.** "I want to find the Photosynthesis tab again."
+  → §3.1
+- **Mina, a new curator.** "I pressed Publish. Did it work?" → §5
+- **Cory, a curator sorting suggestions on a phone.** "I hit Not relevant on the wrong video. Give it
+  back." → §5.3
+- **Sam, who uses a keyboard and a screen reader.** "Let me skip the header, and tell me when
+  something fails." → §3.2, §5
+- **Priya, who has just heard of wiki+.** "Show me what this is." → §6
+
+## 3. Finding your way
+
+### 3.1 Page titles (AC1)
+
+The pattern is `<page> - Wiki+plus`, which mirrors Wikipedia's own.
+
+| Page | Title |
+|---|---|
+| Home | `Wiki+plus: Wikipedia, plus video` |
+| Topic | `<Article title> - Wiki+plus`, from the address on the server, then the article's display title once it loads |
+| `/recent` | `Recent curations - Wiki+plus` |
+| `/watchlist` | `Your watchlist - Wiki+plus` |
+| Contributor profile | `<username> - Wiki+plus` |
+| `/contribute` | `Add a clip - Wiki+plus` |
+| `/about` | `How it works - Wiki+plus` |
+| `/about/data` | `About your data - Wiki+plus` |
+| 404 | `Page not found - Wiki+plus` |
+
+Topic pages also get a description for link previews: "The Wikipedia article on <title>, with short
+videos chosen and explained by curators." Titles come from the address alone, so the read path makes
+no extra request.
+
+### 3.2 Skip link and landmarks (AC2)
+
+- "Skip to content" is the first Tab stop on every page. It is hidden until focused, then appears at
+  the top left as a white hardbox button with a 2 px ink border.
+- It moves focus to `#main-content`.
+- Each page has one `<main>`, and the header and footer sit outside it. On the topic page, `<main>`
+  covers the intro, the General strip, and the article with its side column. The article sections keep
+  the name "Wikipedia article" as a region.
+
+### 3.3 Menu and footer (AC3)
+
+- **Account menu:** My curations · My watchlist · Recent curations · About your data · (divider) ·
+  Sign out.
+- **Footer:** Recent curations · How it works · About your data · the skin toggle. The row wraps on
+  phones. Each item is at least 24 px tall and spaced so taps don't collide.
+
+### 3.4 Feed pages (AC4)
+
+`/recent` and `/watchlist` share one layout that fills the window exactly, so the page itself never
+scrolls and the video is never cut off:
+
+```
+┌──────────────────────────────────────────────┐
+│ header, already in its slim 56 px state      │
+├──────────────────────────────────────────────┤
+│ Recent curations │ Your watchlist     44 px  │  ← the current one is underlined and bold
+├───────────────────────────────┬──────────────┤
+│                               │ title        │
+│         video                 │ curator note │
+│                               │ …            │
+│                               ├──────────────┤
+│                               │ Curated on X → ·  Next ↓ │  ← always visible
+└───────────────────────────────┴──────────────┘
+```
+
+- The two names are links. The current one has `aria-current="page"`, bold text, and a 3 px indigo
+  underline, so it is never color alone. It is also the page's visible `<h1>`.
+- **Next ↓** scrolls to the next curation, moves focus to its play button, and reads "Next curation"
+  to screen readers. On the last loaded item it goes to the end panel. From the second item on, an
+  **↑** button ("Previous curation") sits beside it.
+- Smooth scrolling is off when the reader prefers reduced motion.
+- Phones use the same order stacked: video, details, then the pinned row.
+- Loading, empty, error, and signed-out states keep their words and sit under the same name row.
+
+## 4. Topic page
+
+### 4.1 First paint (AC5)
+
+The server sends the real header and the same skeleton the page uses while the article loads. When the
+app starts, nothing moves. The skeleton does not show the article title, because the address may
+redirect to a different canonical title.
+
+### 4.2 Contents on phones (AC6)
+
+- Below 1024 px the "Contents" bar is a button: the word Contents, the number of sections, and a
+  chevron. It starts closed. The list opens in place beneath it.
+- `aria-expanded` and `aria-controls` are wired. The target is at least 44 px tall.
+- It stays as the reader left it. Jumping to a section does not close it, so the page does not shift
+  under the jump.
+- At 1024 px and up it is the plain heading and an open list, as today.
+
+### 4.3 The General strip (AC7)
+
+- **Scroll buttons.** When the row overflows, a 44 px square button sits at each end of the row, level
+  with the thumbnails: "‹" (Previous videos) and "›" (More videos). Each press moves by most of one
+  window. At an end, that end's button is hidden. They appear only for a mouse or trackpad at 768 px
+  and up. Touch readers swipe.
+- **Curator badge.** The note keeps enough space on its right for the badge, so no words sit under it.
+  The badge shows the first letter or number of the name, skipping a leading "@".
+- **Even cards.** Curated cards in the row share one height, and notes line up along the bottom.
+- **Faint text.** The line "— auto-found candidates, not yet vetted" is solid white.
+
+### 4.4 Empty topics (AC8)
+
+When a topic has no videos and no suggestions, and the search for them has finished:
+
+| Reader | Band heading | Line | Next step |
+|---|---|---|---|
+| Signed out | ＋ No videos yet | No videos found for this topic yet. If you know a good one, you can add it once you log in. | **Log in to curate videos for this topic** |
+| Signed in | ＋ No videos yet | No videos found for this topic yet. Search a platform, or add one by link. | Search TikTok ↗ · Search YouTube ↗ · **＋ Add video** |
+
+- The "uncurated" label and the "auto-found candidates" line don't appear, because there are none.
+- The overview card drops its "0 uncurated videos" box and keeps "Watch topic".
+- The side column no longer repeats the message.
+
+### 4.5 Side-column cards (AC9)
+
+- **Curated card:** the video's title sits directly under the thumbnail (bold, up to two lines), then
+  the creator, chips, note, and "context by". This is the order `docs/TOPIC_PAGE_DESIGN.md` already
+  documents.
+- **Suggestion:** the title is plain text under the thumbnail. Below it, only the creator's name and
+  platform link out.
+- Section links on cards get a 24 px tall target.
+
+### 4.6 Overview card (AC10)
+
+Equal space above and below the counts. "1 uncurated video", "5 uncurated videos". Tooltips on the
+contents badges use real plurals ("3 curated videos").
+
+### 4.7 Load failure (AC14)
+
+The side column says "Couldn't load curated videos." with a **Try again** button. The button loads the
+topic's videos again without touching the article. The home page keeps its line word for word and adds
+the same button after it.
+
+## 5. Knowing what happened
+
+### 5.1 One message, always in view (AC11, AC12)
+
+A single status message replaces the six notices that sat in the page flow.
+
+- **Where:** bottom right on desktop, 20 px in. The docked suggestion player is bottom left, so they
+  never meet. On phones it spans the bottom with 12 px margins, and it moves above a player docked at
+  the bottom.
+- **Look:** a white hardbox card with a 2 px ink border, a hard offset shadow, and a 6 px bar on its
+  left edge. A word and a glyph carry the type; the bar color only supports them.
+
+| Type | Glyph | Bar | Announced |
+|---|---|---|---|
+| Done | ✓ | sprout | politely |
+| Notice (the write limit) | ⓘ | brand | politely |
+| Problem | ! | red | politely, as today: these are not emergencies and must not interrupt |
+
+- **How long:** "Done" with no button leaves after 6 seconds, and waits while the pointer or keyboard
+  focus is on it. Anything with a button, and every problem or notice, stays until it is closed,
+  replaced, or acted on. Nobody has to race a timer.
+- **One at a time.** A new message replaces the old one.
+- **Close:** a 44 px ✕ button named "Dismiss message".
+- **Motion:** it slides up 8 px and fades in over 160 ms. With reduced motion it just appears.
+- **Focus** does not move to it. It is a labeled region ("Status message") placed just before the
+  General strip in reading order, so it is one step back from where focus lands after a card is
+  removed.
+
+### 5.2 Words
+
+Failure wording is unchanged. New confirmations:
+
+| After | Message | Button |
+|---|---|---|
+| Publishing a suggestion | Published. Your note is now live on this topic. | |
+| Adding by link | Added. Your video and note are now live on this topic. | |
+| Saving an edit | Saved. Your changes are live. | |
+| Deleting | Deleted. Your curation is off this topic. | |
+| Moderator remove | Removed. This curation is no longer shown. | |
+| Not relevant | Hidden for everyone as not relevant. | Undo |
+| Undo worked | Restored. It's back in the suggestions. | |
+| Undo failed | Couldn't undo that — please try again. | Undo |
+
+Buttons that already change in place (Watch, Mark complete, upvote, hero) get no message on success,
+because the button itself shows the result.
+
+### 5.3 Undo for "Not relevant" (AC13)
+
+- Hiding still happens at once and is saved at once.
+- Undo puts the suggestion back in the place it came from, then removes the saved record.
+- While the undo is being saved the button is disabled, so it can't be pressed twice.
+- If saving the undo fails, the suggestion is hidden again and the "Couldn't undo" message shows. The
+  screen always matches what is stored.
+- If the session has expired, the usual login prompt opens.
+- Server rule: a signed-in person can remove only a record they created.
+
+## 6. Home (AC18)
+
+At 1024 px and up the intro becomes two columns. The words stay as they are on the left. On the right,
+the newest curation:
+
+```
+┌──────────────────────────────┐
+│  [ video, plays in place ]   │
+├──────────────────────────────┤
+│  LATEST CURATION             │
+│  Video title                 │
+│  @creator · YouTube          │
+│  [Explainer] [Accurate]      │
+│  ┃ CURATOR NOTE              │
+│  ┃ three lines at most       │
+│  context by Name             │
+│  See it on Photosynthesis →  │
+└──────────────────────────────┘
+```
+
+- It is the hardbox card used everywhere else. No new style.
+- A tall video keeps its shape inside the frame. A video that can't be embedded opens on its platform,
+  as elsewhere.
+- Below 1024 px it follows the intro and spans the column.
+- While it loads, the card's outline and grey bars hold its place on desktop. If there is no curation
+  or the read fails, the column disappears and the intro returns to its centered layout.
+- The intro, the card, and "Recently curated" share one left edge.
+
+## 7. Curating
+
+- **Add by link (AC15).** Enter looks the link up. Pasting a recognized YouTube, TikTok, or Instagram
+  link looks it up at once. The "Fetch details" button stays.
+- **Unsaved note (AC16).** If the note has text that isn't saved, then Esc, a click outside, ✕, and
+  Cancel show a panel inside the window: "Discard your note?" with **Keep writing** (focused) and
+  **Discard**. Esc inside the panel means keep writing. An untouched form closes as it does today. In
+  the edit window, only a changed note counts.
+- **Phone player (AC17).** The Curate panel on a curated video shows "Found this useful?" and the
+  upvote control at 44 px.
+
+## 8. `/contribute` (AC23)
+
+- Intro line: "The easiest way to add a video is from its topic page. Find a topic and choose ＋ Add
+  video." with a link home.
+- The button uses the primary style. After a clip is added, the page offers "Add another" and "See
+  recent curations".
+
+## 9. `/about`
+
+After "How it works" come two buttons: **Find a topic →** (home) and **See recent curations**. The
+footer lines up with the header's width.
+
+## 10. Look and accessibility
+
+| Fix | From | To |
+|---|---|---|
+| Attribution line, dark skin (AC19) | 2.5:1 | the article's own muted and link tokens, at least 6:1 |
+| Band sub-line (AC19) | 3.65:1 | solid white, 4.7:1 |
+| Violet labels, dark skin (AC19) | 4.0–4.2:1 | a lighter violet, at least 4.5:1 on every surface it sits on |
+| Loading and empty lines on home, feeds, and profile (AC19) | about 2.9:1 | secondary ink |
+| Upvotes, card section links, footer links, "See all recent curations", "Curated on …" (AC20) | 17–23 px | at least 24 px |
+| Dark home header (AC21) | logo left and low | centered at 768 px and up, left below that, on the login button's line |
+| Script-focused headings (AC22) | thick box | none |
+| Form controls and scrollbars, dark skin | light | dark, through `color-scheme` |
+| Error boxes and the active search result, dark skin | fixed light fills | skin tokens |
+
+## 11. Every state, at a glance
+
+| Surface | Loading | Empty | Error | Populated |
+|---|---|---|---|---|
+| Topic | §4.1 | §4.4 | §4.7 | §4.2–§4.6 |
+| Status message | Undo button disabled | nothing shown | problem type | §5.1 |
+| Feeds | existing skeleton under the name row | existing panel under the name row | existing panel with Try again | §3.4 |
+| Home curation | outline and bars | column absent | column absent | §6 |
+| Contents (phones) | skeleton | not shown without sections | not affected | closed, then open |
+
+## 12. How it will be checked
+
+- New gallery scenes: status message, undo, empty topic (signed in and out), contents open on a phone,
+  home with a curation, and the discard panel.
+- The same 66 captures and the same contrast, target-size, and position measurements as the review,
+  run before and after.
