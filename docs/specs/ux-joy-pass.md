@@ -148,6 +148,11 @@ came for, which is the videos.
   "Make hero" work without a reload.
 - **AC33. Names and signs.** The name a screen reader or voice control uses for a control contains the
   words the control shows. In high-contrast mode the play sign is still a triangle.
+- **AC34. The feeds go on.** `/recent` and `/watchlist` load page after page until their end, also on the
+  production database.
+- **AC35. The server decides what a clip plays and shows.** A saved clip plays the video its link leads to,
+  and shows that video's picture. What a browser sends can't point the picture, the player, or the credit
+  link at another site, and can't give a new clip upvotes.
 
 ### Safety
 - **AC24. Nothing else breaks.** Type check, unit tests, end-to-end tests, and the build pass. No new

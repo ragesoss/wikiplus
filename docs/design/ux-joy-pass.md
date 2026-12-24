@@ -291,7 +291,8 @@ because the button itself shows the result.
   screen always matches what is stored.
 - If the session has expired, the usual login prompt opens.
 - Server rule: a signed-in person can remove only a record they created. If the record belongs to
-  someone else, nothing changes and the message says the suggestion stays hidden.
+  someone else, nothing changes and the message says the suggestion stays hidden. A suggestion that two
+  people hid is nobody's alone, so neither of them can bring it back, whoever was first.
 - Ctrl+Z (⌘Z on a Mac) does the same thing while the Undo button is showing, so a keyboard user far
   down the page doesn't have to walk back to the button. It does nothing while typing in a field or
   while a window is open.
