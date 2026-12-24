@@ -114,6 +114,7 @@ const store = vi.hoisted(() => ({
   recordDismissal: vi.fn(),
   undoDismissal: vi.fn(),
   setTopicClosedToSuggestions: vi.fn(),
+  setTopicHero: vi.fn(),
   addClip: vi.fn(),
   updateClip: vi.fn(),
   deleteClip: vi.fn(),
@@ -512,6 +513,89 @@ describe("Keeping the reader's place (AC25)", () => {
     await userEvent.click(close);
     expect(opener).toHaveFocus();
     expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+  });
+});
+
+describe("A button that saves (AC25)", () => {
+  const button = (name: string | RegExp) =>
+    screen.findByRole("button", { name });
+  /** The next save waits until it is told how it went. */
+  function pending(call: ReturnType<typeof vi.fn>) {
+    let end!: { ok: (value?: unknown) => void; fail: () => void };
+    call.mockReturnValue(
+      new Promise((resolve, reject) => {
+        end = { ok: resolve, fail: () => reject(new Error("offline")) };
+      }),
+    );
+    return (how: "ok" | "fail", value?: unknown) =>
+      act(async () => (how === "ok" ? end.ok(value) : end.fail()));
+  }
+
+  it("keeps the focus and says what it is doing: Watch", async () => {
+    render(<TopicView />);
+    const watch = await button(/^Watch topic/);
+    const finish = pending(store.addWatch);
+    await userEvent.click(watch);
+    expect(watch).toHaveAccessibleName("Adding…");
+    expect(watch).toHaveFocus();
+    await userEvent.keyboard("{Enter}"); // a second press does nothing
+    await finish("ok");
+    expect(watch).toHaveAccessibleName(/^Watching/);
+    expect(watch).toHaveFocus();
+    expect(store.addWatch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the focus and says what it is doing: Mark topic complete", async () => {
+    render(<TopicView />);
+    const mark = await button(/^Mark topic complete/);
+    const marked = pending(store.setTopicClosedToSuggestions);
+    await userEvent.click(mark);
+    expect(mark).toHaveAccessibleName("Marking…");
+    await marked("ok", { ...topic, closedToSuggestions: true });
+    expect(mark).toHaveAccessibleName(/^Reopen to suggestions/);
+
+    const reopened = pending(store.setTopicClosedToSuggestions);
+    await userEvent.click(mark);
+    expect(mark).toHaveAccessibleName("Reopening…");
+    await reopened("fail");
+    expect(mark).toHaveAccessibleName(/^Reopen to suggestions/);
+    expect(mark).toHaveFocus();
+  });
+
+  it("goes along with a video that becomes the hero or stops being it, and comes back if that fails", async () => {
+    const general = { general: true, sectionSlug: undefined };
+    onPage([clip("1", "One", general), clip("2", "Two", general)]);
+    render(<TopicView />);
+
+    let finish = pending(store.setTopicHero);
+    await userEvent.click(await button("Make hero: Two"));
+    expect(await button("Setting…")).toHaveFocus();
+    expect(await button("Make hero: One")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await finish("ok", { ...topic, heroClipId: "2" });
+    expect(await button("Unmark hero: Two")).toHaveFocus();
+
+    finish = pending(store.setTopicHero);
+    await userEvent.click(await button("Unmark hero: Two"));
+    expect(await button("Clearing…")).toHaveFocus();
+    await finish("fail");
+    expect(await button("Unmark hero: Two")).toHaveFocus();
+    expect(await message()).toHaveTextContent(/Couldn't clear the hero video/);
+  });
+
+  it("leaves the focus alone when the reader has moved on", async () => {
+    const general = { general: true, sectionSlug: undefined };
+    onPage([clip("1", "One", general), clip("2", "Two", general)]);
+    render(<TopicView />);
+    const finish = pending(store.setTopicHero);
+    await userEvent.click(await button("Make hero: Two"));
+    const one = await play("One");
+    one.focus();
+    await finish("fail");
+    await button("Make hero: Two");
+    expect(one).toHaveFocus();
   });
 });
 

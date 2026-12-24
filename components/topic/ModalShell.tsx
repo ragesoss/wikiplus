@@ -65,10 +65,13 @@ export function ModalShell({
       if (items.length === 0) return;
       const first = items[0];
       const last = items[items.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
+      const active = document.activeElement;
+      // The focus can be on the dialog itself, or on nothing: what had it may be gone.
+      const nowhere = active === dialog || !dialog?.contains(active);
+      if (e.shiftKey && (nowhere || active === first)) {
         e.preventDefault();
         last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
+      } else if (!e.shiftKey && (nowhere || active === last)) {
         e.preventDefault();
         first.focus();
       }

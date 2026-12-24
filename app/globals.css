@@ -630,6 +630,10 @@ html:has(header.header-shared) body {
 .general-scroller [data-card] {
   scroll-snap-align: start;
 }
+/* A video card brought into view clears the sticky header, like a section (.sec). */
+[data-card] {
+  scroll-margin-top: 80px;
+}
 .general-scroller::-webkit-scrollbar {
   height: 12px;
 }

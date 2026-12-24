@@ -213,7 +213,7 @@ export function TopicView() {
   const [markingComplete, setMarkingComplete] = useState(false);
   // Issue #158: a hero mark/unmark write in flight — the double-submit guard + the control's busy
   // word.
-  const [settingHero, setSettingHero] = useState(false);
+  const [savingHeroId, setSavingHeroId] = useState<string | null>(null);
   // ── Watchlist (issue #162 — a per-user "follow this topic" toggle). ──────────────────────────────
   // The PER-VIEWER "am I watching this topic?" state, resolved in the ALREADY-AUTHENTICATED client
   // session and OFF the cached read path (the `votedClipIds` posture): it hydrates AFTER the shell
@@ -1473,16 +1473,21 @@ export function TopicView() {
   // the server's authoritative `heroClipId`, and on failure ROLL BACK + show a non-blocking polite
   // notice. The THREE-ARM catch is identical to the other writes: `isAuthRequired` → the
   // expired-session gate; `isRateLimited` → the calm limit notice; else the generic red line. A
-  // per-topic in-flight guard (`settingHero`) blocks a double-submit. The control is signed-in-only
+  // per-topic in-flight guard (`savingHeroId`) blocks a double-submit. The control is signed-in-only
   // (the affordance gate), but the SECURITY control is the server-side curator re-check inside
   // `setTopicHeroAction` (it rejects a logged-out caller, and the store rejects an ineligible clip).
+  /** The video whose hero button was pressed last. */
+  const heroOnTheMove = useRef<string | null>(null);
   const runHero = useCallback(
     (clipId: string | null) => {
       if (!qid || !topic) return;
-      if (settingHero) return; // double-submit guard
+      if (savingHeroId) return; // double-submit guard
       const prevHero = topic.heroClipId;
+      const moving = clipId ?? prevHero;
+      if (!moving) return;
+      heroOnTheMove.current = moving;
       clearFailure();
-      setSettingHero(true);
+      setSavingHeroId(moving);
       // Optimistic flip: the strip re-derives the hero block immediately.
       setTopic((prev) => (prev ? { ...prev, heroClipId: clipId ?? undefined } : prev));
       void (async () => {
@@ -1504,12 +1509,20 @@ export function TopicView() {
               : "Couldn't clear the hero video — please try again."
           );
         } finally {
-          setSettingHero(false);
+          setSavingHeroId(null);
         }
       })();
     },
-    [qid, topic, settingHero, clearFailure, reportFailure]
+    [qid, topic, savingHeroId, clearFailure, reportFailure]
   );
+  // The video moves between the hero card and the row, and the button that was pressed goes with it. So
+  // does the focus, both ways: a save that fails brings the video back (docs/design/ux-joy-pass.md §5.4).
+  useEffect(() => {
+    const card = allCards().find((el) => el.dataset.card === heroOnTheMove.current);
+    if (!card || document.activeElement !== document.body) return;
+    card.querySelector<HTMLElement>("[data-hero-button]")?.focus({ preventScroll: true });
+    nextFrame(() => card.scrollIntoView({ block: "nearest", inline: "nearest" }));
+  }, [topic?.heroClipId]);
   const setHero = useCallback((clip: Clip) => runHero(clip.id), [runHero]);
   const clearHero = useCallback(() => runHero(null), [runHero]);
 
@@ -2243,7 +2256,7 @@ export function TopicView() {
           heroClipId={topic?.heroClipId}
           onSetHero={setHero}
           onClearHero={clearHero}
-          settingHero={settingHero}
+          savingHeroId={savingHeroId}
           /* Marked-complete (design complete-toggle-rail.md §5). `suppressed` (= complete AND this
              viewer hasn't overridden) hides the curator find-more controls — a finished topic offers
              no "add more". The reader-facing completion signal + the per-viewer "show suggestions

@@ -1,6 +1,7 @@
 "use client";
 
 import type { Clip } from "@/lib/data/types";
+import { whileSaving } from "@/lib/ui/whileSaving";
 
 // The reviewer-only Hold / Approve manage-row (issue #58 / D5b — design §4). A SECOND `role="group"`
 // row parallel to the D2 owner Edit/Delete row ("Manage your curated clip"), gated on the REVIEWER
@@ -20,8 +21,9 @@ import type { Clip } from "@/lib/data/types";
 //     WORD + SCOPE ("(moderator)") is the tell (§3). It opens the RemoveConfirmDialog (it does NOT
 //     remove directly — design §4.3), so it carries NO in-flight busy word on the affordance itself.
 //
-// Busy state shows the busy WORD ("Holding…" / "Approving…") and disables the control (no
-// double-submit — the host's per-clip in-flight guard). The WORD is the signal (never color-alone).
+// Busy state shows the busy WORD ("Holding…" / "Approving…"), which is then the control's name. The
+// control keeps the focus and ignores a press (`whileSaving`; the host's per-clip in-flight guard backs it
+// up). The WORD is the signal (never color-alone).
 
 export function ReviewRow({
   clip,
@@ -41,7 +43,7 @@ export function ReviewRow({
   canApprove: boolean;
   /** D5c (issue #59, §4.1): show "Remove (moderator)" — MODERATOR ONLY, any clip (NO own-curator arm). */
   canRemove?: boolean;
-  /** A hold/approve for THIS clip is in flight (the host's per-clip guard) → disable + busy word. */
+  /** A hold/approve for THIS clip is in flight (the host's per-clip guard) → busy word, no presses. */
   inFlight?: boolean;
   onHold?: (clip: Clip) => void;
   onApprove?: (clip: Clip) => void;
@@ -65,10 +67,10 @@ export function ReviewRow({
       {canHold && (
         <button
           type="button"
-          disabled={inFlight}
           onClick={() => onHold?.(clip)}
-          aria-label={`Hold for review: ${clip.caption}`}
-          className={`border-2 border-hardbox bg-surface-raised ${pad} ${text} font-bold text-ink-plus hover:shadow-[2px_2px_0_var(--color-hardbox-offset)] disabled:opacity-60`}
+          aria-label={inFlight ? undefined : `Hold for review: ${clip.caption}`}
+          className={`border-2 border-hardbox bg-surface-raised ${pad} ${text} font-bold text-ink-plus hover:shadow-[2px_2px_0_var(--color-hardbox-offset)] aria-disabled:opacity-60`}
+          {...whileSaving(inFlight)}
         >
           {inFlight ? "Holding…" : "Hold for review"}
         </button>
@@ -76,10 +78,10 @@ export function ReviewRow({
       {canApprove && (
         <button
           type="button"
-          disabled={inFlight}
           onClick={() => onApprove?.(clip)}
-          aria-label={`Approve this clip: ${clip.caption}`}
-          className={`border-2 border-action bg-action ${pad} ${text} font-bold text-white hover:shadow-[2px_2px_0_var(--color-hardbox-offset)] disabled:opacity-60`}
+          aria-label={inFlight ? undefined : `Approve this clip: ${clip.caption}`}
+          className={`border-2 border-action bg-action ${pad} ${text} font-bold text-white hover:shadow-[2px_2px_0_var(--color-hardbox-offset)] aria-disabled:opacity-60`}
+          {...whileSaving(inFlight)}
         >
           {inFlight ? "Approving…" : "Approve"}
         </button>

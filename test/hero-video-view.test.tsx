@@ -134,16 +134,26 @@ describe("GeneralStrip — hero control gating (AC9 logged-out parity)", () => {
     ).toHaveLength(2);
   });
 
-  it("the controls are disabled while a hero write is in flight", () => {
-    renderStrip({
-      heroClipId: "hero1",
-      signedIn: true,
-      onSetHero: vi.fn(),
-      onClearHero: vi.fn(),
-      settingHero: true,
-    });
-    expect(
-      screen.getByRole("button", { name: /Unmark hero/i })
-    ).toBeDisabled();
+  // docs/design/ux-joy-pass.md §5.4: only the video being saved says so, in the right words; no hero
+  // button can be pressed meanwhile, and each keeps the focus.
+  it.each([
+    ["set", "hero1", "Setting…"],
+    ["cleared", undefined, "Clearing…"],
+  ])("while a hero is being %s, only its own button says so", async (_what, heroClipId, word) => {
+    const onSetHero = vi.fn();
+    const onClearHero = vi.fn();
+    renderStrip({ heroClipId, signedIn: true, onSetHero, onClearHero, savingHeroId: "hero1" });
+    const buttons = screen.getAllByRole("button", { name: /hero|Setting|Clearing/i })
+      .filter((b) => b.hasAttribute("data-hero-button"));
+    expect(buttons).toHaveLength(2);
+    expect(buttons.map((b) => b.textContent)).toEqual([word, "★Make hero"]);
+    expect(screen.getByRole("button", { name: word })).toBe(buttons[0]);
+    for (const button of buttons) {
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      await userEvent.click(button);
+      expect(button).toHaveFocus();
+    }
+    expect(onSetHero).not.toHaveBeenCalled();
+    expect(onClearHero).not.toHaveBeenCalled();
   });
 });

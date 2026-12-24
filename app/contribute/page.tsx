@@ -21,6 +21,7 @@ import {
 import type { AccuracyFlag, Stance } from "@/lib/data/types";
 import { parseVideoUrl } from "@/lib/embed/facade";
 import { useLeaveWarning } from "@/lib/ui/useLeaveWarning";
+import { whileSaving } from "@/lib/ui/whileSaving";
 import { defaultOrientation } from "@/components/topic/add-media";
 import { qidToTitle } from "@/lib/wiki/article";
 import { topicHref } from "@/lib/wiki/topicRoute";
@@ -36,7 +37,7 @@ const MAIN_CLASS = "mx-auto max-w-xl px-4 py-8";
 
 // The site's two button styles (docs/VISUAL_IDENTITY.md): the filled primary and the white secondary.
 const PRIMARY_BUTTON =
-  "inline-flex min-h-[48px] items-center gap-2 border-2 border-hardbox bg-brand px-5 py-2.5 text-base font-bold text-white shadow-[4px_4px_0_var(--color-hardbox-offset)] transition hover:translate-x-1 hover:translate-y-1 hover:shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hardbox disabled:cursor-not-allowed disabled:opacity-70";
+  "inline-flex min-h-[48px] items-center gap-2 border-2 border-hardbox bg-brand px-5 py-2.5 text-base font-bold text-white shadow-[4px_4px_0_var(--color-hardbox-offset)] transition hover:translate-x-1 hover:translate-y-1 hover:shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hardbox aria-disabled:cursor-not-allowed aria-disabled:opacity-70";
 const SECONDARY_BUTTON =
   "inline-flex min-h-[48px] items-center border-2 border-hardbox bg-surface-raised px-5 py-2.5 text-base font-bold text-ink-plus shadow-[4px_4px_0_var(--color-hardbox-offset)] transition hover:translate-x-1 hover:translate-y-1 hover:shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hardbox";
 
@@ -65,14 +66,10 @@ export default function ContributePage() {
   // Async-write state (design §"async write — awaited"). The add is now a server round-trip
   // that can be PENDING and can FAIL — localStorage could be neither. The write is AWAITED
   // (never optimistic): success shows only after the server confirms; on failure every typed
-  // field is preserved and the submit re-enables as a retry (no silent loss of the note).
+  // field is preserved and the submit button is the retry (no silent loss of the note). The button
+  // keeps the focus throughout (`whileSaving`), so a keyboard user can press it again right away.
   const [submitting, setSubmitting] = useState(false);
   const [announce, setAnnounce] = useState("");
-  const submitRef = useRef<HTMLButtonElement>(null);
-  // Set when an awaited add fails, to return focus to the (re-enabled) submit button
-  // AFTER it re-renders enabled (a disabled element can't take focus) — design §"Focus
-  // management": a keyboard user can immediately retry instead of focus dropping to <body>.
-  const refocusOnFail = useRef(false);
   // OAuth-return error (design §4): en.wikipedia.org / Auth.js can bounce back with
   // ?error=… (cancelled or provider failure). Map it to the honest, non-blocking notice
   // shown above the login gate's "Log in with Wikipedia" Try-again button.
@@ -102,15 +99,6 @@ export default function ContributePage() {
   useEffect(() => {
     if (status === "authenticated") setRefused(null);
   }, [status]);
-
-  // After a failed add re-enables the submit, return focus to it (DEFECT-2). Runs once the
-  // re-render with `submitting === false` has committed, so the button is focusable.
-  useEffect(() => {
-    if (!submitting && refocusOnFail.current) {
-      refocusOnFail.current = false;
-      submitRef.current?.focus();
-    }
-  }, [submitting]);
 
   // The form (and the button that had focus) is replaced by the success view: move focus to its
   // heading, so a keyboard or screen-reader user lands on the result instead of on <body>.
@@ -207,23 +195,19 @@ export default function ContributePage() {
     setSubmitting(false);
   }
 
-  // One failed save, whatever the reason: keep every typed field, show an honest error in the same red
-  // slot validation uses, and re-enable submit as the retry. Focus returns to that button (the effect
-  // on `submitting` does it once the button is enabled again), so a keyboard user can retry without
-  // focus dropping to <body>.
+  // One failed save, whatever the reason: keep every typed field, and show an honest error in the same
+  // red slot validation uses.
   function fail(message: string) {
     setError(message);
     setAnnounce(message);
-    refocusOnFail.current = true;
     setSubmitting(false);
   }
 
   // The same promise for a refused save. The login notice takes the focus itself, since the way forward
-  // is a link inside it; after the write limit, the way forward is the submit button again.
+  // is a link inside it. After the write limit the way forward is the submit button, which still has it.
   function refuse(reason: "expired" | "limited") {
     setRefused(reason);
     setAnnounce(reason === "limited" ? AUTH_COPY.rateLimit.notice : "");
-    refocusOnFail.current = reason === "limited";
     setSubmitting(false);
   }
 
@@ -404,11 +388,10 @@ export default function ContributePage() {
           </p>
 
           <button
-            ref={submitRef}
             type="submit"
-            disabled={submitting}
             aria-busy={submitting}
             className={PRIMARY_BUTTON}
+            {...whileSaving(submitting)}
           >
             {submitting ? "Adding…" : "Add clip"}
           </button>

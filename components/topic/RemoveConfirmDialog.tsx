@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { Clip } from "@/lib/data/types";
 import { AUTH_COPY } from "@/lib/auth/microcopy";
+import { whileSaving } from "@/lib/ui/whileSaving";
 import {
   REMOVAL_NOTE_MAXLENGTH,
   REMOVAL_REASON_LABELS,
@@ -218,9 +219,9 @@ export function RemoveConfirmDialog({
             <button
               type="button"
               onClick={() => void confirm()}
-              disabled={pending}
               style={{ backgroundColor: DESTRUCTIVE_RED }}
-              className="border-2 border-hardbox px-3 py-2 text-sm font-bold text-white hover:shadow-[2px_2px_0_var(--color-hardbox-offset)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:shadow-none"
+              className="border-2 border-hardbox px-3 py-2 text-sm font-bold text-white hover:shadow-[2px_2px_0_var(--color-hardbox-offset)] aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:shadow-none"
+              {...whileSaving(pending)}
             >
               {pending ? "Removing…" : "Remove clip"}
             </button>

@@ -46,7 +46,7 @@ export interface CurateSubmitState {
    * chip/section-only edit save without re-agreeing (AC10) while a note rewrite must (AC9).
    */
   materialNote: boolean;
-  /** A write is in flight (publish disabled + busy label; no double-submit — §5/AC11). */
+  /** A write is in flight (busy label, presses ignored; no double-submit — §5/AC11). */
   pending: boolean;
   /** Which notice is showing. `ModalActionRow` renders the words and the treatment for each. */
   errorKind: SubmitErrorKind;

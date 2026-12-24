@@ -5,6 +5,7 @@ import { useId, useRef, useState, type ChangeEvent } from "react";
 import { parseVideoUrl, type ParsedVideo } from "@/lib/embed/facade";
 import { resolveOEmbedAction, type ResolvedMeta } from "@/lib/embed/oembed";
 import type { Clip, Platform } from "@/lib/data/types";
+import { whileSaving } from "@/lib/ui/whileSaving";
 import { CurateFields } from "./CurateForm";
 import { ModalActionRow } from "./ModalActionRow";
 import { ModalHeader } from "./ModalHeader";
@@ -251,8 +252,8 @@ export function AddModal({
               <button
                 type="button"
                 onClick={fetchDetails}
-                disabled={resolving}
-                className="shrink-0 border-2 border-hardbox bg-surface-raised px-2.5 py-1 text-[12px] font-bold text-ink-plus hover:shadow-[2px_2px_0_var(--color-hardbox-offset)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:shadow-none"
+                className="shrink-0 border-2 border-hardbox bg-surface-raised px-2.5 py-1 text-[12px] font-bold text-ink-plus hover:shadow-[2px_2px_0_var(--color-hardbox-offset)] aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:shadow-none"
+                {...whileSaving(resolving)}
               >
                 {resolving ? "Fetching…" : "Fetch details"}
               </button>

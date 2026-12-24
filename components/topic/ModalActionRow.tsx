@@ -3,16 +3,17 @@
 import { useEffect, useRef } from "react";
 import { SessionEndedNotice } from "@/components/auth/SessionEndedNotice";
 import { AUTH_COPY } from "@/lib/auth/microcopy";
+import { whileSaving } from "@/lib/ui/whileSaving";
 import type { SubmitErrorKind } from "./useCurateSubmit";
 
 // The shared action area for the Curate, Add, and Edit windows (issue #52 / D1, design §§5–6).
 // Renders the in-modal notice (above the buttons, so it is seen at the point of retry) + the
 // publish/cancel row, with the publish control's disabled/pending wiring.
 //
-// The publish button is `disabled` until the preconditions hold (design §3.2 / AC6 / AC10) and
-// while a write is pending (no double-submit — §5 / AC11); its accessible "why unavailable"
-// reason is wired via `aria-describedby` → the license statement (design §3.4). Cancel stays
-// enabled throughout (the user can abandon mid-flight — §5).
+// The publish button is `disabled` until the preconditions hold (design §3.2 / AC6 / AC10); its
+// accessible "why unavailable" reason is wired via `aria-describedby` → the license statement (design
+// §3.4). While a write is pending it ignores a press (no double-submit — §5 / AC11) and keeps the focus
+// (`whileSaving`). Cancel stays enabled throughout (the user can abandon mid-flight — §5).
 //
 // THREE notices, one per `errorKind` (issue #57 / D5a, design §5.1 / §4 — AC3):
 //   - "generic" (D1): a real server/boundary FAILURE. RED alert (2px accred border,
@@ -59,8 +60,6 @@ export function ModalActionRow({
     if (errorKind === "generic") alertRef.current?.focus();
   }, [errorKind]);
 
-  const disabled = !canPublish || pending;
-
   return (
     <>
       {errorKind === "expired" && <SessionEndedNotice />}
@@ -88,9 +87,10 @@ export function ModalActionRow({
       <div className="flex flex-wrap gap-2">
         <button
           type="submit"
-          disabled={disabled}
+          disabled={!canPublish && !pending}
           aria-describedby={licenseStatementId}
-          className="min-h-[44px] border-2 border-hardbox bg-brand px-3 py-2 text-sm font-bold text-white hover:shadow-[2px_2px_0_var(--color-hardbox-offset)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:shadow-none"
+          className="min-h-[44px] border-2 border-hardbox bg-brand px-3 py-2 text-sm font-bold text-white hover:shadow-[2px_2px_0_var(--color-hardbox-offset)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:shadow-none aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:shadow-none"
+          {...whileSaving(pending)}
         >
           {pending ? publishBusyLabel : publishIdleLabel}
         </button>

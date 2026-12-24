@@ -4,6 +4,7 @@ import { useState } from "react";
 import { GENERAL_SUGGESTION_DEFAULT } from "@/lib/candidates";
 import { isStubCurator } from "@/lib/curation/curator-attribution";
 import type { Candidate, Clip } from "@/lib/data/types";
+import { whileSaving } from "@/lib/ui/whileSaving";
 import { CandidateActions, SeeMoreButton } from "./CandidateBits";
 import { AccuracyChip, StanceChip } from "./Chips";
 import { ContextByLink } from "./ContextByLink";
@@ -68,7 +69,7 @@ export function GeneralStrip({
   heroClipId,
   onSetHero,
   onClearHero,
-  settingHero = false,
+  savingHeroId = null,
   suppressed = false,
   topicHasVideos = false,
   untracked = false,
@@ -147,9 +148,9 @@ export function GeneralStrip({
   onSetHero?: (clip: Clip) => void;
   /** Issue #158: clear the topic's hero (host's optimistic-with-rollback). The hero block's control. */
   onClearHero?: () => void;
-  /** Issue #158: a hero mark/unmark write is in flight → the activated control shows a busy word and
-   *  is disabled (the visual flip is optimistic, so the busy word is brief). */
-  settingHero?: boolean;
+  /** Issue #158: the clip whose hero mark/unmark write is in flight. The clip has already moved, so its
+   *  button shows the busy word in its new place. Every hero button ignores a press meanwhile. */
+  savingHeroId?: string | null;
   /**
    * The band is in its marked-complete **suppressed** presentation (`topic.closedToSuggestions` AND
    * this viewer hasn't overridden — the `suppressSuggestions` seam in TopicView). When true, the
@@ -436,17 +437,20 @@ export function GeneralStrip({
                 />
                 {/* Issue #158: the curator Unmark-hero control — signed-in only (affordance gate; the
                     Server Action is the security control). A quiet secondary action; the WORD states
-                    what tapping does. Busy word + disabled while a hero write is in flight. */}
+                    what tapping does. */}
                 {signedIn && onClearHero && (
                   <div className="mt-2">
                     <button
                       type="button"
+                      data-hero-button
                       onClick={onClearHero}
-                      disabled={settingHero}
-                      aria-label={`Unmark hero: ${heroClip.caption}`}
-                      className="inline-flex min-h-[44px] items-center border-2 border-hardbox bg-surface-raised px-2.5 py-1 text-[12px] font-bold text-ink-plus hover:shadow-[2px_2px_0_var(--color-hardbox-offset)] disabled:cursor-default disabled:opacity-60"
+                      aria-label={
+                        savingHeroId === heroClip.id ? undefined : `Unmark hero: ${heroClip.caption}`
+                      }
+                      className="inline-flex min-h-[44px] items-center border-2 border-hardbox bg-surface-raised px-2.5 py-1 text-[12px] font-bold text-ink-plus hover:shadow-[2px_2px_0_var(--color-hardbox-offset)] aria-disabled:cursor-default aria-disabled:opacity-60"
+                      {...whileSaving(savingHeroId !== null)}
                     >
-                      {settingHero ? "Clearing…" : "Unmark hero"}
+                      {savingHeroId === heroClip.id ? "Setting…" : "Unmark hero"}
                     </button>
                   </div>
                 )}
@@ -581,12 +585,19 @@ export function GeneralStrip({
                           <div className="mt-2">
                             <button
                               type="button"
+                              data-hero-button
                               onClick={() => onSetHero(clip)}
-                              disabled={settingHero}
-                              aria-label={`Make hero: ${clip.caption}`}
-                              className="inline-flex min-h-[44px] items-center border-2 border-hardbox bg-surface-raised px-2 py-1 text-[11px] font-bold text-ink-plus hover:shadow-[2px_2px_0_var(--color-hardbox-offset)] disabled:cursor-default disabled:opacity-60"
+                              aria-label={
+                                savingHeroId === clip.id ? undefined : `Make hero: ${clip.caption}`
+                              }
+                              className="inline-flex min-h-[44px] items-center border-2 border-hardbox bg-surface-raised px-2 py-1 text-[11px] font-bold text-ink-plus hover:shadow-[2px_2px_0_var(--color-hardbox-offset)] aria-disabled:cursor-default aria-disabled:opacity-60"
+                              {...whileSaving(savingHeroId !== null)}
                             >
-                              {settingHero ? "Setting…" : <><span aria-hidden className="mr-1">★</span>Make hero</>}
+                              {savingHeroId === clip.id ? (
+                                "Clearing…"
+                              ) : (
+                                <><span aria-hidden className="mr-1">★</span>Make hero</>
+                              )}
                             </button>
                           </div>
                         )}

@@ -80,6 +80,11 @@ The red carries a mild "caution/weigh-this" tone, not "error." Every chip must m
 may add to them: "＋ Watch topic" is named "Watch topic — follow it in your watchlist". Someone who says
 "click Watch topic" needs that. A name that rephrases the label breaks it.
 
+**A button that saves keeps the focus.** Spread `whileSaving` (`lib/ui/whileSaving.ts`) on it instead of
+setting `disabled`, which drops the keyboard focus to the top of the page. Only the button that was pressed
+shows a busy word, the word names what is being saved ("Marking…", not "Reopening…"), and while it shows it
+is the button's name. When the save moves the button elsewhere, as with the hero, the focus goes along.
+
 **Signs survive high contrast.** Draw a sign as an SVG in `currentColor` (`PlayTriangle`), never from CSS
 borders: high-contrast mode paints every border, and a triangle made of borders becomes a square, which
 reads as "stop".

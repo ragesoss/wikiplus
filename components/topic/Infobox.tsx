@@ -2,6 +2,7 @@
 
 import { LoadFailure } from "@/components/chrome/LoadFailure";
 import type { TopicStats } from "@/lib/data/types";
+import { whileSaving } from "@/lib/ui/whileSaving";
 import { Stat } from "./Stat";
 
 // The wiki+ panel (docs/TOPIC_PAGE_DESIGN.md, "Two infoboxes"): a thin indigo cap, then a section for each
@@ -78,8 +79,8 @@ export function Infobox({
   /** Is the topic marked complete (`closed_to_suggestions`). Drives the curator control's label
    *  (Mark complete ⇄ Reopen) and, with zero curated videos, the dialed-down card (no counts). */
   closedToSuggestions?: boolean;
-  /** A mark/un-mark write is in flight → the foot button shows a busy word and is disabled to block
-   *  a double-submit (the visual flip is optimistic, so the busy word is brief). */
+  /** A mark/un-mark write is in flight → the foot button shows a busy word (Marking…/Reopening…), which
+   *  is then its name, and ignores a press. It keeps the focus (`whileSaving`). */
   marking?: boolean;
   /** Activate the curator mark/un-mark toggle (host's optimistic-with-rollback). */
   onToggleComplete?: () => void;
@@ -88,8 +89,8 @@ export function Infobox({
    *  `votedClipIds` posture). Drives the watch button's label/treatment (＋ Watch topic ⇄ ✓ Watching).
    *  Always `false` for a logged-out (or not-yet-hydrated) render — the button then invites login. */
   watching?: boolean;
-  /** A watch/un-watch write is in flight → the button shows a busy word (Adding…/Removing…) and is
-   *  disabled to block a double-submit (the visual flip is optimistic, so the busy word is brief). */
+  /** A watch/un-watch write is in flight → the button shows a busy word (Adding…/Removing…), which is
+   *  then its name, and ignores a press. It keeps the focus (`whileSaving`). */
   watchInFlight?: boolean;
   /** Activate the watch toggle (host's login-gate-on-click + optimistic-with-rollback). Rendered for
    *  EVERY viewer when provided (discoverable; the flywheel) — a logged-out tap opens the login gate.
@@ -209,24 +210,26 @@ export function Infobox({
               action). The WORD states the action + state (no `aria-pressed` — a labeled action button
               is the clearer model, matching mark-complete); the ＋/✓ glyphs are decorative reinforcement
               (never color/glyph alone — §4). Optimistic-with-rollback lives in the host; here it shows
-              the busy word + disabled while `watchInFlight`. The helper line sits under the
+              the busy word while `watchInFlight`. The helper line sits under the
               not-watching button; once watching the state is self-evident so the line is omitted. */}
           {showWatch && (
             <div className="p-4">
               <button
                 type="button"
                 onClick={onToggleWatch}
-                disabled={watchInFlight}
                 aria-label={
-                  watching
-                    ? "Watching this topic — tap to remove from your watchlist"
-                    : "Watch topic — follow it in your watchlist"
+                  watchInFlight
+                    ? undefined
+                    : watching
+                      ? "Watching this topic — tap to remove from your watchlist"
+                      : "Watch topic — follow it in your watchlist"
                 }
-                className={`block w-full border-2 border-hardbox px-3 py-2 text-center plus-sans text-[13px] font-bold transition disabled:cursor-default disabled:opacity-60 ${
+                className={`block w-full border-2 border-hardbox px-3 py-2 text-center plus-sans text-[13px] font-bold transition aria-disabled:cursor-default aria-disabled:opacity-60 ${
                   watching
                     ? "bg-brand text-white hover:bg-brand/90"
                     : "bg-surface-raised text-ink-plus hover:bg-surface-2"
                 }`}
+                {...whileSaving(watchInFlight)}
               >
                 {watchInFlight ? (
                   watching ? (
@@ -256,7 +259,7 @@ export function Infobox({
               gate; the role-gated Server Action is the security control). A quiet, deliberate
               plus-side action: a secondary raised/white toggle. The WORD states what tapping does (no
               `aria-pressed`/`role=switch` — a labeled action button is the clearer model).
-              Optimistic-with-rollback lives in the host; here it shows the busy word + disabled while
+              Optimistic-with-rollback lives in the host; here it shows the busy word while
               `marking`. The helper line sits under the not-complete button; when already complete the
               line is omitted (the strip's trailing toggle carries the reader-facing explanation). */}
           {signedIn && onToggleComplete && (
@@ -264,19 +267,22 @@ export function Infobox({
               <button
                 type="button"
                 onClick={onToggleComplete}
-                disabled={marking}
                 aria-label={
-                  closedToSuggestions
-                    ? "Reopen to suggestions — un-mark this topic complete"
-                    : "Mark topic complete — close it to suggestions"
+                  marking
+                    ? undefined
+                    : closedToSuggestions
+                      ? "Reopen to suggestions — un-mark this topic complete"
+                      : "Mark topic complete — close it to suggestions"
                 }
-                className="block w-full border-2 border-hardbox bg-surface-raised px-3 py-2 text-center plus-sans text-[13px] font-bold text-ink-plus transition hover:bg-surface-2 disabled:cursor-default disabled:opacity-60"
+                className="block w-full border-2 border-hardbox bg-surface-raised px-3 py-2 text-center plus-sans text-[13px] font-bold text-ink-plus transition hover:bg-surface-2 aria-disabled:cursor-default aria-disabled:opacity-60"
+                {...whileSaving(marking)}
               >
                 {marking ? (
+                  // The flag already has its new value, so it says what is being saved.
                   closedToSuggestions ? (
-                    "Reopening…"
-                  ) : (
                     "Marking…"
+                  ) : (
+                    "Reopening…"
                   )
                 ) : closedToSuggestions ? (
                   "Reopen to suggestions"

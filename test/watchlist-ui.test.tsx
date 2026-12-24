@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 // Watchlist UI (issue #162): the topic-page watch control (Infobox) + the /watchlist route's
 // login gate (AC7) and its two empty states (AC9 no-topics / AC10 watched-but-no-curations). The
@@ -84,10 +85,12 @@ describe("Infobox watch control (issue #162 — states + click)", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows the busy word + is disabled while a watch write is in flight", () => {
+  it("shows the busy word and ignores a press while a watch write is in flight", async () => {
     // The optimistic flip sets `watching` to the TARGET before the in-flight word shows, so
     // watching=true + inFlight is an add-in-flight ("Adding…"); watching=false + inFlight is an
-    // un-watch-in-flight ("Removing…"). Assert both arms.
+    // un-watch-in-flight ("Removing…"). Assert both arms. The button keeps the focus
+    // (docs/design/ux-joy-pass.md §5.4).
+    const onToggleWatch = vi.fn();
     const { rerender } = render(
       <Infobox
         hasCurated
@@ -95,12 +98,13 @@ describe("Infobox watch control (issue #162 — states + click)", () => {
         suggestionCount={0}
         watching
         watchInFlight
-        onToggleWatch={vi.fn()}
+        onToggleWatch={onToggleWatch}
       />
     );
-    let btn = screen.getByRole("button", { name: /Watching this topic/ });
-    expect(btn).toHaveTextContent("Adding…");
-    expect(btn).toBeDisabled();
+    const adding = screen.getByRole("button", { name: "Adding…" });
+    expect(adding).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(adding);
+    expect(adding).toHaveFocus();
 
     rerender(
       <Infobox
@@ -109,12 +113,14 @@ describe("Infobox watch control (issue #162 — states + click)", () => {
         suggestionCount={0}
         watching={false}
         watchInFlight
-        onToggleWatch={vi.fn()}
+        onToggleWatch={onToggleWatch}
       />
     );
-    btn = screen.getByRole("button", { name: /Watch topic/ });
-    expect(btn).toHaveTextContent("Removing…");
-    expect(btn).toBeDisabled();
+    const removing = screen.getByRole("button", { name: "Removing…" });
+    expect(removing).toBe(adding);
+    expect(removing).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(removing);
+    expect(onToggleWatch).not.toHaveBeenCalled();
   });
 
   it("renders NO watch control when onToggleWatch is absent", () => {

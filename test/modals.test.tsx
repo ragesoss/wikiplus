@@ -258,7 +258,7 @@ describe("CurateModal — Promote target (AC19 / CURATION §1–§5; D1)", () =>
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("does not double-submit: while a write is pending the publish control is busy + disabled and a second click is a no-op (AC11)", async () => {
+  it("does not double-submit: while a write is pending the publish control is busy and a second click is a no-op (AC11)", async () => {
     // A submit that never resolves keeps the modal in the pending state, so we can probe it.
     let resolve: ((o: SubmitOutcome) => void) | undefined;
     const onSubmit = vi.fn<OnSubmit>(
@@ -271,10 +271,16 @@ describe("CurateModal — Promote target (AC19 / CURATION §1–§5; D1)", () =>
 
     const publish = screen.getByRole("button", { name: /Publish curation/ });
     await userEvent.click(publish);
-    // Pending: the busy label is shown (a text signal, not a spinner alone — §5) and the
-    // control is disabled, so a second click cannot fire a second write.
-    expect(screen.getByRole("button", { name: /Publishing…/ })).toBeDisabled();
+    // Pending: the busy label is shown (a text signal, not a spinner alone — §5) and neither a second
+    // click nor Enter in a field fires a second write. The control keeps the focus.
+    expect(screen.getByRole("button", { name: /Publishing…/ })).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    );
     await userEvent.click(publish);
+    expect(publish).toHaveFocus();
+    screen.getByRole("checkbox").focus();
+    await userEvent.keyboard("{Enter}");
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(onClose).not.toHaveBeenCalled();
 
