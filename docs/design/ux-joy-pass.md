@@ -670,6 +670,11 @@ reader's name of about twelve letters or more was printed across the logo.
 - **Feeds.** The topic's name takes the room that's left beside Previous and Next, which never shrink.
 - **Windows.** The reader's name in a title bar gives way before the title and the ✕ do.
 
+**The other way around, a last line of one word looks like a mistake.** "If you know a good one, you can add it
+once you log / in." did that on phones, and so did a text on nearly every other page at one width or another.
+Paragraphs and headings now bring a second word down with it, in browsers that can. The article keeps
+Wikipedia's own line breaks.
+
 ## 11. Every state, at a glance
 
 | Surface | Loading | Empty | Error | Populated |
