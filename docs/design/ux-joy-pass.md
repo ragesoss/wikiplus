@@ -543,6 +543,9 @@ contributor" is only for a name that was looked up and not found. Your own empty
 Editing and deleting from your own profile use the same windows as a topic page, so they answer in the same
 status message, with the same words (§5.2, §5.6).
 
+A video that is still in review says so on a profile too, with the marking it has on its topic page: a reader
+can always tell it from one that passed (CURATION §7.1).
+
 ## 10. Look and accessibility
 
 | Fix | From | To |
