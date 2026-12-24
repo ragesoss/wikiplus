@@ -343,8 +343,9 @@ export function TopicView() {
     // `replace` (never `push`) so Back doesn't bounce through the typed/typo URL (AC7). Built via
     // topicHref → trailing slash + (optional) basePath.
     const correctAddress = (title: string) => {
-      keepLoginFailed();
-      router.replace(topicHref(title));
+      const href = topicHref(title);
+      keepLoginFailed(href);
+      router.replace(href);
     };
     const canonicalize = (title: string) => {
       if (currentTopicSlug(pathname ?? "") !== titleToSlug(title))

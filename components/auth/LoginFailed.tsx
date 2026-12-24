@@ -12,7 +12,7 @@ import { AUTH_COPY } from "@/lib/auth/microcopy";
 import { closeAppMessage } from "@/lib/ui/appMessages";
 
 let told: ShownStatus | null = null;
-let samePage = false;
+let corrected: string | null = null;
 
 /** Takes the message away, because it is no news anymore. */
 export function takeBackLoginFailed() {
@@ -29,9 +29,9 @@ export function tellLoginFailed(failure: LoginFailure | "stillSignedIn") {
   });
 }
 
-/** For a page that is about to correct its own address: it is still the same page, so the message stays. */
-export function keepLoginFailed() {
-  samePage = true;
+/** For a page that is about to correct its own address: at `href` it is still the same page, so the message stays. */
+export function keepLoginFailed(href: string) {
+  corrected = new URL(href, window.location.href).pathname;
 }
 
 function readCookie(): LoginFailure | null {
@@ -57,8 +57,9 @@ export function LoginFailed() {
   useEffect(() => {
     const before = last.current;
     last.current = { page, status };
-    const wentOn = page !== before.page && !samePage;
-    if (page !== before.page) samePage = false;
+    const moved = page !== before.page;
+    const wentOn = moved && page !== corrected;
+    if (moved) corrected = null;
     if (wentOn) dropCookie();
     if (wentOn || status !== before.status) takeBackLoginFailed();
 

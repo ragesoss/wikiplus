@@ -17,7 +17,8 @@ vi.mock("server-only", () => ({}));
 //     "@sage" curator, so Curate / Add / dismiss ran). Tests that need the logged-out gate can
 //     override `useSession` per-test. The SERVER-side gate (AC7/AC8) is verified separately in
 //     test/auth-boundary.test.ts by mocking lib/auth/config's `auth()`, independent of this.
-//   - `signIn`/`signOut` are no-op spies (no real OAuth navigation in jsdom — AC13).
+//   - `signIn`/`signOut` are no-op spies (no real OAuth navigation in jsdom — AC13), and the server
+//     answers the request that comes before a logout (`getCsrfToken`).
 //   - `SessionProvider` is a passthrough.
 //   - `SessionContext` is a real (empty) context, so a component reading it directly sees no
 //     session unless a test provides one.
@@ -29,6 +30,7 @@ vi.mock("next-auth/react", async () => ({
   }),
   signIn: vi.fn(),
   signOut: vi.fn(),
+  getCsrfToken: async () => "a-token",
   SessionProvider: ({ children }: { children: unknown }) => children,
 }));
 

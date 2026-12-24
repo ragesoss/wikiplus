@@ -10,7 +10,11 @@ import userEvent from "@testing-library/user-event";
 import * as nextAuth from "next-auth/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthControl } from "@/components/auth/AuthControl";
-import { keepLoginFailed, LoginFailed } from "@/components/auth/LoginFailed";
+import {
+  keepLoginFailed,
+  LoginFailed,
+  tellLoginFailed,
+} from "@/components/auth/LoginFailed";
 import { LoginPromptDialog } from "@/components/auth/LoginPrompt";
 import { AppMessage } from "@/components/chrome/AppMessage";
 import {
@@ -144,13 +148,45 @@ describe("back from a login that didn't work (AC42)", () => {
     leaveWord("cancelled");
     page = "/topic/cat/";
     const { rerender } = render(app());
-    keepLoginFailed();
+    keepLoginFailed("/topic/Cat/");
     page = "/topic/Cat/";
     rerender(app());
     expect(said()).toHaveTextContent(CANCELLED);
     page = "/recent/";
     rerender(app());
     expect(said()).toBeNull();
+  });
+
+  it("is no news later on, at the address that was corrected", async () => {
+    page = "/topic/cat/";
+    const { rerender } = render(app());
+    keepLoginFailed("/topic/Cat/");
+    for (page of ["/topic/Cat/", "/recent/"]) rerender(app());
+    act(() => tellLoginFailed("provider"));
+    expect(said()).toHaveTextContent(BROKEN);
+    page = "/topic/Cat/";
+    rerender(app());
+    expect(said()).toBeNull();
+  });
+
+  it("goes when the reader goes on before the corrected address is there", () => {
+    leaveWord("cancelled");
+    page = "/topic/cat/";
+    const { rerender } = render(app());
+    keepLoginFailed("/topic/Cat/");
+    page = "/recent/";
+    rerender(app());
+    expect(said()).toBeNull();
+  });
+
+  it("knows the corrected address in the browser's spelling", () => {
+    leaveWord("cancelled");
+    page = "/topic/Sao_Paulo/";
+    const { rerender } = render(app());
+    keepLoginFailed("/topic/São_Paulo/");
+    page = "/topic/S%C3%A3o_Paulo/";
+    rerender(app());
+    expect(said()).toHaveTextContent(CANCELLED);
   });
 
   it("isn't told on the next page either, when the reader is quicker than their session", () => {
@@ -250,7 +286,7 @@ describe("a request for Wikipedia's page that doesn't get through (AC42)", () =>
     const { rerender } = render(app(<AuthControl variant="home" />));
     await userEvent.click(logInButton());
     await waitFor(() => expect(said()).toHaveTextContent(BROKEN));
-    keepLoginFailed();
+    keepLoginFailed("/topic/Cat/");
     page = "/topic/Cat/";
     rerender(app(<AuthControl key="anew" variant="home" />));
     expect(said()).toHaveTextContent(BROKEN);
@@ -275,7 +311,7 @@ describe("a request for Wikipedia's page that doesn't get through (AC42)", () =>
   it("doesn't take the reader to the browser's error page when there is no connection", async () => {
     const request = signIn();
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
-    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Offline"));
+    vi.spyOn(nextAuth, "getCsrfToken").mockResolvedValue("");
     render(app(<AuthControl variant="home" />));
     fireEvent.click(logInButton());
     await waitFor(() => expect(said()).toHaveTextContent(BROKEN));
@@ -285,16 +321,26 @@ describe("a request for Wikipedia's page that doesn't get through (AC42)", () =>
   it("goes ahead when the browser only thinks that there is no connection", async () => {
     const request = signIn().mockReturnValue(new Promise(() => {}));
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}"));
     render(app(<AuthControl variant="home" />));
     fireEvent.click(logInButton());
     await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
     expect(said()).toBeNull();
   });
 
+  it("leaves no cookie behind from finding out whether the browser keeps them", async () => {
+    const request = signIn().mockReturnValue(new Promise(() => {}));
+    const set = vi.spyOn(document, "cookie", "set");
+    render(app(<AuthControl variant="home" />));
+    fireEvent.click(logInButton());
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+    expect(set).toHaveBeenCalled();
+    expect(document.cookie).toBe("");
+  });
+
   it("says so in a browser that keeps no cookies, where every login ends in nothing", async () => {
     const request = signIn();
-    vi.spyOn(navigator, "cookieEnabled", "get").mockReturnValue(false);
+    // `navigator.cookieEnabled` stays true in Chromium when the reader has blocked them.
+    vi.spyOn(document, "cookie", "get").mockReturnValue("");
     render(app(<AuthControl variant="home" />));
     fireEvent.click(logInButton());
     await waitFor(() => expect(said()).toHaveTextContent(BROKEN));
@@ -336,6 +382,15 @@ describe("a logout that doesn't work (AC42)", () => {
     session("unauthenticated");
     rerender(app(<AuthControl variant="home" />));
     expect(said()).toBeNull();
+  });
+
+  it("isn't even tried when the server doesn't answer, because the page would look logged out", async () => {
+    const request = signOut(async () => ({ url: "#logged-out" }));
+    vi.spyOn(nextAuth, "getCsrfToken").mockResolvedValue("");
+    render(app(<AuthControl variant="home" />));
+    await logOut();
+    expect(await screen.findByText(/^Couldn't sign you out/)).toBeVisible();
+    expect(request).not.toHaveBeenCalled();
   });
 
   it("says it once, however often it happens", async () => {

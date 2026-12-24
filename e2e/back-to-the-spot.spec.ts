@@ -1,4 +1,6 @@
-import { devices, expect, test, type Page } from "@playwright/test";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { chromium, devices, expect, test, type Page } from "@playwright/test";
 import { signIn } from "./auth";
 import { stubCommon } from "./fixtures";
 
@@ -332,23 +334,53 @@ test("a login request that gets lost on the home page stays there, whatever logi
   await expect(page).toHaveURL("/");
 });
 
+test("a login says at once that it can't work where cookies are blocked (AC42)", async ({
+  baseURL,
+}, testInfo) => {
+  const profile = testInfo.outputPath("profile");
+  await mkdir(join(profile, "Default"), { recursive: true });
+  await writeFile(
+    join(profile, "Default", "Preferences"),
+    JSON.stringify({
+      profile: { default_content_setting_values: { cookies: 2 } },
+    }),
+  );
+  // The small browser that tests use otherwise doesn't read a reader's settings.
+  const browser = await chromium.launchPersistentContext(profile, {
+    baseURL,
+    channel: "chromium",
+  });
+  const page = await browser.newPage();
+  await stubLoginPage(page);
+  await page.goto("/about/");
+  await logIn(page).click();
+  await expect(message(page)).toContainText("Couldn't sign in just now");
+  await expect(page).toHaveURL("/about/");
+  await browser.close();
+});
+
 test("a logout that gets lost says so, and the next one works (AC42)", async ({
   page,
   baseURL,
 }) => {
   await signIn(page, baseURL);
   await page.goto("/recent/");
+  const account = page.getByRole("button", { name: /^Account:/ });
+  await expect(account).toBeVisible();
   const logOut = async () => {
-    await page.getByRole("button", { name: /^Account:/ }).click();
+    await account.click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();
   };
-  // Auth.js refuses a logout without what this request brings.
-  await page.route("**/api/auth/csrf", (route) => route.abort());
+  // Auth.js refuses a logout without what the first request brings. Without an answer to the last one, which asks
+  // who is logged in, it shows everybody as logged out.
+  const asked = ["csrf", "session"].map((what) => `**/api/auth/${what}`);
+  for (const url of asked) await page.route(url, (route) => route.abort());
   await logOut();
   await expect(message(page)).toContainText("Couldn't sign you out just now");
   await expect(page).toHaveURL("/recent/");
+  await expect(account).toBeVisible();
+  for (const url of asked) await page.unroute(url);
   await page.reload();
-  await page.unroute("**/api/auth/csrf");
   await logOut();
   await expect(page).toHaveURL("/");
   await expect(logIn(page)).toBeVisible();

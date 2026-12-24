@@ -17,6 +17,7 @@ vi.mock("next-auth/react", () => ({
   useSession: () => sessionState,
   signIn: (...a: unknown[]) => signIn(...a),
   signOut: (...a: unknown[]) => signOut(...a),
+  getCsrfToken: async () => "a-token",
   SessionProvider: ({ children }: { children: unknown }) => children,
 }));
 

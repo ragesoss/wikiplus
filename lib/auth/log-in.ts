@@ -1,11 +1,24 @@
 "use client";
 
-import { signIn, signOut } from "next-auth/react";
+import { getCsrfToken, signIn, signOut } from "next-auth/react";
 import { useEffect, useRef, useState } from "react";
 import { takeBackLoginFailed } from "@/components/auth/LoginFailed";
 import { currentCallbackUrl } from "@/lib/auth/callback-url";
 import { LOGIN_FAILED_PATH } from "@/lib/auth/login-failure";
 import { handPlaceToLogin } from "@/lib/ui/historyEntry";
+
+/** Found out by trying: `navigator.cookieEnabled` is true as well where the reader has blocked them. */
+function keepsCookies(): boolean {
+  document.cookie = "wikiplus-try=1; Path=/; SameSite=Lax";
+  const kept = document.cookie.includes("wikiplus-try=1");
+  document.cookie = "wikiplus-try=; Path=/; SameSite=Lax; Max-Age=0";
+  return kept;
+}
+
+/** Throws when the server doesn't answer. The library goes on without an answer, and ends up somewhere else. */
+async function reachServer(): Promise<void> {
+  if (!(await getCsrfToken())) throw new Error("The server doesn't answer.");
+}
 
 /**
  * Leaves for the login at en.wikipedia.org, which comes back to `callbackUrl`: by default this page, at the
@@ -13,17 +26,18 @@ import { handPlaceToLogin } from "@/lib/ui/historyEntry";
  */
 export async function logIn(callbackUrl = currentCallbackUrl()): Promise<void> {
   // Without cookies no login works, and the page it ends on couldn't say so.
-  if (!navigator.cookieEnabled)
-    throw new Error("The browser keeps no cookies.");
+  if (!keepsCookies()) throw new Error("The browser keeps no cookies.");
   // Without a connection, the library would leave for a page that can't load either. A browser can be wrong about
-  // having none, so this request finds out. It throws if there really is none.
-  if (!navigator.onLine) await fetch("/api/auth/csrf/", { cache: "no-store" });
+  // having none, so only an answer counts.
+  if (!navigator.onLine) await reachServer();
   handPlaceToLogin();
   await signIn("wikimedia", { callbackUrl });
 }
 
 /** Logs out and goes to the home page. Throws when the reader is still logged in. */
 export async function logOut(): Promise<void> {
+  // Without an answer, the library would show the reader as logged out.
+  await reachServer();
   const { url } = await signOut({ callbackUrl: "/", redirect: false });
   if (url.includes(LOGIN_FAILED_PATH)) throw new Error("The request got lost.");
   window.location.href = url;
