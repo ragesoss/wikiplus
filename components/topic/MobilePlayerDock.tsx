@@ -9,6 +9,7 @@ import {
   type CSSProperties,
 } from "react";
 import type { Clip } from "@/lib/data/types";
+import { creatorLine } from "@/lib/ui/creatorLine";
 import {
   CurationChips,
   CuratorNote,
@@ -77,9 +78,9 @@ export interface MobileDockClip {
   embedUrl?: string;
   caption: string;
   orientation: "vertical" | "horizontal";
-  /** Creator credit — `handle · platformLabel`, shown only inside the See context reveal (spec §4).
+  /** Creator credit — one line (`creatorLine`), shown only inside the See context reveal (spec §4).
    *  A reference norm on a nonfree third-party embed; not a CC BY-SA obligation (CURATION §5/§5.2). */
-  creator: { handle: string };
+  creator: { handle: string; name?: string };
   platformLabel: string;
   /** Candidate only: the one-line match reason shown under "Why suggested" in See context. */
   matchReason?: string;
@@ -462,7 +463,7 @@ export function MobilePlayerDock({
         {clip.caption}
       </p>
       <p className="mt-0.5 truncate text-[11px] text-white/70">
-        {clip.creator.handle} · {clip.platformLabel}
+        {creatorLine(clip)}
       </p>
       {kind === "candidate" ? (
         clip.matchReason && (

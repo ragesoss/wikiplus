@@ -2,9 +2,12 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { CandidateCard } from "@/components/topic/CandidateBits";
+import { ProfileClipRow } from "@/components/profile/ProfileClipRow";
 import { ClipCard } from "@/components/topic/ClipCard";
 import { GeneralStrip } from "@/components/topic/GeneralStrip";
 import { Infobox } from "@/components/topic/Infobox";
+import { MobilePlayerDock } from "@/components/topic/MobilePlayerDock";
+import { PinnedPlayer } from "@/components/topic/PinnedPlayer";
 import { StripRow } from "@/components/topic/StripRow";
 import { Toc, type TocEntry } from "@/components/topic/Toc";
 import type { Candidate, Clip } from "@/lib/data/types";
@@ -306,6 +309,69 @@ describe("Side-column cards (AC9)", () => {
     expect(
       screen.getAllByRole("link").map((a) => a.getAttribute("href")),
     ).toEqual([creator.url]);
+  });
+});
+
+describe("A creator we know only by name (AC9)", () => {
+  const nameOnly = { ...creator, handle: "", url: undefined };
+  const theirs = { ...clip, creator: nameOnly };
+  const found = { ...suggestion, creator: nameOnly };
+
+  it("is credited by name in the strip and its hero card", () => {
+    render(
+      <GeneralStrip
+        topicTitle="Cat"
+        generalClips={[theirs, { ...theirs, id: "2" }]}
+        generalCandidates={[found]}
+        heroClipId="1"
+        onPlay={vi.fn()}
+        onPromote={vi.fn()}
+        onDismiss={vi.fn()}
+        onAdd={vi.fn()}
+      />,
+    );
+    const credits = screen
+      .getAllByText(/· YouTube$/)
+      .map((line) => line.textContent);
+    expect(credits.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(credits)).toEqual(new Set(["Maker · YouTube"]));
+  });
+
+  it("is credited by name in both players", async () => {
+    render(
+      <PinnedPlayer clip={{ ...found, embedUrl: "/v" }} onClose={vi.fn()} />,
+    );
+    render(
+      <MobilePlayerDock kind="candidate" clip={found} onClose={vi.fn()} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /See context/ }));
+    expect(screen.getAllByText("Maker · YouTube")).toHaveLength(2);
+  });
+
+  it("isn't a link on a card or a profile when there is no address", () => {
+    render(
+      <ul>
+        <li>
+          <ClipCard
+            clip={theirs}
+            active={false}
+            onPlay={vi.fn()}
+            onGoToSection={vi.fn()}
+          />
+        </li>
+        <li>
+          <ProfileClipRow
+            clip={{ ...theirs, topicTitle: "Cat" }}
+            onPlay={vi.fn()}
+          />
+        </li>
+      </ul>,
+    );
+    for (const place of screen.getAllByRole("listitem")) {
+      const name = within(place).getByText("Maker");
+      expect(name.closest("a")).toBeNull();
+      expect(name.nextElementSibling).toHaveTextContent(/^YouTube$/);
+    }
   });
 });
 

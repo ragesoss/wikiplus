@@ -4,6 +4,7 @@ import { useState } from "react";
 import { GENERAL_SUGGESTION_DEFAULT } from "@/lib/candidates";
 import { isStubCurator } from "@/lib/curation/curator-attribution";
 import type { Candidate, Clip } from "@/lib/data/types";
+import { creatorLine } from "@/lib/ui/creatorLine";
 import { whileSaving } from "@/lib/ui/whileSaving";
 import { CandidateActions, SeeMoreButton } from "./CandidateBits";
 import { AccuracyChip, StanceChip } from "./Chips";
@@ -375,7 +376,7 @@ export function GeneralStrip({
                   </svg>
                 </div>
                 <p className="mt-0.5 truncate text-[12px] text-muted">
-                  {heroClip.creator.handle} · {heroClip.platformLabel}
+                  {creatorLine(heroClip)}
                 </p>
                 {/* Chips + the inline upvote tag — one matched-height row. */}
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -505,7 +506,7 @@ export function GeneralStrip({
                         {clip.caption}
                       </p>
                       <p className="mt-0.5 truncate text-[11px] text-muted">
-                        {clip.creator.handle} · {clip.platformLabel}
+                        {creatorLine(clip)}
                       </p>
                       {/* Stance + accuracy chips + the upvote tag — one inline row (the chips carry
                           their own AA-safe fills + ink border; the upvote is the outline tag). */}
@@ -683,7 +684,7 @@ export function GeneralStrip({
                         {c.caption}
                       </p>
                       <p className="mt-0.5 truncate text-[11px] text-muted">
-                        {c.creator.handle} · {c.platformLabel}
+                        {creatorLine(c)}
                       </p>
                       {/* #71 §5: on-tile actions only when signed in; logged out → watch-only. */}
                       {signedIn && (
