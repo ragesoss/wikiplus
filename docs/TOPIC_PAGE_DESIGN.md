@@ -726,6 +726,8 @@ normal.
   and a bare `grid` takes the width of its longest word. Give the text in a flex row `min-w-0`, and a button
   beside it `shrink-0`.
 - **A name in the header stays clear of the logo** (VISUAL_IDENTITY §10.1).
+- **No text ends in a line of one word.** Paragraphs and headings outside the article have
+  `text-wrap-style: pretty` from `globals.css`, so a new one needs nothing.
 - `e2e/long-words.spec.ts` puts a long address in place of every supplied text and checks each page at phone and
   desktop width.
 

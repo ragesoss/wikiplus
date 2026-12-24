@@ -182,6 +182,13 @@ body {
   font-family: "Open Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
     Roboto, Helvetica, Arial, sans-serif;
 }
+/* No text ends in a line of one word, where the browser can help it. The article keeps Wikipedia's own line
+   breaks. Only the style of wrapping is set, because hidden text and names have to stay on one line. */
+@layer base {
+  :is(p, h1, h2, h3):not(.wiki-body *) {
+    text-wrap-style: pretty;
+  }
+}
 
 /* Scroll-aware headers (Topic + content pages, host="topic"/"page") collapse their sticky band
    height as `p` tracks scrollY (#96). That continuously changes the header's IN-FLOW height, which
