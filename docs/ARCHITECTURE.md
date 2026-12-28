@@ -608,7 +608,8 @@ together, counted from midnight Pacific. So the server searches (`lib/server/you
   `app/api/candidates/route.ts`).
 - Once a day has had 70 searches, only people who are logged in can start one, so that whoever curates still gets
   suggestions. A search counts from its start, so that many visitors at once can't go past that. One that YouTube
-  refuses, or never gets, doesn't count.
+  refuses, or that finds no connection, doesn't count. Five seconds of silence do, because YouTube may have got the
+  question.
 
 The answers are in Postgres (`youtube_search`), because they have to survive a deploy and there are at most 100 new
 ones a day. Matching to sections, dedup, and placement stay in the browser. To see how many searches there were, or
