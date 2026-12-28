@@ -36,9 +36,10 @@ Under the heading "＋ No videos yet", where "We couldn't look for suggestions j
 | Kept answer | Reader | Curator | Robot |
 |---|---|---|---|
 | Up to 14 days old | Kept answer | Kept answer | Kept answer |
-| 14 to 30 days old | New search; if refused, the kept answer | The same | Kept answer |
+| 14 to 29 days old | New search; if refused, the kept answer | The same | Kept answer |
 | None, or older | New search, until there were 70 that day | New search, while YouTube allows | Nothing found |
 
+The server stops at 29 days, because a browser keeps an answer for a day: together that makes the 30 YouTube allows.
 A robot gets "nothing found" instead of "used up", so that no search engine quotes a passing problem.
 
 ## `/about/data`

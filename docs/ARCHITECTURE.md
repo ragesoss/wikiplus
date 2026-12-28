@@ -596,11 +596,11 @@ it doesn't resurface. This keeps the DB proportional to real curation, not to ev
 together, counted from midnight Pacific. So the server searches (`lib/server/youtube.ts`, behind
 `GET /api/candidates?title=…`), once per article title, and keeps YouTube's answer for every visitor:
 
-- An answer is looked up again after **14 days**, or after one day if nothing was found. It is neither shown nor
-  kept beyond **30 days**, as [YouTube's policy](https://developers.google.com/youtube/terms/developer-policies)
-  asks.
+- An answer is looked up again after **14 days**, or after one day if nothing was found. The server neither shows
+  nor keeps it beyond **29 days**. With the day that browsers keep it, that makes the 30 that
+  [YouTube's policy](https://developers.google.com/youtube/terms/developer-policies) allows.
 - Visitors who open a topic at the same moment share one search.
-- When YouTube refuses, nobody asks it for 15 minutes. A kept answer does until it is 30 days old. Without one, the
+- When YouTube refuses, nobody asks it for 15 minutes, and a kept answer does, whatever its age. Without one, the
   endpoint answers 503, and an empty band says that the searches are used up.
 - Robots get what is there and never start a search. Once a day has had 70 searches, only people who are logged in
   can start one, so that whoever curates still gets suggestions.

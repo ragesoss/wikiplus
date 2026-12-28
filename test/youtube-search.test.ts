@@ -161,10 +161,10 @@ describe("when YouTube refuses", () => {
     expect(await visit("Cat")).toEqual(["Cat 2"]);
   });
 
-  it("still shows what it has, until that is 30 days old", async () => {
+  it("still shows what it has, until that is 29 days old", async () => {
     await visit("Cat");
     youtube.mockImplementation(usedUp);
-    later(30 * DAY - 1);
+    later(29 * DAY - 1);
     expect(await visit("Cat")).toEqual(["Cat 1"]);
     expect(youtube).toHaveBeenCalledTimes(2);
     later(1);
@@ -188,11 +188,11 @@ describe("when YouTube doesn't answer", () => {
   });
 });
 
-it("keeps nothing longer than 30 days", async () => {
+it("keeps nothing longer than 29 days", async () => {
   await visit("Cat");
   later(DAY);
   await visit("Dog");
-  later(29 * DAY);
+  later(28 * DAY);
   await visit("Cow");
   expect(await kept()).toEqual(["Cow", "Dog"]);
 });

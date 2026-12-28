@@ -5,6 +5,8 @@ import { stubCommon } from "./fixtures";
 // server, and only YouTube is stood in for (e2e/server-stand-in.cjs).
 
 const TARDIGRADE = { title: "Tardigrade", qid: "Q5194" };
+/** What its first and only search finds, whichever test gets there first. */
+const FOUND = "Tardigrade, search 1";
 /** YouTube refuses to search for this one. */
 const AXOLOTL = { title: "Axolotl", qid: "Q26470" };
 
@@ -28,9 +30,8 @@ test("visitors share a search, also while YouTube refuses more", async ({ browse
     await open(page, topic);
     return page;
   };
-  const found = "Tardigrade, search 1";
   const first = await visit(TARDIGRADE);
-  await expect(first.getByText(found)).toBeVisible();
+  await expect(first.getByText(FOUND)).toBeVisible();
 
   const refused = await visit(AXOLOTL);
   await expect(
@@ -41,7 +42,7 @@ test("visitors share a search, also while YouTube refuses more", async ({ browse
   await expect(refused.getByRole("button", { name: "Try again" })).toHaveCount(0);
 
   const second = await visit(TARDIGRADE);
-  await expect(second.getByText(found)).toBeVisible();
+  await expect(second.getByText(FOUND)).toBeVisible();
 });
 
 test("the browser doesn't get the YouTube key", async ({ page }) => {
@@ -49,8 +50,8 @@ test("the browser doesn't get the YouTube key", async ({ page }) => {
   page.on("response", (response) => {
     if (response.request().resourceType() === "script") scripts.push(response.text());
   });
-  await open(page, AXOLOTL);
-  await expect(page.getByRole("heading", { name: "＋ No videos yet" })).toBeVisible();
+  await open(page, TARDIGRADE);
+  await expect(page.getByText(FOUND)).toBeVisible();
   const code = (await Promise.all(scripts)).join();
   expect(code).toContain("/api/candidates");
   expect(code).not.toContain("e2e-youtube-key");

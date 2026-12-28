@@ -1770,6 +1770,46 @@
     "focus": false
   },
   {
+    "id": "topic-searches-used-up",
+    "group": "Topic · loading & states",
+    "label": "Topic — empty, and YouTube takes no more searches today",
+    "viewport": "desktop",
+    "auth": "out",
+    "skin": "light",
+    "file": "topic-searches-used-up-desktop-logged-out.png",
+    "focus": false
+  },
+  {
+    "id": "topic-searches-used-up",
+    "group": "Topic · loading & states",
+    "label": "Topic — empty, and YouTube takes no more searches today",
+    "viewport": "desktop",
+    "auth": "in",
+    "skin": "light",
+    "file": "topic-searches-used-up-desktop-logged-in.png",
+    "focus": false
+  },
+  {
+    "id": "topic-searches-used-up",
+    "group": "Topic · loading & states",
+    "label": "Topic — empty, and YouTube takes no more searches today",
+    "viewport": "mobile",
+    "auth": "out",
+    "skin": "light",
+    "file": "topic-searches-used-up-mobile-logged-out.png",
+    "focus": false
+  },
+  {
+    "id": "topic-searches-used-up",
+    "group": "Topic · loading & states",
+    "label": "Topic — empty, and YouTube takes no more searches today",
+    "viewport": "mobile",
+    "auth": "in",
+    "skin": "light",
+    "file": "topic-searches-used-up-mobile-logged-in.png",
+    "focus": false
+  },
+  {
     "id": "topic-article-error",
     "group": "Topic · loading & states",
     "label": "Topic — article load failed (error card, no contradictory empty copy)",

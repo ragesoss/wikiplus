@@ -1299,7 +1299,7 @@ export const SCENES: Scene[] = [
       await topicReady(page);
     },
     viewports: ["desktop", "mobile"],
-    clip: "viewport",
+    clip: SEL_GENERAL,
   },
   {
     id: "topic-article-error",

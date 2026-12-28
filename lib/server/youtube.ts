@@ -21,8 +21,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** How long an answer does without a new search. "Nothing found" may be a hiccup, so it gets a day. */
 const FRESH_MS = 14 * DAY_MS;
 const FRESH_EMPTY_MS = DAY_MS;
-/** YouTube's policy: what a search found may be kept this long, then it is deleted or looked up again. */
-const KEEP_MS = 30 * DAY_MS;
+/** YouTube's policy allows 30 days, and a browser keeps an answer for one of them (lib/candidates/cache.ts). */
+const KEEP_MS = 29 * DAY_MS;
 /** Once a day has had this many searches, only people who are logged in can start one: they curate. */
 const READERS_UP_TO = 70;
 /** Once YouTube has refused, it isn't asked again for this long. */

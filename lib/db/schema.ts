@@ -455,7 +455,7 @@ export const writeEvent = pgTable(
 export const youtubeSearch = pgTable("youtube_search", {
   /** What YouTube was asked. */
   title: text("title").primaryKey(),
-  /** Rows live for up to 30 days: a migration that comes with a change to this type has to empty the table. */
+  /** Rows live for weeks, so a migration that comes with a change to this type has to empty the table. */
   videos: jsonb("videos").$type<RawCandidate[]>().notNull(),
   searchedAt: timestamp("searched_at", { withTimezone: true }).notNull(),
 });
