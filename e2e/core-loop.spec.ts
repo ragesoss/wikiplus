@@ -258,9 +258,8 @@ test.describe("Uncurated topic — empty state & contribute (AC14–AC19)", () =
   }) => {
     // Dismiss is a contribute action → auth-gated as of issue C (a logged-out click opens the
     // login gate WITHOUT hiding the card — design §2d). Sign in so the optimistic dismiss runs and
-    // the count decrements. Uses an UNSEEDED topic ("Osmosis") so the dismissal stays in-session
-    // only (recordDismissal no-ops against an unknown topic) — no shared-DB write that could bleed
-    // into a parallel test's count. (#47)
+    // the count decrements. The dismissal is saved for everyone, so this uses a topic on which no other
+    // test counts suggestions ("Osmosis"). (#47)
     await signIn(page, baseURL);
     await page.goto("/topic/Osmosis/");
     // The live suggestion count surfaces in the TOC General entry ("~N suggested, unvetted");

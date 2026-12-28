@@ -416,7 +416,9 @@ describe("GeneralStrip — zero-results face (design §5.2 / AC2 zero case)", ()
         onAdd={vi.fn()}
       />
     );
-    expect(screen.getByText(/No videos found for this topic yet/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "＋ No videos yet" })
+    ).toBeInTheDocument();
     // #14 AC6: the band does not show a candidate count, even at zero.
     expect(screen.queryByText(/\d+\s+candidates?/)).toBeNull();
     expect(screen.getByRole("link", { name: /Search YouTube/ })).toBeInTheDocument();
@@ -435,9 +437,11 @@ describe("GeneralStrip — zero-results face (design §5.2 / AC2 zero case)", ()
         onAdd={vi.fn()}
       />
     );
-    expect(screen.getByText(/No videos found for this topic yet/)).toBeInTheDocument();
-    // The dangling "try a manual search below" must NOT show (those controls are hidden).
-    expect(screen.queryByText(/manual search below/)).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "＋ No videos yet" })
+    ).toBeInTheDocument();
+    // It must not suggest searching: those controls are hidden.
+    expect(screen.queryByText(/Search a platform/)).toBeNull();
     expect(screen.queryByRole("link", { name: /Search YouTube/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Add video/ })).toBeNull();
   });

@@ -49,7 +49,7 @@ describe("ReviewRow — the moderator Remove affordance (§4.2/§4.3)", () => {
       />
     );
     const remove = screen.getByRole("button", {
-      name: `Remove this clip (moderator action): ${clip.caption}`,
+      name: `Remove (moderator): ${clip.caption}`,
     });
     expect(remove).toBeInTheDocument();
     expect(remove).toHaveTextContent("Remove (moderator)");
@@ -68,13 +68,13 @@ describe("ReviewRow — the moderator Remove affordance (§4.2/§4.3)", () => {
 
   it("renders the row for a moderator on a clip they cannot hold/approve (Remove-only)", () => {
     render(<ReviewRow clip={clip} canHold={false} canApprove={false} canRemove onRemove={vi.fn()} />);
-    expect(screen.getByRole("button", { name: /Remove this clip \(moderator action\)/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Remove \(moderator\)/ })).toBeInTheDocument();
   });
 
   it("activating Remove calls onRemove with the clip (opens the confirm; does not remove directly)", async () => {
     const onRemove = vi.fn();
     render(<ReviewRow clip={clip} canHold={false} canApprove={false} canRemove onRemove={onRemove} />);
-    await userEvent.click(screen.getByRole("button", { name: /Remove this clip \(moderator action\)/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Remove \(moderator\)/ }));
     expect(onRemove).toHaveBeenCalledWith(clip);
   });
 });

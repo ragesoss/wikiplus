@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  UPVOTE_LABEL,
   VOTED_LABEL,
   readonlyUpvoteCount,
   upvoteAccessibleName,
@@ -43,19 +44,22 @@ export function UpvoteControl({
   /** Activate handler — the host's optimistic toggle (signed in) or gate route (logged out). */
   onActivate: () => void;
   /**
-   * Presentation. `inline` (default) is the borderless text control used on the rail card + the
-   * legacy band tone. `tag` renders a chip-height OUTLINE pill so the upvote can sit inline with the
-   * Stance/Accuracy chips on the General hero + curated tiles — same height as a chip, but white-fill
-   * (an action) not a colored signal fill. State semantics are identical in both appearances.
+   * Presentation. `inline` (default) is the borderless text control used in the feeds. `tag` renders a
+   * chip-height OUTLINE pill so the upvote can sit inline with the Stance/Accuracy chips on the General
+   * hero, the curated tiles, and the rail card — same height as a chip, but white-fill (an action) not a
+   * colored signal fill. `button` is a full-size button that says the word "Upvote", for a place where it
+   * stands alone (the phone player's Curate panel); signed in only. State semantics are identical in all
+   * three.
    */
-  appearance?: "inline" | "tag";
+  appearance?: "inline" | "tag" | "button";
 }) {
   const tag = appearance === "tag";
   // The chip-height outline pill (matches `Chips.tsx`'s box: border-2 hardbox, px-2 py-0.5, 10px bold
-  // uppercase). White `surface-raised` fill + ink text reads as an ACTION beside the filled signal
-  // chips; the ▲/△ glyph is violet. AA: ink on white (and on the indigo band the white pill clears it).
+  // uppercase, 24px tall — the smallest comfortable target). White `surface-raised` fill + ink text reads
+  // as an ACTION beside the filled signal chips; the ▲/△ glyph is violet. AA: ink on white (and on the
+  // indigo band the white pill clears it).
   const tagBase =
-    "inline-flex items-center gap-1 border-2 border-hardbox bg-surface-raised px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ink-plus";
+    "inline-flex min-h-6 items-center gap-1 border-2 border-hardbox bg-surface-raised px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ink-plus";
   // ── Logged-out branch (#71 §4): a STATIC READ-ONLY count label, NOT a control. ──
   // A clip with no upvotes shows nothing (no "0 upvotes" — §4.1); otherwise a plain `<span>`
   // carrying the honest "N upvotes" noun. No `role`/`tabindex`/`aria-pressed`/`onClick`/button
@@ -100,6 +104,24 @@ export function UpvoteControl({
   // Filled (▲) when voted, outline (△) otherwise — a SHAPE difference, not only color (§4.2/§9).
   const glyph = state === "voted" ? "▲" : "△";
 
+  if (appearance === "button") {
+    return (
+      <button
+        type="button"
+        aria-pressed={voted}
+        aria-label={accessibleName}
+        onClick={onActivate}
+        className="inline-flex min-h-[44px] items-center gap-1.5 border-2 border-hardbox bg-surface-raised px-4 py-1 text-[13px] font-bold text-ink-plus hover:shadow-[2px_2px_0_var(--color-hardbox-offset)]"
+      >
+        <span aria-hidden className="text-violet">
+          {glyph}
+        </span>
+        <span aria-hidden>{state === "voted" ? VOTED_LABEL : UPVOTE_LABEL}</span>
+        {count > 0 && <span aria-hidden>· {count}</span>}
+      </button>
+    );
+  }
+
   if (tag) {
     // Interactive tag toggle — identical state model to the inline control (aria-pressed + the ▲/△
     // SHAPE + the visible "Voted" word; never color-alone), shaped as the chip-height outline pill so
@@ -127,7 +149,7 @@ export function UpvoteControl({
   // the voted state adds a persistent UNDERLINE (the underline, not a color shift, carries the
   // toggled/actionable cue on the band, AA-safe — §5.2/§5.4). A comfortable tap target (≥24px — §11).
   const base =
-    "inline-flex items-center gap-1 font-bold text-[11px] py-1 -my-1 focus-visible:outline-none";
+    "inline-flex items-center gap-1 font-bold text-[11px] py-1 -my-1";
   const tone =
     surface === "indigo"
       ? `text-white ${state === "voted" ? "underline" : "hover:underline"}`

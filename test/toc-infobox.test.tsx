@@ -169,10 +169,13 @@ describe("Infobox (Overview card — overview-card-cleanup)", () => {
     );
     expect(
       screen.getByText(
-        "Couldn't load this topic's video stats. The article is unaffected."
+        "Couldn't load curated videos. The article is unaffected."
       )
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button")).toBeNull();
+    // One button, and it reads again. Nothing that writes while the reads are failing.
+    expect(screen.getAllByRole("button")).toEqual([
+      screen.getByRole("button", { name: "Try again" }),
+    ]);
     expect(screen.queryByText("5")).toBeNull(); // no numerals
   });
 });

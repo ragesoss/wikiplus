@@ -2,6 +2,7 @@
 
 import { SessionProvider } from "next-auth/react";
 import type { ReactNode } from "react";
+import "@/lib/ui/historyEntry";
 
 // Client session context (issue C). Wraps the whole tree in `app/layout.tsx` so any client
 // component (`AuthControl`, the contribute gate, the TopicView gate seam) can read session

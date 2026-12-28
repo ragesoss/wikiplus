@@ -9,12 +9,14 @@ import {
   type CSSProperties,
 } from "react";
 import type { Clip } from "@/lib/data/types";
+import { creatorLine } from "@/lib/ui/creatorLine";
 import {
   CurationChips,
   CuratorNote,
   CurationContextBy,
 } from "./CurationBlock";
 import { HELD_ACCESSIBLE_NAME, HELD_EYEBROW } from "./HeldMarking";
+import { UpvoteControl } from "./UpvoteControl";
 
 // The unified, SLIM MOBILE video player (issue #120 / #135 lineage; slim default #123 coherence).
 // Design: docs/design/mobile-player-slim.md (THE contract — the locked one-row slim model) +
@@ -55,6 +57,14 @@ import { HELD_ACCESSIBLE_NAME, HELD_EYEBROW } from "./HeldMarking";
 
 export type DockKind = "curated" | "candidate";
 
+/**
+ * The phone is on its side. Being wider than tall isn't enough: some browsers make the window shorter while the
+ * on-screen keyboard is up, and filling it then would take the field away from somebody who is typing. An upright
+ * phone is never 500px wide, and a window with a mouse has no such keyboard.
+ */
+const TURNED =
+  "(orientation: landscape) and (min-width: 500px), (orientation: landscape) and (pointer: fine)";
+
 /** What the dock reports up so TopicView can reserve the right amount of page scroll space at the
  *  parked edge (spec §0.1 / §6.4). `height` is the dock's measured rendered height in CSS pixels;
  *  `docked` is false while maximized (which fills the viewport and needs no spacer). The collapsed
@@ -76,9 +86,9 @@ export interface MobileDockClip {
   embedUrl?: string;
   caption: string;
   orientation: "vertical" | "horizontal";
-  /** Creator credit — `handle · platformLabel`, shown only inside the See context reveal (spec §4).
+  /** Creator credit — one line (`creatorLine`), shown only inside the See context reveal (spec §4).
    *  A reference norm on a nonfree third-party embed; not a CC BY-SA obligation (CURATION §5/§5.2). */
-  creator: { handle: string };
+  creator: { handle: string; name?: string };
   platformLabel: string;
   /** Candidate only: the one-line match reason shown under "Why suggested" in See context. */
   matchReason?: string;
@@ -95,6 +105,8 @@ export function MobilePlayerDock({
   onCurate,
   onDismiss,
   onJoin,
+  voted = false,
+  onUpvote,
   onEdgeChange,
   onDockMetrics,
 }: {
@@ -114,6 +126,10 @@ export function MobilePlayerDock({
   onDismiss?: () => void;
   /** Curated, logged out: the topic-level join nudge through the `curate` gate. Absent → no CTA. */
   onJoin?: () => void;
+  /** Curated, signed in: has this viewer upvoted the playing clip. */
+  voted?: boolean;
+  /** Curated, signed in: toggle the viewer's upvote on the playing clip. Absent → no vote. */
+  onUpvote?: () => void;
   /** Reports the current parked edge up so TopicView can move the edge-aware page spacer (spec §2.2). */
   onEdgeChange?: (edge: "top" | "bottom") => void;
   /** Reports the dock's measured rendered height (+ edge) up so TopicView reserves EXACTLY that
@@ -148,7 +164,7 @@ export function MobilePlayerDock({
     setReveal((prev) => (prev === which ? null : which));
   }
 
-  // ── Maximize-on-rotate (spec §5). Listen for landscape ONLY while the dock is open; toggle the
+  // ── Maximize-on-rotate (spec §5). Listen for a turned phone ONLY while the dock is open; toggle the
   //    `maximized` layout state (never requestFullscreen). Rotating back to portrait un-maximizes.
   //    There is no custom maximize button — this is the only maximize trigger besides the embed's
   //    own native-fullscreen button. The listener is removed on unmount (= dismiss) so nothing fires
@@ -157,7 +173,7 @@ export function MobilePlayerDock({
   //    portrait); only an already-landscape open maximizes, and a real rotation maximizes thereafter. ──
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
-    const mq = window.matchMedia("(orientation: landscape)");
+    const mq = window.matchMedia(TURNED);
     const apply = (landscape: boolean) => setMaximized(landscape);
     apply(mq.matches);
     const onChange = (e: MediaQueryListEvent) => apply(e.matches);
@@ -291,9 +307,9 @@ export function MobilePlayerDock({
   //    bar is `shrink-0` and the edge-most-after-frame row. Curate / See context are the inline
   //    expander triggers (aria-expanded / aria-controls). In maximized mode the bar is hidden (the
   //    video fills the screen); only a thin Close remains reachable. AA: white-on-ink (≈15:1); the
-  //    global :focus-visible ring applies; no gold. ──
+  //    cells fill the bar, so the focus ring is drawn inside them (`focus-inside`); no gold. ──
   const cellClass =
-    "flex min-h-[46px] min-w-[46px] flex-1 basis-[46px] flex-col items-center justify-center gap-0.5 px-1 py-1 text-center text-[11px] font-semibold leading-tight text-white hover:bg-surface-raised/10";
+    "focus-inside flex min-h-[46px] min-w-[46px] flex-1 basis-[46px] flex-col items-center justify-center gap-0.5 px-1 py-1 text-center text-[11px] font-semibold leading-tight text-white hover:bg-surface-raised/10";
   const controlBar = !maximized && (
     <div className="flex shrink-0 flex-row flex-wrap border-t border-white/15">
       {/* Close — tears down the dock + iframe (playback stops). */}
@@ -306,14 +322,14 @@ export function MobilePlayerDock({
         <span aria-hidden className="text-base leading-none">✕</span>
         <span>Close</span>
       </button>
-      {/* Move — the park toggle; the WORD names the DESTINATION (spec §2.3). */}
+      {/* Move — the park toggle; the WORD names the DESTINATION (spec §2.3), and the name starts with it. */}
       <button
         type="button"
         onClick={toggleEdge}
         aria-label={
           edge === "bottom"
-            ? "Move player to top of screen"
-            : "Move player to bottom of screen"
+            ? "Move to top of the screen"
+            : "Move to bottom of the screen"
         }
         className={cellClass}
       >
@@ -351,13 +367,13 @@ export function MobilePlayerDock({
   //    so the video fills the screen, but a thin Close stays reachable so the reader is NEVER stuck.
   //    Same handler + `aria-label` as the bar's Close cell; glyph-above-word (never glyph-alone),
   //    ≥44px target, top/right against the safe-area insets (reserved on the root in maximized mode),
-  //    the global :focus-visible ring. Non-modal contract preserved (no focus-steal). ──
+  //    the focus ring inside it. Non-modal contract preserved (no focus-steal). ──
   const maximizedClose = maximized && (
     <button
       type="button"
       onClick={onClose}
       aria-label="Close video player"
-      className="absolute right-2 top-2 z-10 flex min-h-[44px] min-w-[44px] flex-col items-center justify-center gap-0.5 rounded bg-black/60 px-2 py-1 text-center text-[11px] font-semibold leading-tight text-white hover:bg-black/80"
+      className="focus-inside absolute right-2 top-2 z-10 flex min-h-[44px] min-w-[44px] flex-col items-center justify-center gap-0.5 rounded bg-black/60 px-2 py-1 text-center text-[11px] font-semibold leading-tight text-white hover:bg-black/80"
     >
       <span aria-hidden className="text-base leading-none">✕</span>
       <span>Close</span>
@@ -368,9 +384,8 @@ export function MobilePlayerDock({
   //    aria-labels verbatim so mobile + desktop read as one family. Candidate signed-in → ✦ Curate
   //    (brand-primary, leads) + ✕ Not relevant (quiet secondary); candidate logged-out → a single
   //    ✦ Curate this video CTA, NO dismiss (a logged-out dismiss can't honestly optimistic-hide —
-  //    spec §3.3, desktop #123 State J); curated → the #65 vote/manage slot (placement only — this
-  //    pass renders the existing curated affordance or, absent one, an empty-state line; it does NOT
-  //    build voting). ──
+  //    spec §3.3, desktop #123 State J); curated → the vote when signed in, the join nudge when
+  //    logged out. ──
   const curateBody = (
     <div className="border-t border-white/15 px-3 pb-3 pt-2">
       {kind === "candidate" ? (
@@ -409,9 +424,8 @@ export function MobilePlayerDock({
           )
         )
       ) : (
-        // Curated: the #65 vote/manage "act" slot (placement only — spec §3.4). Voting mechanics are
-        // owned by #65 and out of scope here; render the logged-out join nudge in this slot when
-        // logged out, else an empty-state line so the slot is never blank.
+        // Curated: signed in, the vote — the reader has just watched it, so this is where they know the
+        // answer. Logged out, the join nudge.
         <>
           {!signedIn && onJoin ? (
             <button
@@ -423,9 +437,22 @@ export function MobilePlayerDock({
               Log in to curate videos for this topic
             </button>
           ) : (
-            <p className="text-[12px] leading-snug text-white/70">
-              Voting and manage controls appear here.
-            </p>
+            curatedClip &&
+            onUpvote && (
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <p className="text-[13px] font-bold text-white">
+                  Found this useful?
+                </p>
+                <UpvoteControl
+                  count={curatedClip.upvotes ?? 0}
+                  voted={voted}
+                  signedIn
+                  surface="light"
+                  appearance="button"
+                  onActivate={onUpvote}
+                />
+              </div>
+            )
           )}
         </>
       )}
@@ -444,7 +471,7 @@ export function MobilePlayerDock({
         {clip.caption}
       </p>
       <p className="mt-0.5 truncate text-[11px] text-white/70">
-        {clip.creator.handle} · {clip.platformLabel}
+        {creatorLine(clip)}
       </p>
       {kind === "candidate" ? (
         clip.matchReason && (

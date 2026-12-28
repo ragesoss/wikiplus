@@ -134,7 +134,7 @@ describe("AC11 — shared persistence across store instances (one DB = two sessi
 // ── #126 listCuratedTopics — the homepage "Recently curated" read (DB path). ──
 // One grouped aggregate delivers per-topic counts AND filters zero-curation topics, with the
 // counts mirroring `listClips` + `deriveStats` exactly (CARD PARITY) — non-removed clips, held
-// clips still counted; recency-ordered on the surviving set.
+// clips still counted; ordered by each topic's newest video.
 describe("#126 — listCuratedTopics (filter + count parity + recency order)", () => {
   it("returns ONLY topics with videos ≥ 1, with deriveStats-parity counts", async () => {
     await store.upsertTopic({ qid: "Q-curated", title: "Curated", description: "d" });
@@ -199,17 +199,45 @@ describe("#126 — listCuratedTopics (filter + count parity + recency order)", (
     });
   });
 
-  it("orders the surviving curated topics most-recently-updated first (recency, #125 §4)", async () => {
-    // Two curated topics with distinct updated_at; expect newest first.
-    await h.db.insert(topic).values([
-      { wikidataQid: "Q-old", title: "Alpha", updatedAt: new Date("2026-01-01T00:00:00Z") },
-      { wikidataQid: "Q-new", title: "Beta", updatedAt: new Date("2026-03-01T00:00:00Z") },
-    ]);
-    for (const qid of ["Q-old", "Q-new"]) {
-      await store.addClip({ ...clip0(), topicQid: qid, caption: qid, curatedBy: "@alice" });
+  describe("puts the topic with the newest video first (docs/specs/ux-joy-pass.md AC32)", () => {
+    /** A topic whose one video was added on this day in 2026. */
+    async function curated(qid: string, title: string, day: string) {
+      await store.upsertTopic({ qid, title });
+      const added = await store.addClip({ ...clip0(), topicQid: qid, curatedBy: "@alice" });
+      await h.db
+        .update(clip)
+        .set({ createdAt: new Date(`2026-${day}T00:00:00Z`) })
+        .where(eq(clip.id, Number(added.id)));
+      return added.id;
     }
-    const order = (await store.listCuratedTopics()).map((t) => t.qid);
-    expect(order).toEqual(["Q-new", "Q-old"]);
+    const order = async () => (await store.listCuratedTopics()).map((t) => t.qid);
+
+    it("whatever was saved about the topic itself since", async () => {
+      await curated("Q-new", "Beta", "03-01");
+      await curated("Q-old", "Alpha", "01-01");
+      await store.upsertTopic({ qid: "Q-old", title: "Alpha, renamed" });
+      await store.setTopicClosedToSuggestions("Q-old", true);
+      expect(await order()).toEqual(["Q-new", "Q-old"]);
+    });
+
+    it("not counting a video that is held for review, and by title when they tie", async () => {
+      await curated("Q-b", "Beta", "02-01");
+      await curated("Q-a", "Alpha", "02-01");
+      const held = await curated("Q-held", "Aardvark", "05-01");
+      await store.setClipVetted(held, false);
+      expect(await order()).toEqual(["Q-a", "Q-b", "Q-held"]);
+    });
+  });
+
+  it("keeps a topic's description when a save comes without one, and takes a new one (AC32)", async () => {
+    await store.upsertTopic({ qid: "Q1", title: "One", description: "The first" });
+    await store.upsertTopic({ qid: "Q1", title: "One, renamed" });
+    expect(await store.getTopic("Q1")).toMatchObject({
+      title: "One, renamed",
+      description: "The first",
+    });
+    await store.upsertTopic({ qid: "Q1", title: "One", description: "The very first" });
+    expect((await store.getTopic("Q1"))?.description).toBe("The very first");
   });
 });
 

@@ -188,8 +188,13 @@ describe("DeleteConfirmDialog — Cancel-as-default destructive confirm (AC3, de
     renderDelete(onConfirm, onClose);
     await userEvent.click(screen.getByRole("button", { name: "Delete clip" }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
-    // Pending: the busy WORD is shown + the control is disabled (no double-submit, §9.3).
-    expect(screen.getByRole("button", { name: "Deleting…" })).toBeDisabled();
+    // Pending: the busy WORD is shown, a second press does nothing, and the control keeps the focus
+    // (no double-submit, §9.3).
+    const deleting = screen.getByRole("button", { name: "Deleting…" });
+    expect(deleting).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(deleting);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(deleting).toHaveFocus();
     // Cancel stays enabled (abandon mid-flight).
     expect(screen.getByTestId("delete-cancel")).toBeEnabled();
     resolve?.({ outcome: "added" });

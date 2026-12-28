@@ -86,4 +86,19 @@ describe("ModalShell (AC21 — dialog semantics + focus management)", () => {
     await userEvent.tab();
     expect(screen.getByText("first")).toHaveFocus();
   });
+
+  // What had the focus can go away, or the reader can click on plain text.
+  it.each([
+    ["nothing", () => (document.activeElement as HTMLElement).blur()],
+    ["the dialog itself", () => screen.getByRole("dialog").focus()],
+  ])("keeps Tab within the dialog when the focus is on %s", async (_where, put) => {
+    render(<Harness />);
+    await userEvent.click(screen.getByText("open"));
+    put();
+    await userEvent.tab();
+    expect(screen.getByText("first")).toHaveFocus();
+    put();
+    await userEvent.tab({ shift: true });
+    expect(screen.getByText("last")).toHaveFocus();
+  });
 });

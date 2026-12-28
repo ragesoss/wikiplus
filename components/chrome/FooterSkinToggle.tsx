@@ -48,7 +48,7 @@ export function FooterSkinToggle() {
       // Quiet footer affordance: text-link color (matches the "About your data" link), inline
       // flex, min-h-[44px] touch target, no border/chip. The site focus-visible ring (from
       // globals.css `:focus-visible`) applies automatically — AA on both skins.
-      className="inline-flex min-h-[44px] items-center gap-1 py-1 text-sm text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-link focus-visible:ring-offset-2"
+      className="inline-flex min-h-[44px] items-center gap-1 py-1 text-sm text-link hover:underline"
     >
       {/* The directional word + glyph wait for the resolved skin (`ready`) so a dark reader never
           sees the light label flash (design §4.5). The button box above renders immediately. */}

@@ -2,7 +2,12 @@
 
 import { useSession } from "next-auth/react";
 import { useCallback, useState } from "react";
-import { AUTH_COPY, type GateKind } from "@/lib/auth/microcopy";
+import {
+  AUTH_COPY,
+  comeRightBack,
+  sessionEnded,
+  type GateKind,
+} from "@/lib/auth/microcopy";
 import { LoginPromptDialog } from "./LoginPrompt";
 
 // ── useRequireLogin (issue C, design §2 "implementation seam" / §9). ──────────────────────
@@ -13,7 +18,8 @@ import { LoginPromptDialog } from "./LoginPrompt";
 //                  is NOT auto-resumed on return — UX-2) with the current URL as callbackUrl.
 // It also exposes `showExpiredGate()` so a boundary `AuthRequiredError` caught mid-action
 // (a session that expired between render and click) is surfaced as the expired-session gate
-// (design §2d / §4 — "Your session ended — please log in again."), not a raw error.
+// (design §2d — "Log in again"), not a raw error. It serves single-step actions; a form that holds a
+// note stays open and shows `SessionEndedNotice`, because closing it would throw the note away.
 //
 // The hook returns `{ requireLogin, showExpiredGate, signedIn, gateElement }`. The host renders
 // `gateElement` once; it is the modal (null when no gate is open).
@@ -21,7 +27,8 @@ import { LoginPromptDialog } from "./LoginPrompt";
 interface OpenGate {
   title: string;
   body: string;
-  error?: string;
+  /** What this prompt says is lost. The words stay while it is open, so a later failure adds to them. */
+  lost?: string;
 }
 
 export function useRequireLogin() {
@@ -43,12 +50,16 @@ export function useRequireLogin() {
     [status]
   );
 
-  /** Surface the expired-session gate (a boundary rejection mid-action — §2d/§4). */
-  const showExpiredGate = useCallback(() => {
-    setGate({
-      title: AUTH_COPY.gates.curate.title,
-      body: AUTH_COPY.gates.curate.body,
-      error: AUTH_COPY.errors.expiredSession,
+  /** Surface the expired-session gate (a boundary rejection mid-action — §2d/§4). `lost` names what went
+   *  with a window that had closed by then. */
+  const showExpiredGate = useCallback((lost?: string) => {
+    setGate((open) => {
+      const all = [open?.lost, lost].filter(Boolean).join(", and ") || undefined;
+      return {
+        title: AUTH_COPY.expired.title,
+        body: `${sessionEnded(all)} ${comeRightBack}`,
+        lost: all,
+      };
     });
   }, []);
 
@@ -56,7 +67,6 @@ export function useRequireLogin() {
     <LoginPromptDialog
       title={gate.title}
       body={gate.body}
-      error={gate.error}
       onClose={() => setGate(null)}
     />
   ) : null;

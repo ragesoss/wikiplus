@@ -4,10 +4,10 @@ import { describe, expect, it } from "vitest";
 //
 // Added by QA & Review. The dev flagged AC12 as having no automated test (only the
 // implemented tokens). This pins the Indigo Press tokens that TopicSearch actually
-// renders to their committed values (app/globals.css + the component's literal
-// `#EEF0FB` active-row tint) and verifies each text pair clears WCAG AA (≥4.5:1,
-// normal text) and each non-text UI component (focus ring, active-row left bar)
-// clears the 3:1 UI-component floor — the design spec's §Tokens AA table.
+// renders to their committed values (app/globals.css) and verifies each text pair
+// clears WCAG AA (≥4.5:1, normal text) and each non-text UI component (focus ring,
+// active-row left bar) clears the 3:1 UI-component floor — the design spec's §Tokens
+// AA table.
 //
 // Precedent: the chip-contrast approach in test/labels.test.ts (design §9.3).
 // This is the contrast half of AC12; the perceptual "not color alone" half (focus
@@ -29,8 +29,8 @@ function contrast(fg: string, bg: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-// Committed Indigo Press tokens (app/globals.css @theme) + the literal active-row
-// tint rendered in components/search/TopicSearch.tsx (`bg-[#EEF0FB]`). If a token
+// Committed Indigo Press tokens (app/globals.css @theme). The active row's tint is
+// `--color-selected-wash`, rendered in components/search/TopicSearch.tsx. If a token
 // is ever lightened/changed, this test catches the AA regression.
 const T = {
   white: "#FFFFFF",

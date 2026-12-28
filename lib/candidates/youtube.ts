@@ -5,8 +5,8 @@ import type { CandidateSource, RawCandidate, SourceContext } from "./types";
 //
 // AC1/AC14/AC15: the key is read ONLY from process.env.NEXT_PUBLIC_YOUTUBE_API_KEY
 // (never hard-coded). When unset, isEnabled() is false and the live path never runs.
-// search() NEVER throws — any key/quota/network/parse failure resolves to [] so the
-// pipeline degrades to seeded/empty without a broken page.
+// search() throws when YouTube doesn't answer (offline, the daily quota is used up): that is not the same
+// as finding nothing.
 
 const SEARCH_ENDPOINT = "https://www.googleapis.com/youtube/v3/search";
 // Request a few more than we surface, to leave room for dedup + best-per-section
@@ -47,23 +47,18 @@ export const youtubeSource: CandidateSource = {
   async search(ctx: SourceContext): Promise<RawCandidate[]> {
     const key = youtubeApiKey();
     if (!key) return []; // AC1 — no key, no call.
-    try {
-      const url =
-        `${SEARCH_ENDPOINT}?part=snippet&type=video` +
-        `&maxResults=${MAX_RESULTS}` +
-        `&q=${encodeURIComponent(ctx.topicTitle)}` +
-        `&key=${encodeURIComponent(key)}`;
-      // Plain GET with only CORS-safelisted headers — a non-safelisted header (e.g.
-      // X-Client) would force a CORS preflight that googleapis.com won't approve,
-      // breaking the browser request. Browsers forbid setting User-Agent anyway, so
-      // the descriptive identifier moves to a server-side concern when search relocates.
-      const res = await fetch(url, { headers: { Accept: "application/json" } });
-      if (!res.ok) return []; // AC14 — quota/4xx/5xx degrade silently.
-      const data = (await res.json()) as YouTubeSearchResponse;
-      return normalizeResponse(data);
-    } catch {
-      return []; // AC14 — network/parse failure degrades silently.
-    }
+    const url =
+      `${SEARCH_ENDPOINT}?part=snippet&type=video` +
+      `&maxResults=${MAX_RESULTS}` +
+      `&q=${encodeURIComponent(ctx.topicTitle)}` +
+      `&key=${encodeURIComponent(key)}`;
+    // Plain GET with only CORS-safelisted headers — a non-safelisted header (e.g.
+    // X-Client) would force a CORS preflight that googleapis.com won't approve,
+    // breaking the browser request. Browsers forbid setting User-Agent anyway, so
+    // the descriptive identifier moves to a server-side concern when search relocates.
+    const res = await fetch(url, { headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error(`YouTube search failed: ${res.status}`);
+    return normalizeResponse((await res.json()) as YouTubeSearchResponse);
   },
 };
 

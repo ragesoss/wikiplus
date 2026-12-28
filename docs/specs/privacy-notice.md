@@ -71,7 +71,31 @@ list is flagged below.
 | Curated **clip** + **context note** (+ stance/accuracy, section, license agreement) | `clip.*`, attributed via `clip.curatorId` / `clip.curatedBy` — `lib/db/schema.ts:54–174` | When the contributor adds/curates a clip (`addClipAction`) | The contributor's curation | **Yes** — clips + notes are public content |
 | **Upvote** ("glad I watched this") | `clip_vote` row `(clipId, contributorId)` — `lib/db/schema.ts:277–301`, `unique(clip_id, contributor_id)` | When the contributor upvotes (`toggleUpvoteAction`) | The contributor's action | Count is public; *who voted* is not surfaced publicly |
 | **Dismissal** (ruled-out suggestion) | `dismissed_candidate` row + `contributorId` — `lib/db/schema.ts:241–265` | When the contributor dismisses a candidate (`recordDismissalAction`) | The contributor's action | The suppression is shared; *who dismissed* is not surfaced publicly |
+| **Watched topic** | `watchlist` row `(contributorId, topicId)` + `watched_at` — `lib/db/schema.ts`, `unique(contributor_id, topic_id)` | When the contributor watches a topic (`setWatchAction`); deleted when they stop | The contributor's choice | **No** — read only for the contributor themselves |
+| **Light or dark look** | `contributor.skinPreference` — `lib/db/schema.ts`, repeated in the session cookie | When the contributor switches the look while logged in (`setSkinPreferenceAction`) | The contributor's choice | **No** — never on a public path |
 | **Write-event** ledger (rate-limit audit) | `write_event` `(contributorId, kind, created_at)` — `lib/db/schema.ts:320–343` | One row per counted gated write | Server (rate limiter) | **No** — internal, never surfaced |
+| **Access log** — address, time, IP address, and the request's headers (browser, languages, the page before), without cookies | Caddy's log, on the server — `deploy/Caddyfile` | Every request, logged in or not | The web server | **No** |
+
+### What stays in the visitor's own browser
+
+| Datum | Where | Until |
+|---|---|---|
+| Place on a page; place to come back to after a login; suggestions reopened on a complete topic | The history entry and `sessionStorage` — `lib/ui/historyEntry.ts`, `app/topic/TopicView.tsx` | The tab is closed |
+| A half-written clip on `/contribute` | `sessionStorage` — `lib/ui/useDraft.ts` | It is added, or the tab is closed |
+| Suggested videos per topic | `localStorage` — `lib/candidates/cache.ts` | The visitor clears the site's data |
+| Light or dark look | The `wikiplus-skin` cookie — `lib/skin/client.ts` | A year |
+| CSRF token and return address | Auth.js cookies, set on the first visit | The browser is closed |
+
+### What other sites see
+
+The visitor's own browser asks these, so each sees an IP address along with the question.
+
+| Site | When | What it is asked |
+|---|---|---|
+| Wikipedia, and the pictures on `upload.wikimedia.org` | A topic is opened, or somebody types in the search box — `lib/wiki/article.ts`, `lib/wiki/suggest.ts` | The article, or the words typed so far |
+| Wikidata | A topic is opened by its ID, or a clip is added on `/contribute` — `lib/wiki/article.ts` | The ID |
+| YouTube's search | A topic is opened, unless its suggestions are still in the browser — `lib/candidates/youtube.ts` | The topic's title |
+| YouTube, TikTok, Instagram | A video's picture is shown, or a video is played — `lib/embed/` | That video |
 
 > **The notice need not enumerate every internal table.** Faithful, plain-language coverage of the
 > four categories the issue names — **account / contributor / session cookie / curation
@@ -87,6 +111,9 @@ profile reads are **anonymous** — no auth gate, no per-read DB identity write,
 mapping in the `jwt` callback on sign-in (`lib/auth/config.ts:97–117`). **Only contributing creates
 stored identity + the session cookie.** The notice must state this plainly.
 
+"Anonymous" is about wiki+'s own data. The server's log and the sites above see an IP address, so the notice says
+"Reading needs no account", and names both.
+
 ### The public-vs-private boundary (with code citation)
 
 - **PUBLIC** (browsable at `/contributor/<username>`): the Wikimedia **username** (`contributor.handle`)
@@ -95,7 +122,8 @@ stored identity + the session cookie.** The notice must state this plainly.
   narrow `Pick<ContributorRow, "id" | "handle" | "avatarUrl">` — by construction it cannot carry an
   `account` field.
 - **NEVER exposed on a public path:** `account.email`, the OAuth `providerAccountId`/`name`, the
-  `isModerator` role, the write-event ledger, and which clips a person voted on or dismissed.
+  `isModerator` role, the write-event ledger, the look they chose, which clips a person voted on or
+  dismissed, and which topics they watch.
   `account.email` lives on a **different table** that is never joined on the profile read path
   (`PublicContributor` type contract — `lib/data/types.ts:71–89`).
 

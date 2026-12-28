@@ -1,6 +1,7 @@
 "use client";
 
 import type { Candidate } from "@/lib/data/types";
+import { CreatorCredit } from "./CreatorCredit";
 import { VideoThumb } from "./VideoThumb";
 
 // Shared candidate sub-parts. Candidates carry NO stance/accuracy chips and NO
@@ -176,7 +177,6 @@ export function CandidateCard({
   onPlay,
   onPromote,
   onDismiss,
-  cardRef,
 }: {
   candidate: Candidate;
   /** Scroll-sync highlight — mirrors ClipCard's active pairing (design §6.5, D2). */
@@ -194,11 +194,10 @@ export function CandidateCard({
   onPlay?: (c: Candidate) => void;
   onPromote: (c: Candidate) => void;
   onDismiss: (c: Candidate) => void;
-  cardRef?: (el: HTMLElement | null) => void;
 }) {
   return (
     <article
-      ref={cardRef}
+      data-card={candidate.id}
       data-clip-section={candidate.general ? "__general" : candidate.sectionSlug}
       className={`candcard relative p-2.5${active ? " active" : ""}`}
     >
@@ -218,27 +217,11 @@ export function CandidateCard({
             : undefined
         }
       />
-      <a
-        href={candidate.creator.url}
-        target="_blank"
-        rel="noopener"
-        className="mt-2 flex items-center gap-2"
-      >
-        <span
-          aria-hidden
-          className={`h-7 w-7 shrink-0 rounded-full border-2 border-hardbox bg-gradient-to-br ${
-            candidate.creator.avatarGrad ?? "from-brand to-violet"
-          }`}
-        />
-        <span className="min-w-0">
-          <span className="block truncate text-[12px] font-bold text-ink-plus">
-            {candidate.caption}
-          </span>
-          <span className="block truncate text-[11px] text-muted">
-            {candidate.creator.handle} · {candidate.platformLabel}
-          </span>
-        </span>
-      </a>
+      {/* The title is plain text. Only the creator credit below it leaves the site. */}
+      <p className="mt-2 line-clamp-2 text-[13px] font-bold leading-snug text-ink-plus">
+        {candidate.caption}
+      </p>
+      <CreatorCredit video={candidate} className="mt-1.5" />
       {/* No per-tile match-reason line (#164): the "Why suggested" reason lives in the player. */}
       {/* #71 §5: on-tile actions only when signed in; logged out the tile is watch-only. */}
       {signedIn && (

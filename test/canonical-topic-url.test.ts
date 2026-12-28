@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  qidToTitle,
   resolvePage,
   stripDisplayTitle,
   titleToQid,
@@ -111,12 +112,23 @@ describe("resolvePage — canonical + display + QID in one call (#23 scope item 
     expect(r).toEqual({ canonicalTitle: null, displayTitle: null, qid: null });
   });
 
-  it("AC6: a non-OK response resolves to all-null", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response("nope", { status: 500 })
-    );
-    const r = await resolvePage("X");
+  it("a page that isn't an article resolves to all-null, too, whatever its Wikidata ID", async () => {
+    mockQuery({
+      pageid: 2,
+      ns: 14,
+      title: "Category:Cats",
+      pageprops: { wikibase_item: "Q7157802" },
+    });
+    const r = await resolvePage("Category:Cats");
     expect(r).toEqual({ canonicalTitle: null, displayTitle: null, qid: null });
+  });
+
+  it("a failed request is not an answer: it throws instead of saying the page is missing", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () => new Response("busy", { status: 503 })
+    );
+    await expect(resolvePage("X")).rejects.toThrow("503");
+    await expect(qidToTitle("Q146")).rejects.toThrow("503");
   });
 
   it("strips HTML in displaytitle to plain text (formula heading — out of scope)", async () => {

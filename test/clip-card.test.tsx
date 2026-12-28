@@ -135,7 +135,7 @@ describe("ClipCard — upvote rides the chips row as a tag (issue #174)", () => 
         onGoToSection={vi.fn()}
       />
     );
-    const btn = screen.getByRole("button", { name: /You upvoted this clip/ });
+    const btn = screen.getByRole("button", { name: /^Voted — / });
     expect(btn).toHaveAttribute("aria-pressed", "true");
     expect(btn).toHaveTextContent("▲");
     expect(btn).toHaveTextContent("Voted");

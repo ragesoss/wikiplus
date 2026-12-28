@@ -1,6 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
+import { creatorLine } from "@/lib/ui/creatorLine";
 
 // Persistent PINNED candidate player (issue #10, design docs/design/pinned-player.md).
 //
@@ -32,8 +33,8 @@ export interface PinnedClip {
   embedUrl: string;
   caption: string;
   orientation: "vertical" | "horizontal";
-  /** Creator credit — `handle · platformLabel`. */
-  creator: { handle: string };
+  /** Creator credit — one line (`creatorLine`). */
+  creator: { handle: string; name?: string };
   platformLabel: string;
 }
 
@@ -132,7 +133,7 @@ export function PinnedPlayer({
             {clip.caption}
           </p>
           <p className="truncate text-[11px] text-white/70">
-            {clip.creator.handle} · {clip.platformLabel}
+            {creatorLine(clip)}
           </p>
         </div>
         {/* Dismiss (AC6/AC11/AC13): a real <button> in normal tab order, the global

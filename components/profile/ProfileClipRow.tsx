@@ -3,6 +3,8 @@
 import Link from "next/link";
 import type { ContributorClip } from "@/lib/data/types";
 import { AccuracyChip, StanceChip } from "@/components/topic/Chips";
+import { CreatorCredit } from "@/components/topic/CreatorCredit";
+import { HeldMarking } from "@/components/topic/HeldMarking";
 import { VideoThumb } from "@/components/topic/VideoThumb";
 import { topicHref } from "@/lib/wiki/topicRoute";
 
@@ -36,7 +38,7 @@ export function ProfileClipRow({
   onDelete?: (clip: ContributorClip) => void;
 }) {
   return (
-    <article className="plus-card p-3">
+    <article data-card={clip.id} className="plus-card p-3">
       {/* §5.1 parent-topic line — the NEW context (top of the row). The whole topic title is an
           in-SPA link to `/topic/<Title>/` (the canonical route, via topicHref); "On" is a muted
           prefix. Tells the reader WHICH article this clip contextualizes (AC1). */}
@@ -59,28 +61,10 @@ export function ProfileClipRow({
       <VideoThumb video={clip} onPlay={() => onPlay(clip)} />
 
       {/* §5.2 creator credit — links OUT to the platform (CURATION §5.2, unchanged; the OUT half
-          of the distinctness pair). Identical treatment to the clip card. */}
-      <a
-        href={clip.creator.url}
-        target="_blank"
-        rel="noopener"
-        className="mt-2 flex items-center gap-2"
-      >
-        <span
-          aria-hidden
-          className={`h-7 w-7 shrink-0 rounded-full border-2 border-hardbox bg-gradient-to-br ${
-            clip.creator.avatarGrad ?? "from-brand to-violet"
-          }`}
-        />
-        <span className="min-w-0">
-          <span className="block truncate text-[12px] font-bold text-ink-plus">
-            {clip.creator.name}
-          </span>
-          <span className="block truncate text-[11px] text-muted">
-            {clip.creator.handle} · {clip.platformLabel}
-          </span>
-        </span>
-      </a>
+          of the distinctness pair). The clip card's own credit. */}
+      <CreatorCredit video={clip} className="mt-2" />
+
+      {clip.held && <HeldMarking />}
 
       {/* §5.3 chips + context note — reused unchanged from the clip card. */}
       <div className="mt-2 flex flex-wrap gap-1.5">

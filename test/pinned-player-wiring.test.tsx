@@ -405,7 +405,7 @@ describe("AC3 — page stays interactive while the player is open (non-blocking)
     // The article landmark and the suggested-videos rail remain reachable in the DOM
     // (not removed/inert) while the dock is up.
     expect(
-      screen.getByRole("main", { name: "Wikipedia article" })
+      screen.getByRole("region", { name: "Wikipedia article" })
     ).toBeInTheDocument();
   });
 });

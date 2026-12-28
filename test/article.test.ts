@@ -73,6 +73,21 @@ describe("fetchFullArticle — section structure (AC3)", () => {
     expect(a.lead.leadHtml).toContain("Lead paragraph.");
   });
 
+  it("takes the article's own short description when its infobox brings another, and shows neither", async () => {
+    mockArticleHtml(`
+      <section>
+        <div class="shortdescription" style="display:none">Capital&#160;of
+          Germany</div>
+        <div class="shortdescription" style="display:none">City in Europe</div>
+        <p>Lead paragraph.</p>
+      </section>
+    `);
+    const { lead } = await fetchFullArticle("Berlin");
+    // In plain spaces, as it is saved: the page compares the two.
+    expect(lead.description).toBe("Capital of Germany");
+    expect(lead.leadHtml).not.toMatch(/Capital|City in Europe/);
+  });
+
   it("leaves lead.description null when the article has no short description", async () => {
     mockArticleHtml(`<section><p>Lead only.</p></section>`);
     const a = await fetchFullArticle("X");
@@ -415,6 +430,12 @@ describe("qidToTitle (AC20 — QID→title resolution path)", () => {
       })
     );
     expect(await qidToTitle("Q1")).toBeNull();
+    // Wikidata answers "there is no such item" with an error, but it is an answer.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ error: { code: "no-such-entity" } })))
+    );
+    expect(await qidToTitle("Q0")).toBeNull();
   });
 });
 

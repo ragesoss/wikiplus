@@ -6,6 +6,7 @@ import type {
   PublicContributor,
   RecentCurationsPage,
   Topic,
+  TopicPageData,
   TopicWithStats,
   UpvoteToggle,
   WatchlistCurationsPage,
@@ -54,6 +55,13 @@ export interface DataStore {
    * title→QID via the Wikipedia API (`titleToQid`). Production: a single indexed lookup.
    */
   getTopicByTitle(title: string): Promise<Topic | null>;
+  /**
+   * Create the topic's row, or bring its title and short description up to date. Without a
+   * description, the one on record stays. What curators set on the topic is never touched.
+   * Behind the Server Actions boundary both are Wikipedia's (`upsertTopicAction`), so what comes back
+   * can differ from what was passed in: use it. It rejects with an error that `isNoArticle` knows when a
+   * new topic has no such article.
+   */
   upsertTopic(topic: Topic): Promise<Topic>;
 
   /**
@@ -82,6 +90,11 @@ export interface DataStore {
    */
   setTopicHero(qid: string, clipId: string | null): Promise<Topic>;
 
+  /**
+   * Everything the Topic page reads about one topic, in one request: `getTopic`, `listClips`, and
+   * `dismissedKeys` together. Anonymous and the same for every viewer.
+   */
+  getTopicPage(topicQid: string): Promise<TopicPageData>;
   /** Curated clips for a topic. Empty ⇒ the page renders the empty/uncurated state. */
   listClips(topicQid: string): Promise<Clip[]>;
   /**
@@ -98,6 +111,8 @@ export interface DataStore {
    *     is enabled (a key is present), or
    *   - `null` when no source is enabled (the no-key no-op, AC1) — the caller then
    *     falls back to `listCandidates` (seeded/empty).
+   * It REJECTS when no source answered (offline, the quota is used up): that says nothing
+   * about whether there are suggestions, so the caller keeps what it has and offers a retry.
    * This stays behind the seam, so component call sites are unaffected.
    */
   suggestCandidates(input: {
@@ -252,7 +267,8 @@ export interface DataStore {
    * orders by; `Clip.curatedAt` is decorative). The page is a STABLE keyset over `(createdAt, id)`,
    * NEVER an offset (an offset drifts as new curations arrive — dupes/gaps; see
    * `lib/data/recent-cursor.ts`). `cursor` (opaque) ⇒ return strictly-older items; absent ⇒ start
-   * from the head. `limit` defaults to `RECENT_PAGE_DEFAULT`. The result carries `nextCursor` (the
+   * from the head. `limit` defaults to `RECENT_PAGE_DEFAULT` and never gets more than `RECENT_PAGE_MAX`
+   * (`recentPageSize`): the browser sends it. The result carries `nextCursor` (the
    * last item's encoded cursor when a full page came back, else `null` ⇒ exhausted, the end marker).
    *
    * Visibility (§3.4 / OQ resolution): only PUBLIC, VOUCHED clips appear — the same predicate the
@@ -353,6 +369,20 @@ export interface DataStore {
     },
     contributorId?: number
   ): Promise<void>;
+  /**
+   * Take back a dismissal, for everyone. Only the person who recorded it can: the store deletes the
+   * record only where it belongs to `contributorId` (the boundary passes the signed-in contributor).
+   * Resolves `true` when the candidate is no longer hidden, `false` when someone else's record still
+   * hides it. Asking twice is harmless.
+   */
+  undoDismissal(
+    input: {
+      topicQid: string;
+      platform: string;
+      videoId: string;
+    },
+    contributorId?: number
+  ): Promise<boolean>;
   /** The set of dismissed `platform:videoId` keys for a topic (for filtering candidates). */
   dismissedKeys(topicQid: string): Promise<string[]>;
 }

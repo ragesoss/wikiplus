@@ -1,4 +1,6 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
+import { FeedShell, FeedSkeleton } from "@/components/recent/FeedShell";
 import { WatchlistView } from "./WatchlistView";
 
 // The watchlist feed route (`/watchlist`, issue #162). The per-user feed of curations on the topics
@@ -13,10 +15,16 @@ import { WatchlistView } from "./WatchlistView";
 // production read path (ISR/Redis) is not built yet anyway (per-request Node SSR today).
 export const dynamic = "force-dynamic";
 
+export const metadata: Metadata = { title: "Your watchlist" };
+
 export default function WatchlistPage() {
   return (
     <Suspense
-      fallback={<p className="px-5 py-10 text-sm text-ink-plus/50">Loading…</p>}
+      fallback={
+        <FeedShell current="watchlist">
+          <FeedSkeleton label="Loading your watchlist…" />
+        </FeedShell>
+      }
     >
       <WatchlistView />
     </Suspense>

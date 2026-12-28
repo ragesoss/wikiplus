@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { TopicView } from "./topic/TopicView";
-import { ArticleSkeleton } from "@/components/topic/ArticleBody";
+import { TopicLoading } from "@/components/topic/TopicLoading";
 import { barePathRedirectTarget } from "@/lib/routing/reserved";
+import { useDocumentTitle } from "@/lib/ui/useDocumentTitle";
 
 // Not-found boot: the bare-path redirect (issue #13) + a graceful fallback. See
 // docs/specs/bare-path-redirect.md and docs/design/bare-path-redirect.md; recorded in
@@ -35,6 +36,10 @@ export default function NotFound() {
   // (AC4): even if the effect re-runs (StrictMode double-invoke, a re-render before the
   // navigation commits), `router.replace` is called exactly once.
   const fired = useRef(false);
+
+  // The tab says "Page not found" only once we know this isn't a topic on its way: during the hop it
+  // keeps the neutral site title, for the same reason the page shows a loading state.
+  useDocumentTitle(redirecting === false ? "Page not found" : null);
 
   useEffect(() => {
     if (fired.current) return;
@@ -69,9 +74,7 @@ export default function NotFound() {
         <p className="sr-only" role="status" aria-live="polite">
           Loading topic…
         </p>
-        <div className="mx-auto max-w-[1200px] px-5 pt-6">
-          <ArticleSkeleton />
-        </div>
+        <TopicLoading />
       </>
     );
   }

@@ -9,6 +9,7 @@
 import type { ArticleSection } from "@/lib/data/types";
 import { slugToTitle, topicHref } from "./topicRoute";
 import { scopeArticleCss } from "./cssScope";
+import { plainDescription } from "./plainDescription";
 import { sanitizeInlineStyle, aaTextColor } from "./inlineStyle";
 
 const REST = "https://en.wikipedia.org/api/rest_v1";
@@ -100,13 +101,30 @@ export function stripDisplayTitle(html: string | null | undefined): string | nul
 }
 
 /**
+ * One question to Wikipedia's or Wikidata's action API. THROWS when it wasn't answered: the request didn't
+ * get through, or the API reports an error, which it does with HTTP 200 (`{"error": {"code": …}}`), for
+ * example while it is busy. `meansNo` is the one error code that does answer the question.
+ */
+async function askMediaWiki(url: string, meansNo?: string) {
+  const res = await fetch(url, { headers: { "Api-User-Agent": UA } });
+  if (!res.ok) throw new Error(`Wikipedia lookup failed: ${res.status}`);
+  const data = await res.json();
+  const code: string | undefined = data?.error?.code;
+  if (code && code !== meansNo)
+    throw new Error(`Wikipedia lookup failed: ${code}`);
+  return data;
+}
+
+/**
  * Resolve a title to its canonical title + display title + QID in a SINGLE action-API
  * request — `action=query&prop=info|pageprops&inprop=displaytitle&
  * ppprop=wikibase_item&redirects=1&titles=…`. One request yields `pages[].title`
  * (canonical), `pages[].displaytitle` (rendered), and the QID — no extra round-trip.
  * `redirects=1` follows Wikipedia redirects/aliases (`jfk` → `John F. Kennedy`). A
- * `missing` page (or any failure) yields all-null so the caller reaches not-found
- * without canonicalizing (AC6). CORS-enabled for anonymous GETs.
+ * `missing` page yields all-null so the caller reaches not-found without canonicalizing
+ * (AC6), and so does a page that isn't an article, such as a category. THROWS when
+ * Wikipedia can't be reached or doesn't answer properly: that says nothing about whether
+ * the article exists. CORS-enabled for anonymous GETs.
  */
 export async function resolvePage(title: string): Promise<ResolvedPage> {
   const empty: ResolvedPage = { canonicalTitle: null, displayTitle: null, qid: null };
@@ -115,13 +133,12 @@ export async function resolvePage(title: string): Promise<ResolvedPage> {
     "?action=query&prop=info%7Cpageprops&inprop=displaytitle" +
     "&ppprop=wikibase_item&redirects=1" +
     `&titles=${encodeURIComponent(title)}&format=json&origin=*`;
-  const res = await fetch(url, { headers: { "Api-User-Agent": UA } });
-  if (!res.ok) return empty;
-  const data = await res.json();
+  const data = await askMediaWiki(url);
   const pages = data?.query?.pages;
   if (!pages) return empty;
   const first = Object.values(pages)[0] as
     | {
+        ns?: number;
         title?: string;
         missing?: string | boolean;
         pageid?: number;
@@ -130,8 +147,14 @@ export async function resolvePage(title: string): Promise<ResolvedPage> {
       }
     | undefined;
   // A nonexistent title comes back as `{ missing: "", title: … }` (no pageid). Treat
-  // it as unresolved so the title route does NOT canonicalize to it (AC6, #19 boundary).
-  if (!first || first.missing !== undefined || first.pageid === undefined) {
+  // it as unresolved so the title route does NOT canonicalize to it (AC6, #19 boundary). Articles have
+  // the namespace 0, and nothing else can be a topic (lib/server/wikipedia.ts).
+  if (
+    !first ||
+    first.missing !== undefined ||
+    first.pageid === undefined ||
+    first.ns
+  ) {
     return empty;
   }
   const canonicalTitle = first.title ?? null;
@@ -143,15 +166,16 @@ export async function resolvePage(title: string): Promise<ResolvedPage> {
   };
 }
 
-/** Resolve a Wikidata QID to its English Wikipedia article title. */
+/**
+ * Resolve a Wikidata QID to its English Wikipedia article title, or null if it has none. Throws when
+ * Wikidata can't be reached or doesn't answer properly, like {@link resolvePage}.
+ */
 export async function qidToTitle(qid: string): Promise<string | null> {
   const url =
     "https://www.wikidata.org/w/api.php" +
     `?action=wbgetentities&ids=${encodeURIComponent(qid)}` +
     "&props=sitelinks&format=json&origin=*";
-  const res = await fetch(url, { headers: { "Api-User-Agent": UA } });
-  if (!res.ok) return null;
-  const data = await res.json();
+  const data = await askMediaWiki(url, "no-such-entity");
   return data?.entities?.[qid]?.sitelinks?.enwiki?.title ?? null;
 }
 
@@ -415,9 +439,11 @@ export async function fetchFullArticle(
   // is page METADATA, not prose. Wikipedia hides it with an inline style our sanitizer
   // strips (correctly — `style` is not allowlisted), so it would otherwise leak to the
   // top of the lead. Lift its text for the masthead and remove the element from the body.
-  const shortDescEl = root.querySelector(".shortdescription");
-  const description = shortDescEl?.textContent?.trim() || null;
-  shortDescEl?.remove();
+  // An infobox can bring a second one, which only stands in for the article's own.
+  const shortDescriptions = root.querySelectorAll(".shortdescription");
+  const description =
+    plainDescription(shortDescriptions[0]?.textContent) || null;
+  shortDescriptions.forEach((el) => el.remove());
 
   const articleUrl = `https://en.wikipedia.org/wiki/${encodeURIComponent(title)}`;
 

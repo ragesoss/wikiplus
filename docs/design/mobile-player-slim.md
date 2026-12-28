@@ -157,8 +157,8 @@ Only which viewport edge the whole dock hugs changes. The `TopicView` page space
 The **Move** cell is the park toggle, ship-verbatim:
 
 - When the dock is **bottom-parked** (default): the cell reads **Move to top** ·
-  `aria-label="Move player to top of screen"`.
-- When **top-parked**: the cell reads **Move to bottom** · `aria-label="Move player to bottom of
+  `aria-label="Move to top of the screen"`.
+- When **top-parked**: the cell reads **Move to bottom** · `aria-label="Move to bottom of the
   screen"`.
 
 The label always names where the dock will go. A plain glyph sits above the word (§2.6). Activating it

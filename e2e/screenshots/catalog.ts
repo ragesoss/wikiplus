@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
-import { RESP_YT_ITEMS, stubCommon, type YouTubeItemStub } from "../fixtures";
+import { RESP_YT_ITEMS, stubCommon, youtubeBody, type YouTubeItemStub } from "../fixtures";
 import { signIn } from "../auth";
+import { LOGIN_FAILED_COOKIE } from "../../lib/auth/login-failure";
 
 // ── wiki+ screenshot scene catalog ──────────────────────────────────────────────────────────────
 // The SINGLE source of truth for the standard PR screenshot gallery. Both the capture spec
@@ -101,6 +102,9 @@ export interface Scene {
   setup?: (page: Page) => Promise<void>;
   /** Drive the page to the state worth capturing (scroll, open a player, reveal search, …). */
   prepare?: (page: Page) => Promise<void>;
+  /** Undo what `prepare` saved, after the capture. All scenes share one seeded database, so the next
+   *  scene that opens the same topic would show it. */
+  restore?: (page: Page) => Promise<void>;
   /** Wait signal before capture (default: the header is present). */
   ready?: (page: Page) => Promise<void>;
   /** How to frame the shot (default: "fullPage"). */
@@ -271,10 +275,10 @@ export async function applyStub(page: Page, profile: StubProfile): Promise<void>
         qid: "Q189603",
         title: "Cellular respiration",
         article: SUGGESTION_ARTICLE_HTML,
-        // Append one PORTRAIT (9:16) candidate so the PinnedPlayer's narrowed vertical dock + its
-        // action row can be captured at the stressing width (issue #123 §6).
+        // The fifth and last one the page shows is PORTRAIT (9:16), so the PinnedPlayer's narrowed
+        // vertical dock + its action row can be captured at the stressing width (issue #123 §6).
         youtube: () => [
-          ...RESP_YT_ITEMS,
+          ...RESP_YT_ITEMS.slice(0, 4),
           {
             videoId: "resp006",
             title: PINNED_VERTICAL_CAPTION,
@@ -472,8 +476,9 @@ export async function homeReady(page: Page): Promise<void> {
 // ── Recent-curations feed setups (issue #160 / `/recent`, design §10). ──────────────────────────
 // The feed's data is the `listRecentCurations` Server Action POST to the `/recent` route itself
 // (the GET that delivers the document must still pass through — only the POST is the read). Stall it
-// for the loading face, abort it for the error face; the populated/empty faces use the seeded DB
-// through the normal POST. Registered LAST (after applyStub) so the handler wins.
+// for the loading face, abort it for the error face; the populated faces use the seeded DB through the
+// normal POST, and the empty and vertical ones a part of its answer. Registered LAST (after applyStub)
+// so the handler wins.
 
 /** Stall the feed read (the `/recent` Server Action POST) so the initial loading skeletons hold. */
 async function stallRecentLoading(page: Page): Promise<void> {
@@ -505,6 +510,29 @@ async function recentErrorReady(page: Page): Promise<void> {
   await page.waitForTimeout(300);
 }
 
+/** Setup — a feed of only those items that `keep` accepts. The seeded feed is never empty, and it begins with
+ *  a landscape clip. In an action's answer, the line "1:" holds what the action returned. */
+function recentItems(keep: (item: { orientation: string }) => boolean) {
+  return async (page: Page): Promise<void> => {
+    await page.route("**/recent**", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      const response = await route.fetch();
+      const body = (await response.text()).replace(/^1:(.*)$/m, (_line, json: string) => {
+        const items = JSON.parse(json).items.filter(keep);
+        return `1:${JSON.stringify({ items, nextCursor: null })}`;
+      });
+      return route.fulfill({ response, body });
+    });
+  };
+}
+
+/** Ready for the empty scene: the header + the "No curations yet" heading. */
+async function recentEmptyReady(page: Page): Promise<void> {
+  await homeReady(page);
+  await page.getByText("No curations yet").waitFor({ timeout: 8000 });
+  await page.waitForTimeout(300);
+}
+
 /** Ready for a populated feed: the header + the first item's play affordance settled. */
 async function recentPopulatedReady(page: Page): Promise<void> {
   await homeReady(page);
@@ -529,7 +557,7 @@ async function scrollRecentToEnd(page: Page): Promise<void> {
     await more.first().click().catch(() => {});
     await page.waitForTimeout(200);
   }
-  await page.getByText("You're all caught up.").waitFor({ timeout: 8000 }).catch(() => {});
+  await page.getByText("You're all caught up.").scrollIntoViewIfNeeded({ timeout: 8000 });
   await page.waitForTimeout(300);
 }
 
@@ -586,7 +614,7 @@ async function openPinnedPlayer(page: Page): Promise<void> {
   await page.waitForTimeout(200);
 }
 
-/** The caption of the portrait (9:16) candidate appended to the `suggestions` YouTube stub (above)
+/** The caption of the portrait (9:16) candidate in the `suggestions` YouTube stub (above), there
  *  so the PinnedPlayer's narrowed VERTICAL dock + its action row can be captured (issue #123 §6). */
 const PINNED_VERTICAL_CAPTION = "Cellular respiration in 60 seconds";
 
@@ -650,36 +678,39 @@ async function articleExpandSection(page: Page, name: RegExp): Promise<void> {
 // ── Marked complete / closed to suggestions (design overview-card-cleanup.md, revising #159) ──
 // The curator mark/un-mark control lives at the foot of the ＋plus Overview card and renders
 // SIGNED-IN only, so these scenes run the signed-in arm and drive the complete state THROUGH the real
-// control (a UI click that persists via the role-gated Server Action). Idempotent: if the topic is
-// already marked complete (a prior scene in the same seeded DB), the control reads "Reopen to
-// suggestions" and we skip the click — the page is already in the suppressed complete state either way.
+// control (a UI click that persists via the role-gated Server Action), and each one reopens the topic
+// after its capture (`restore: reopenTopic`).
 
-/** Mark the topic complete via the curator control. REOPEN-FIRST for determinism: if a prior scene
- *  left this topic complete (shared seeded DB, no per-scene reset), reopen it first so the subsequent
- *  mark always produces a fresh, captured complete state. The confirm signal is the foot control
+/** Reopen the topic if it is marked complete. The control reads "Reopening…" until the server has saved it. */
+async function reopenTopic(page: Page): Promise<void> {
+  const reopen = page.getByRole("button", {
+    name: /Reopen to suggestions/i,
+  });
+  if (!(await reopen.count())) return;
+  await reopen.first().click();
+  await page
+    .getByRole("button", { name: /Mark topic complete/i })
+    .first()
+    .waitFor({ timeout: 8000 });
+}
+
+/** Mark the topic complete via the curator control. REOPEN-FIRST for determinism: another capture of the
+ *  same topic can run at the same time, so the page may open on a complete topic, and the mark must
+ *  always produce a fresh, captured complete state. The confirm signal is the foot control
  *  flipping to "Reopen to suggestions" — present for any signed-in curator on a complete topic
  *  regardless of whether suggestions exist (the reader-facing "Marked complete" note lives in the plus
  *  rail's toggle card, which is absent on a fully-curated complete topic). Leaves the page in the
  *  suppressed complete state (the default view). */
 async function markComplete(page: Page): Promise<void> {
   await topicReady(page);
-  const reopen = page.getByRole("button", {
-    name: /Reopen this topic to suggestions/i,
-  });
-  if (await reopen.count()) {
-    await reopen.first().click();
-    await page
-      .getByRole("button", { name: /Mark this topic complete/i })
-      .first()
-      .waitFor({ timeout: 8000 });
-  }
+  await reopenTopic(page);
   await page
-    .getByRole("button", { name: /Mark this topic complete/i })
+    .getByRole("button", { name: /Mark topic complete/i })
     .first()
     .click();
   // The foot control flipping to "Reopen to suggestions" confirms the persisted complete state.
   await page
-    .getByRole("button", { name: /Reopen this topic to suggestions/i })
+    .getByRole("button", { name: /Reopen to suggestions/i })
     .first()
     .waitFor({ timeout: 8000 });
   await page.waitForTimeout(250);
@@ -690,7 +721,7 @@ async function markComplete(page: Page): Promise<void> {
 async function markCompleteOverridden(page: Page): Promise<void> {
   await markComplete(page);
   await page
-    .getByRole("button", { name: /Show suggestions for this topic/i })
+    .getByRole("button", { name: /Show suggestions anyway/i })
     .first()
     .click();
   await page
@@ -734,7 +765,116 @@ async function openMobileDockSeeContext(page: Page): Promise<void> {
 /** Open the mobile dock, then park it at the TOP edge (the toggle's other state — "Move to bottom"). */
 async function openMobileDockTopParked(page: Page): Promise<void> {
   await openMobileDock(page);
-  await page.getByRole("button", { name: /Move player to top of screen/ }).click();
+  await page.getByRole("button", { name: /Move to top of the screen/ }).click();
+  await page.waitForTimeout(150);
+}
+
+// ── Status message, windows, and what the page says when a read fails (design ux-joy-pass.md) ──
+
+/** Setup — give every capture its own video ids. A dismissal is shared and saved by video id, and the
+ *  seeded DB isn't reset between captures, so hiding a suggestion here would hide it in the next one. */
+async function freshSuggestions(page: Page): Promise<void> {
+  const run = Date.now().toString(36);
+  await page.route("**/youtube/v3/search**", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: youtubeBody(RESP_YT_ITEMS.map((v) => ({ ...v, videoId: `${v.videoId}-${run}` }))),
+    })
+  );
+}
+
+/** Hide the first suggestion and wait for the message that offers to undo it. */
+async function hideSuggestion(page: Page): Promise<void> {
+  await page.getByRole("button", { name: /^Dismiss as not relevant:/ }).first().click();
+  await page.getByRole("button", { name: "Undo" }).waitFor();
+  await page.waitForTimeout(250);
+}
+
+/** Lose the connection, then vote: the vote is rolled back and the message says so. */
+async function failVote(page: Page): Promise<void> {
+  await failTopicReads(page);
+  await page.getByRole("button", { name: /^Upvote this clip/ }).first().click();
+  await page.getByRole("region", { name: "Status message" }).waitFor();
+  await page.waitForTimeout(250);
+}
+
+/** Back from Wikipedia without a login: a fresh load, with the word that app/login-failed/route.ts leaves. */
+async function comeBackCancelled(page: Page): Promise<void> {
+  await page
+    .context()
+    .addCookies([{ name: LOGIN_FAILED_COOKIE, value: "cancelled", url: page.url() }]);
+  await page.reload();
+  await topicReady(page);
+  await page.getByRole("region", { name: "Status message" }).waitFor();
+  await page.waitForTimeout(250);
+}
+
+/** Abort every Server Action of the Topic page (its reads and its writes are POSTs to its own route). */
+async function failTopicReads(page: Page): Promise<void> {
+  await page.route("**/topic/**", (route) =>
+    route.request().method() === "POST" ? route.abort() : route.continue()
+  );
+}
+
+/** Abort the title lookup, so nobody knows which article the address means. */
+async function failTopicLookup(page: Page): Promise<void> {
+  await page.route("**/w/api.php**", (route) => route.abort());
+}
+
+/** Answer the title lookup with an article that has no Wikidata ID. */
+async function noWikidataEntry(page: Page): Promise<void> {
+  await page.route("**/w/api.php**", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        query: { pages: { "1": { pageid: 1, ns: 0, title: "Quokka", displaytitle: "Quokka" } } },
+      }),
+    })
+  );
+}
+
+/** Wait for a failed read's "Try again". */
+async function tryAgainReady(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Try again" }).first().waitFor({ timeout: 8000 });
+  await page.waitForTimeout(300);
+}
+
+/** Open the contents list on a phone, below the header. The header gets shorter while the page scrolls, which
+ *  moves everything, so the scrolling has to be over before the picture is cropped. */
+async function openContents(page: Page): Promise<void> {
+  await page.getByRole("button", { name: /^Contents/ }).click();
+  await page.mouse.move(0, 0);
+  await page
+    .locator(SEL_TOC)
+    .evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 120));
+  await page.waitForTimeout(250);
+}
+
+/** Open the Curate window on the first suggestion. */
+async function openCurateWindow(page: Page): Promise<void> {
+  await page.getByRole("button", { name: /^Curate this clip/ }).first().click();
+  await page.getByRole("dialog").waitFor();
+  await page.waitForTimeout(200);
+}
+
+/** Start a note, then press Esc: the window asks before it throws the note away. */
+async function leaveUnsavedNote(page: Page): Promise<void> {
+  await openCurateWindow(page);
+  await page.locator('[name="note"]').fill("A clear walk through the steps, with one");
+  await page.keyboard.press("Escape");
+  await page.getByRole("alertdialog").waitFor();
+  await page.waitForTimeout(150);
+}
+
+/** Publish with a login that has run out: the window stays open, with the note in it. */
+async function publishAfterLoginEnded(page: Page): Promise<void> {
+  await openCurateWindow(page);
+  const window = page.getByRole("dialog");
+  await window.locator('[name="note"]').fill("A clear walk through the steps, with one simplification.");
+  await window.getByRole("checkbox").first().check();
+  await page.context().clearCookies();
+  await window.getByRole("button", { name: /Publish/ }).click();
+  await window.getByRole("link", { name: /Log in from a new tab/ }).waitFor();
   await page.waitForTimeout(150);
 }
 
@@ -765,7 +905,7 @@ export const SCENES: Scene[] = [
     skins: ["light", "zine-dark"],
     group: "Home",
     label: "Home — landing page",
-    note: "Daylight Projector header + Find-a-topic search + the 'Recently curated' topic list.",
+    note: "Daylight Projector header + Find-a-topic search beside the latest curation + the 'Recently curated' topic list.",
     route: "/",
     stub: "plain",
     ready: homeReady,
@@ -991,6 +1131,21 @@ export const SCENES: Scene[] = [
     clip: SEL_TOC,
   },
 
+  {
+    id: "topic-toc-mobile",
+    skins: ["light", "zine-dark"],
+    group: "Topic · overview & TOC",
+    label: "Table of contents — opened on a phone",
+    note: "Below 1024px the contents are a closed bar that opens in place, so the first video isn't a screen further down.",
+    route: "/topic/Photosynthesis/",
+    stub: "curated",
+    ready: topicReady,
+    prepare: openContents,
+    viewports: ["mobile"],
+    auth: ["out"],
+    clip: SEL_TOC,
+  },
+
   // ── General Strip — the three states ──
   {
     id: "general-curated",
@@ -1019,7 +1174,7 @@ export const SCENES: Scene[] = [
     skins: ["light", "zine-dark"],
     group: "General Strip",
     label: "General Strip — empty",
-    note: "Uncurated topic with no candidates yet.",
+    note: "No videos and no suggestions: one line and one next step. Logged out it invites the reader to log in; signed in it offers the two searches and ＋ Add video.",
     route: "/topic/Cat/",
     stub: "empty",
     ready: topicReady,
@@ -1036,13 +1191,9 @@ export const SCENES: Scene[] = [
   //
   // DB-STATE NOTE for the capture run (Operations): `markComplete` writes the persisted flag via the
   // role-gated Server Action against the shared seeded Postgres, which has no per-scene reset
-  // (e2e/global-setup.ts seeds once for the suite). To keep these self-contained, each complete
-  // scene REOPENS the topic at the START of its `prepare` first (a no-op the first time), then marks
-  // it complete for the capture — so the captured state is deterministic regardless of a prior
-  // scene's writes, and a topic left complete only affects a LATER scene on the SAME topic. Run a
-  // FULL refresh (`--all`) or these as a `--scene topic-complete-*` subset; if a later same-topic
-  // baseline scene drifts to the suppressed look, reopen the topic once (any signed-in curator) or
-  // re-seed. Pinned to a lean viewport/skin subset (full-page desktop evidence).
+  // (e2e/global-setup.ts seeds once for the suite). Each of these scenes REOPENS its topic after the
+  // capture (`restore`), so a later scene on the same topic finds it open. Pinned to a lean
+  // viewport/skin subset (full-page desktop evidence).
   {
     id: "topic-complete-overview",
     skins: ["light", "zine-dark"],
@@ -1053,6 +1204,7 @@ export const SCENES: Scene[] = [
     stub: "curated",
     auth: ["in"],
     prepare: markComplete,
+    restore: reopenTopic,
     viewports: ["desktop", "tablet"],
     clip: SEL_OVERVIEW,
     focus: true,
@@ -1067,6 +1219,7 @@ export const SCENES: Scene[] = [
     auth: ["in"],
     viewports: ["desktop"],
     prepare: markComplete,
+    restore: reopenTopic,
     clip: "fullPage",
     focus: true,
   },
@@ -1081,6 +1234,7 @@ export const SCENES: Scene[] = [
     auth: ["in"],
     viewports: ["desktop"],
     prepare: markComplete,
+    restore: reopenTopic,
     clip: "fullPage",
     focus: true,
   },
@@ -1094,6 +1248,7 @@ export const SCENES: Scene[] = [
     auth: ["in"],
     viewports: ["desktop"],
     prepare: markCompleteOverridden,
+    restore: reopenTopic,
     clip: "fullPage",
     focus: true,
   },
@@ -1120,7 +1275,7 @@ export const SCENES: Scene[] = [
     id: "topic-settled-empty",
     group: "Topic · loading & states",
     label: "Topic — settled, genuinely empty (legitimate bootstrap)",
-    note: "A real topic that settled with 0 curated and 0 suggestions: the legitimate empty/weigh-in copy. Distinct from loading and from error.",
+    note: "A real topic that settled with 0 curated and 0 suggestions: the band says 'No videos yet' once, the overview card shows no 0, and there is no side column. Distinct from loading and from error.",
     route: "/topic/Cat/",
     stub: "empty",
     ready: topicReady,
@@ -1136,6 +1291,133 @@ export const SCENES: Scene[] = [
     setup: failTopicArticle,
     ready: topicErrorReady,
     clip: "fullPage",
+  },
+
+  {
+    id: "topic-videos-error",
+    group: "Topic · loading & states",
+    label: "Topic — videos failed to load (Try again in the overview card)",
+    note: "The article is fine and the topic's videos couldn't be read. The overview card says so once, near the top at every width; no band and no side column show with it.",
+    route: "/topic/Photosynthesis/",
+    stub: "curated",
+    setup: failTopicReads,
+    ready: tryAgainReady,
+    viewports: ["desktop", "mobile"],
+    auth: ["out"],
+    clip: "viewport",
+  },
+  {
+    id: "topic-lookup-error",
+    group: "Topic · loading & states",
+    label: "Topic — Wikipedia can't be reached (Try again)",
+    note: "The title lookup didn't get through, which says nothing about whether the article exists: the title from the address, the error card, and no plus side.",
+    route: "/topic/Quokka/",
+    stub: "plain",
+    setup: failTopicLookup,
+    ready: tryAgainReady,
+    viewports: ["desktop", "mobile"],
+    auth: ["out"],
+    clip: "viewport",
+  },
+  {
+    id: "topic-not-in-wikidata",
+    group: "Topic · loading & states",
+    label: "Topic — the article isn't in Wikidata",
+    note: "The article loads, and the band gives the reason there is nothing to attach a video to. No buttons and no Watch.",
+    route: "/topic/Quokka/",
+    stub: "suggestions",
+    setup: noWikidataEntry,
+    ready: topicReady,
+    viewports: ["desktop"],
+    auth: ["in"],
+    clip: "viewport",
+  },
+
+  // ── Topic — the status message ──
+  // One floating message says what just happened. It is fixed to the window, so these are viewport shots.
+  {
+    id: "status-undo",
+    skins: ["light", "zine-dark"],
+    group: "Topic · status message",
+    label: "Status message — hidden, with Undo",
+    note: "After '✕ Not relevant' on a card: the next card has the focus and the message offers Undo until it is used or closed.",
+    route: "/topic/Cellular_respiration/",
+    stub: "suggestions",
+    setup: freshSuggestions,
+    ready: topicReady,
+    prepare: hideSuggestion,
+    viewports: ["desktop", "mobile"],
+    auth: ["in"],
+    clip: "viewport",
+  },
+  {
+    id: "status-problem",
+    group: "Topic · status message",
+    label: "Status message — it didn't work",
+    note: "A vote with no connection: the count is rolled back and the message says so. The glyph and a word carry the type, not the color.",
+    route: "/topic/Photosynthesis/",
+    stub: "curated",
+    ready: topicReady,
+    prepare: failVote,
+    viewports: ["desktop", "mobile"],
+    auth: ["in"],
+    clip: "viewport",
+  },
+  {
+    id: "status-login-cancelled",
+    group: "Topic · status message",
+    label: "Status message — a login that was cancelled",
+    note: "Back from Wikipedia without a login: the reader is on the page they started from, and it says so. On a page without a status message of its own it looks the same.",
+    route: "/topic/Photosynthesis/",
+    stub: "curated",
+    ready: topicReady,
+    prepare: comeBackCancelled,
+    viewports: ["desktop", "mobile"],
+    auth: ["out"],
+    clip: "viewport",
+  },
+
+  // ── Windows that hold a note ──
+  {
+    id: "window-curate",
+    skins: ["light", "zine-dark"],
+    group: "Windows",
+    label: "Curate this clip",
+    note: "The window a suggestion is curated in, as it opens.",
+    route: "/topic/Cellular_respiration/",
+    stub: "suggestions",
+    ready: topicReady,
+    prepare: openCurateWindow,
+    viewports: ["desktop", "mobile"],
+    auth: ["in"],
+    clip: "viewport",
+  },
+  {
+    id: "window-discard-note",
+    skins: ["light", "zine-dark"],
+    group: "Windows",
+    label: "Leaving a half-written note",
+    note: "Esc, a click outside, ✕, Cancel, and Back ask first. The note stays in view and 'Keep writing' has the focus.",
+    route: "/topic/Cellular_respiration/",
+    stub: "suggestions",
+    ready: topicReady,
+    prepare: leaveUnsavedNote,
+    viewports: ["desktop", "mobile"],
+    auth: ["in"],
+    clip: "viewport",
+  },
+  {
+    id: "window-login-ended",
+    group: "Windows",
+    label: "The login ran out while writing",
+    note: "The window stays open with everything in it and offers a login in a new tab. Nothing is lost.",
+    route: "/topic/Cellular_respiration/",
+    stub: "suggestions",
+    ready: topicReady,
+    prepare: publishAfterLoginEnded,
+    viewports: ["desktop", "mobile"],
+    auth: ["in"],
+    clip: "viewport",
   },
 
   // ── Players ──
@@ -1180,15 +1462,16 @@ export const SCENES: Scene[] = [
   {
     id: "pinned-player-post-dismiss",
     group: "Players",
-    label: "PinnedPlayer — post-dismiss (dock closed, focus to band)",
+    label: "PinnedPlayer — post-dismiss (dock closed, focus to band, Undo offered)",
     note: "After ✦ Not relevant from the dock (issue #123 State L): the playing candidate is optimistically hidden, the dock + iframe tear down, and focus returns to the General band heading — the watch→decide→back-to-the-list loop, no autoplay of an unrequested clip. Signed-in only (the Not-relevant button is gated, not shown, logged out).",
     route: "/topic/Cellular_respiration/",
     stub: "suggestions",
     viewports: ["desktop"],
     auth: ["in"],
+    setup: freshSuggestions,
     ready: topicReady,
     prepare: dismissFromPinnedPlayer,
-    clip: "fullPage",
+    clip: "viewport",
   },
 
   // ── Unified SLIM mobile player (mobile-player-slim.md) — all mobile-only states ──
@@ -1244,6 +1527,20 @@ export const SCENES: Scene[] = [
     stub: "suggestions",
     viewports: ["mobile"],
     auth: ["out"],
+    ready: topicReady,
+    prepare: openMobileDockCurate,
+    clip: "viewport",
+  },
+  {
+    id: "mobile-player-vote",
+    skins: ["light", "zine-dark"],
+    group: "Players · mobile unified",
+    label: "Mobile dock — Curate reveal on a curated clip (signed in)",
+    note: "The Curate inline expander open on a curated clip, signed in: 'Found this useful?' and the upvote at finger size, in step with the card's own.",
+    route: "/topic/Photosynthesis/",
+    stub: "curated",
+    viewports: ["mobile"],
+    auth: ["in"],
     ready: topicReady,
     prepare: openMobileDockCurate,
     clip: "viewport",
@@ -1373,14 +1670,14 @@ export const SCENES: Scene[] = [
   // The cross-topic feed of recently-curated clips: full-viewport snap-scroll, click-to-play, all
   // states. Framed "viewport" (one full-viewport item/panel below the slim header) rather than
   // "fullPage" — the snap track is a fixed-height internal scroller, so the live viewport is the
-  // shot. Populated/playing/landscape/vertical render against the seeded curated DB; loading/error
-  // use the stall/abort setups; empty uses the no-curations `empty` stub (Cat seeds zero clips).
+  // shot. Populated/playing/landscape render against the seeded curated DB; vertical and empty get a
+  // part of that feed (`recentItems`); loading/error use the stall/abort setups.
   {
     id: "recent-feed-populated",
     focus: true,
     group: "Recent feed",
     label: "Recent feed — populated (top of feed)",
-    note: "The normal feed: a full-viewport item with the video stage + the reused CurationBlock trust layer, jump-to-topic link, and read-only upvote count. Logged-out AND logged-in (the same feed; only the header auth differs).",
+    note: "The normal feed: a full-viewport item with the video stage, the curation card with the note first, the jump-to-topic link, and the read-only upvote count. Logged-out AND logged-in (the same feed; only the header auth differs).",
     route: "/recent",
     stub: "curated",
     ready: recentPopulatedReady,
@@ -1403,6 +1700,7 @@ export const SCENES: Scene[] = [
     note: "A vertical (9:16) clip height-capped + centred on black, letterboxed L/R when the stage is wider (§2.3).",
     route: "/recent",
     stub: "curated",
+    setup: recentItems((item) => item.orientation === "vertical"),
     ready: recentPopulatedReady,
     clip: "viewport",
   },
@@ -1435,7 +1733,8 @@ export const SCENES: Scene[] = [
     note: "The read succeeded with zero items (the fresh-site bootstrap): the 'No curations yet' panel sending the reader to find a topic — the honest path (you curate ON a topic).",
     route: "/recent",
     stub: "empty",
-    ready: homeReady,
+    setup: recentItems(() => false),
+    ready: recentEmptyReady,
     clip: "viewport",
   },
   {

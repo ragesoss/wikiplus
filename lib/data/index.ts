@@ -23,6 +23,8 @@ import {
   setTopicClosedToSuggestionsAction,
   setTopicHeroAction,
   toggleUpvoteAction,
+  topicPageAction,
+  undoDismissalAction,
   updateClipAction,
   upsertTopicAction,
   votedClipIdsAction,
@@ -42,7 +44,7 @@ import type { ArticleSection, Candidate, Clip, TopicStats } from "./types";
 //     the pg driver + DATABASE_URL never enter the client bundle (AC7).
 //   - `suggestCandidates` is the ONE method that stays CLIENT-SIDE: it runs the live YouTube
 //     pipeline in the browser (reading the client-inlined key) — the server never calls
-//     YouTube/Wikipedia (AC8). The dismissed set it needs is fetched via the server boundary
+//     YouTube (AC8). The dismissed set it needs is fetched via the server boundary
 //     first (shared/durable dismissals) and passed into the pure pipeline.
 //
 // `store` is a `DataStore`-shaped client facade: callers keep the same `await store.*` shape
@@ -64,6 +66,7 @@ const clientStore: DataStore = {
   // the write CURATOR-only (reject a logged-out caller) + enforces eligibility server-side. The
   // host's optimistic-with-rollback toggle calls this — never a client role flag.
   setTopicHero: (qid, clipId) => setTopicHeroAction(qid, clipId),
+  getTopicPage: (topicQid) => topicPageAction(topicQid),
   listClips: (topicQid) => listClipsAction(topicQid),
   // Seeded/fallback candidates are not DB rows (ARCHITECTURE: candidates are computed +
   // cached, only promote/dismiss persists). The server returns []; the live pipeline below
@@ -124,6 +127,7 @@ const clientStore: DataStore = {
   toggleUpvote: (clipId) => toggleUpvoteAction(clipId),
   votedClipIds: (clipIds) => votedClipIdsAction(clipIds),
   recordDismissal: (input) => recordDismissalAction(input),
+  undoDismissal: (input) => undoDismissalAction(input),
   dismissedKeys: (topicQid) => dismissedKeysAction(topicQid),
   // Issue #143: the per-user skin preference write. The client forwards only the chosen skin value —
   // the boundary resolves the contributor (the seam's `contributorId` param is server-internal,
@@ -146,15 +150,6 @@ export function curatedVideoKeys(clips: Clip[]): Set<string> {
     if (videoId) keys.add(identityKey(c.platform, videoId));
   }
   return keys;
-}
-
-/**
- * Fetch the shared, durable dismissed-video keys for a topic (issue #45) as a Set, for the
- * live candidate pipeline's AC9 dedup. Thin wrapper over the server boundary so call sites
- * get a `Set<string>` ready to pass into `suggestCandidates`.
- */
-export async function dismissedVideoKeys(topicQid: string): Promise<Set<string>> {
-  return new Set(await store.dismissedKeys(topicQid));
 }
 
 /** Derive the infobox counts (videos / creators / curators) from a clip set (AC7). */

@@ -23,6 +23,7 @@ C contribution is **auth-gated**. The real server build therefore needs:
 | --- | --- | --- |
 | `DATABASE_URL` | `store.*` Server Actions read/write Postgres. Without it every store call rejects and the Topic page never resolves. | `e2e/global-setup.ts` boots an **ephemeral, seeded** Postgres (system `initdb`/`pg_ctl`), applies `yarn db:migrate` (the deploy path), and points the webServer at it. Seed = the three demo topics + the curated Photosynthesis clips (`lib/db/seed.ts`). |
 | `AUTH_SECRET` | Auth.js v5 errors `MissingSecret` at startup without it; it also signs the JWT the sign-in helper mints. | Fixed throwaway secret, shared via `E2E_AUTH_SECRET` in `e2e/db-server.ts`. |
+| `NODE_OPTIONS` | Saving a topic makes the **server** ask Wikipedia what the article is called (`lib/server/wikipedia.ts`), and `page.route` never sees that. | Loads `e2e/wikipedia-stand-in.cjs` into the server process (§6). |
 | `NEXT_PUBLIC_YOUTUBE_API_KEY` | Build-time **inlined**; when set, the candidate source's `isEnabled()` is true so the live suggestion path runs (then the search call is stubbed). When unset, suggestions are always empty and the empty-state tests can't see candidates. | Non-empty placeholder; the real `googleapis.com/youtube/v3/search` call is intercepted. |
 
 ---
@@ -88,6 +89,14 @@ The pipeline (`lib/candidates/`) then dedups, section-matches, and caps the **Ge
 Builder: `youtubeBody([...])`. `RESP_YT_ITEMS` is a fixed 5-item set whose captions share no section
 keyword → all 5 land in the General band → exactly "5 auto-suggestions" (backs the count assertions).
 
+### 6. The server's own question — title → title + QID + short description
+Asked by `upsertTopicAction` through `lib/server/wikipedia.ts`, at the same address as §2, when a save would
+make a topic or change its title or short description. `e2e/wikipedia-stand-in.cjs` answers it from **one table,
+title → QID**. **A spec in which somebody signed in opens or curates a topic that isn't in the seed data needs a
+line there**, with the QID its own §2 stub gives. Without one, the stand-in answers "no such article" as Wikipedia
+does, the topic isn't made, everything saved about it fails, and the test's output names the title. For
+"Cellular respiration", which is in the seed data, no answer ever comes: its record stays as it is.
+
 ---
 
 ## Signed-in tests (issue C gate)
@@ -98,9 +107,8 @@ Curate modal, or dismiss-decrement call `signIn(page, baseURL)` (from `e2e/auth.
 `page.goto`. `signIn` mints the exact Auth.js v5 JWT session cookie the server trusts (via the app's
 own `@auth/core/jwt.encode`, salted by the cookie name, signed with `AUTH_SECRET`) for the e2e
 contributor row seeded in `db-server.ts`. This is a test **precondition** — it exercises no OAuth flow.
-The dismiss test uses an **unseeded** topic so `recordDismissal` no-ops against the shared DB (the
-count still decrements via the in-session optimistic hide) — no cross-test contamination under
-`fullyParallel`.
+The dismiss test uses a topic on which **no other test counts suggestions**, because a dismissal is saved
+in the shared DB for everyone — no cross-test contamination under `fullyParallel`.
 
 ## Robust assertions against the article body
 

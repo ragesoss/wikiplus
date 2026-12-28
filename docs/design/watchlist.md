@@ -183,7 +183,7 @@ heading **"Couldn't load your watchlist"**, body **"Something went wrong loading
 ### 3.7 Populated + end marker — reused verbatim
 
 The populated feed **is** the #160 `RecentFeedView` body: one full-viewport snap item per curation
-(§2 of recent-feed.md), `CurationBlock` verbatim, click-to-play, jump-to-topic, read-only upvote
+(§2 of recent-feed.md), the same curation card, click-to-play, jump-to-topic, read-only upvote
 count, cursor pagination, the end-of-feed marker. **Nothing is redesigned.** The only feed-body
 differences for the watchlist scope:
 
@@ -251,7 +251,7 @@ silently; the evaluation then judges against this spec + the geometry the code e
 
 ## 7. Out of scope (not designed here)
 
-- Redesigning the #160 feed body, `CurationBlock`, the scroll/playback/pagination model (reused).
+- Redesigning the #160 feed body, its curation card, the scroll/playback/pagination model (reused).
 - A "Watchlist" masthead link / nav entry (the route is URL- + control-reachable; a header entry is a
   fast-follow if desired — like #160's deferred header link).
 - Notifications, unread counts, "new since last visit" badges; Wikipedia-watchlist sync; filtering /

@@ -42,7 +42,7 @@ describe("UpvoteControl — signed-in toggle states (3a/3b)", () => {
     const btn = screen.getByRole("button");
     expect(btn).toHaveAttribute("aria-pressed", "true");
     expect(btn).toHaveAccessibleName(
-      "You upvoted this clip — 6 upvotes. Activate to remove your upvote."
+      "Voted — 6 upvotes. Activate to remove your upvote."
     );
     expect(btn).toHaveTextContent("Voted"); // the visible state word (never color-alone)
     expect(btn).toHaveTextContent("▲"); // filled glyph

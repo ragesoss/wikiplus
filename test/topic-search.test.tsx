@@ -158,6 +158,21 @@ describe("AC4 — search is present and operable on both hosts", () => {
     await user.keyboard("{Enter}");
     expect(routerPush).toHaveBeenCalledWith("/topic/Cat/");
   });
+
+  it("topic host (disclosure, < md): the focus moves within the tap or key press that opens or closes it", () => {
+    render(<TopicHeader articleTitle="Photosynthesis" />);
+    // `fireEvent` returns as soon as the event has been handled, so nothing here waits for a later frame.
+    fireEvent.click(screen.getByRole("button", { name: /search topics/i }));
+    const fields = screen.getAllByRole("combobox", {
+      name: /search wikipedia topics/i,
+    });
+    const field = fields[fields.length - 1];
+    expect(field).toHaveFocus();
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(
+      screen.getByRole("button", { name: /search topics/i })
+    ).toHaveFocus();
+  });
 });
 
 // ── AC6 — no /contribute, no write on navigation ──────────────────────────────

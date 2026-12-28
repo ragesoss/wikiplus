@@ -268,7 +268,7 @@ describe("issue #120 — edge-aware page spacer (§6.6 reflow)", () => {
 
     // Park to the top → still exactly one mobile spacer (the top arm), never two.
     await userEvent.click(
-      screen.getByRole("button", { name: "Move player to top of screen" })
+      screen.getByRole("button", { name: "Move to top of the screen" })
     );
     await waitFor(() =>
       expect(

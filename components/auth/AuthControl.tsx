@@ -1,11 +1,13 @@
 "use client";
 
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { signIn, signOut, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { currentCallbackUrl } from "@/lib/auth/callback-url";
+import { useEffect } from "react";
+import { logOut, useLogIn } from "@/lib/auth/log-in";
+import { nameInitial } from "@/lib/ui/nameInitial";
 import { contributorHref } from "@/lib/wiki/topicRoute";
+import { tellLoginFailed } from "./LoginFailed";
 import { WikiGlyph } from "./WikiGlyph";
 
 // ── AuthControl (issue C, design §1 / §9). ────────────────────────────────────────────────
@@ -23,6 +25,10 @@ import { WikiGlyph } from "./WikiGlyph";
 
 type Variant = "home" | "topic-plus" | "topic-compact";
 
+/** One look for every item in the account menu. */
+const MENU_ITEM =
+  "focus-inside cursor-pointer select-none px-3 py-2 text-sm font-bold outline-none data-[highlighted]:bg-surface-2";
+
 export function AuthControl({
   variant,
   forceIconOnly = false,
@@ -36,19 +42,10 @@ export function AuthControl({
   forceIconOnly?: boolean;
 }) {
   const { data: session, status } = useSession();
-  const [connecting, setConnecting] = useState(false);
-
-  // The login click does a full-page redirect to en.wikipedia.org; `connecting` is one-way set
-  // true on that click (label → "Connecting…", disabled, aria-busy). If the user then hits browser
-  // Back, the page is restored from the bfcache with React state intact, so the button would stay
-  // stuck on "Connecting…" and disabled. `pageshow` fires on every show INCLUDING a bfcache restore
-  // (`event.persisted`), so resetting here releases the stuck state on back-navigation. Resetting
-  // unconditionally is safe — a fresh load already has `connecting === false`.
+  const { button, connecting, failed, logIn } = useLogIn();
   useEffect(() => {
-    const reset = () => setConnecting(false);
-    window.addEventListener("pageshow", reset);
-    return () => window.removeEventListener("pageshow", reset);
-  }, []);
+    if (failed) tellLoginFailed("provider");
+  }, [failed]);
 
   const compact = variant === "topic-compact";
   // Icon-only collapse applies only to the compact skin (the < md Topic chrome), and only while the
@@ -75,7 +72,6 @@ export function AuthControl({
       <SignedIn
         username={session.user.username}
         onIndigo={onIndigo}
-        compact={compact}
         iconOnly={iconOnly}
       />
     );
@@ -103,6 +99,7 @@ export function AuthControl({
 
   return (
     <button
+      ref={button}
       type="button"
       // The accessible name is always the full phrase. compact, responsiveLabel, and iconOnly all
       // hide part/all of the visible word but never the meaning, so each carries the full aria-label.
@@ -111,13 +108,10 @@ export function AuthControl({
       }
       aria-busy={connecting}
       disabled={connecting}
-      onClick={() => {
-        setConnecting(true);
-        // Full-page redirect to en.wikipedia.org, returning to THIS page (§3). The
-        // callbackUrl is read from the live location at click time (no useSearchParams hook,
-        // so the statically-prerendered home page needs no Suspense bailout).
-        void signIn("wikimedia", { callbackUrl: currentCallbackUrl() });
-      }}
+      // Full-page redirect to en.wikipedia.org, returning to THIS page (§3). The callbackUrl is read
+      // from the live location at click time (no useSearchParams hook, so the statically-prerendered
+      // home page needs no Suspense bailout).
+      onClick={() => logIn()}
       className={`${base} ${skin}`}
     >
       <WikiGlyph className="h-4 w-4 shrink-0" />
@@ -138,22 +132,19 @@ export function AuthControl({
   );
 }
 
-// Signed-in: avatar/initial + username, a disclosure menu (WAI-ARIA menu-button via Radix)
-// with one item for C — Sign out (design §1a; built as a MENU so D's "My curations"/"Profile"
-// slot in additively — §9).
+// Signed-in: avatar/initial + username, a disclosure menu (WAI-ARIA menu-button via Radix) with the
+// reader's own places, the shared ones, and Sign out.
 function SignedIn({
   username,
   onIndigo,
-  compact,
   iconOnly,
 }: {
   username: string;
   onIndigo: boolean;
-  compact: boolean;
   iconOnly: boolean;
 }) {
   const router = useRouter();
-  const initial = username.slice(0, 1).toUpperCase();
+  const initial = nameInitial(username);
   const textColor = onIndigo ? "text-white" : "text-ink-plus";
   const ring = onIndigo ? "border-white" : "border-hardbox";
 
@@ -173,14 +164,13 @@ function SignedIn({
           >
             {initial}
           </span>
-          {/* The username hides behind the avatar on the narrowest compact bar (`< sm`); and while
-              the narrow search disclosure is open it hides UNCONDITIONALLY up to `< md` (`iconOnly`,
-              §3.3) so it never re-appears in the 640–767px band and crowds the open field — the
-              avatar + ▾ + the aria-label still carry the account identity (AC7). The word is always
-              in the DOM, hidden via `hidden`, so the SSR/hydration markup is unchanged (no flash). */}
+          {/* On a phone the avatar stands for the name: most names are wider than the space beside the
+              logo. A very long one is cut short on wider windows too, and the menu shows it in full.
+              While the narrow search field is open the name stays hidden up to `md` (`iconOnly`), so it
+              doesn't crowd the field. The button's own label always says it. */}
           <span
             className={
-              iconOnly ? "hidden" : compact ? "hidden sm:inline" : "inline"
+              iconOnly ? "hidden" : "hidden max-w-32 truncate sm:inline"
             }
           >
             {username}
@@ -196,31 +186,45 @@ function SignedIn({
           sideOffset={6}
           className="z-50 min-w-[10rem] border-2 border-hardbox bg-surface-raised p-1 text-ink-plus shadow-[3px_3px_0_var(--color-hardbox-offset)]"
         >
-          {/* D3 (issue #54, design §7): "My curations" → the viewer's OWN public profile, reached
-              as the owner. Signed-in only (the SignedIn component only mounts then — AC5). In-SPA
-              navigation to `/contributor/<own-username>` (Decision 1's deterministic resolve maps
-              this username to one profile, the viewer's own). Above "Sign out", with a hairline
-              divider so the exit action stays last. The WORD is the label (never an icon alone). */}
+          <DropdownMenu.Label className="max-w-60 px-3 pb-1 pt-2 text-xs text-ink2">
+            {username}
+          </DropdownMenu.Label>
+          {/* The signed-in reader's own places first, then the shared ones, then the exit
+              (docs/design/ux-joy-pass.md §3.3). "My curations" is the viewer's OWN public profile,
+              reached as the owner (`/contributor/<own-username>` resolves to one profile). Every item
+              is a word, never an icon alone. */}
           <DropdownMenu.Item
             onSelect={() => router.push(contributorHref(username))}
-            className="cursor-pointer select-none px-3 py-2 text-sm font-bold outline-none data-[highlighted]:bg-surface-2"
+            className={MENU_ITEM}
           >
             My curations
           </DropdownMenu.Item>
-          {/* #66 (design §4.4): the signed-in convenience link to the persistent data notice —
-              reaches /about/data from the Topic page too (whose chrome carries no footer). Reuses
-              the EXACT item styling so the menu reads as one. The WORD is the label (no icon alone).
-              Ordered: My curations → About your data → (divider) → Sign out (the exit stays last). */}
+          {/* The way back to what the reader follows: the Topic page's Watch button adds to this. */}
+          <DropdownMenu.Item
+            onSelect={() => router.push("/watchlist")}
+            className={MENU_ITEM}
+          >
+            My watchlist
+          </DropdownMenu.Item>
+          <DropdownMenu.Item
+            onSelect={() => router.push("/recent")}
+            className={MENU_ITEM}
+          >
+            Recent curations
+          </DropdownMenu.Item>
+          {/* The data notice (#66) — reachable from the Topic page too, whose chrome has no footer. */}
           <DropdownMenu.Item
             onSelect={() => router.push("/about/data")}
-            className="cursor-pointer select-none px-3 py-2 text-sm font-bold outline-none data-[highlighted]:bg-surface-2"
+            className={MENU_ITEM}
           >
             About your data
           </DropdownMenu.Item>
           <DropdownMenu.Separator className="my-1 h-px bg-hardbox/15" />
           <DropdownMenu.Item
-            onSelect={() => void signOut({ callbackUrl: "/" })}
-            className="cursor-pointer select-none px-3 py-2 text-sm font-bold outline-none data-[highlighted]:bg-surface-2"
+            onSelect={() =>
+              void logOut().catch(() => tellLoginFailed("stillSignedIn"))
+            }
+            className={MENU_ITEM}
           >
             Sign out
           </DropdownMenu.Item>

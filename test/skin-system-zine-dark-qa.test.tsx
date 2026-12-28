@@ -87,7 +87,7 @@ describe("#119 AC2/AC5 — the [data-skin='zine-dark'] block defines the spec da
     "--color-accent-brand-fill": "#676eb4",
     "--color-accent-sprout": "#3fb39a",
     "--color-accent-action": "#4fa6ce",
-    "--color-accent-violet": "#7e76c9",
+    "--color-accent-violet": "#928bd8",
     "--color-accent-red": "#e0696e",
     "--color-focus-ring": "#9097d8",
     // §5 faithful dark Wikipedia article palette

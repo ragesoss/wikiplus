@@ -191,7 +191,7 @@ describe("AC4 — General/section-anchored parity in the player + rail-card read
     expect(iContextBy).toBeGreaterThan(iNote);
   });
 
-  it("the SAME reading order is the rail ClipCard's order (parity target — non-regression)", () => {
+  it("the rail ClipCard follows the curated-tile anatomy: held → title → creator → chips → note → context by", () => {
     render(
       <ClipCard
         clip={makeGeneralClip({ general: false, sectionSlug: "calvin-cycle", sectionLabel: "Calvin cycle", held: true })}
@@ -200,17 +200,17 @@ describe("AC4 — General/section-anchored parity in the player + rail-card read
         onGoToSection={vi.fn()}
       />
     );
-    const card = screen.getByRole("article");
-    const text = card.textContent ?? "";
-    const iCreator = text.indexOf("CrashCourse");
-    const iHeld = text.indexOf("In review");
-    const iChips = text.indexOf("Explainer");
-    const iNote = text.indexOf("Solid whole-topic overview");
-    const iContextBy = text.indexOf("context by");
-    expect(iHeld).toBeGreaterThan(iCreator);
-    expect(iChips).toBeGreaterThan(iHeld);
-    expect(iNote).toBeGreaterThan(iChips);
-    expect(iContextBy).toBeGreaterThan(iNote);
+    const text = screen.getByRole("article").textContent ?? "";
+    const order = [
+      "In review",
+      makeGeneralClip().caption,
+      "CrashCourse",
+      "Explainer",
+      "Solid whole-topic overview",
+      "context by",
+    ].map((part) => text.indexOf(part));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 });
 

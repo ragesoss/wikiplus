@@ -105,7 +105,7 @@ async function measure(page: Page) {
   const frameBox = (await frame.boundingBox())!;
   const close = page.getByRole("button", { name: "Close video player" });
   const closeBox = (await close.boundingBox())!;
-  const moveBtn = page.getByRole("button", { name: /Move player to (top|bottom) of screen/ });
+  const moveBtn = page.getByRole("button", { name: /Move to (top|bottom) of the screen/ });
   const moveCount = await moveBtn.count();
   const moveBox = moveCount ? await moveBtn.first().boundingBox() : null;
   const inViewport = (b: { x: number; y: number; width: number; height: number }) =>

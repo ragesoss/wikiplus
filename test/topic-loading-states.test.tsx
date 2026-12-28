@@ -7,7 +7,7 @@ import type { FullArticle } from "@/lib/wiki/article";
 //
 // The pure §4 gate is unit-covered in `topic-loading-gate.test.ts`; THIS file proves the WIRING:
 //   - AC2: when the article fetch errors (`fetchState === "error"`), the page shows ArticleError
-//     and renders NO "no suggestions"/empty-suggestion line as a consequence of the article failing
+//     and the article side carries NO "no videos" copy as a consequence of the article failing
 //     (matrix rows 8/10).
 //   - AC9: when the article errors but curated clips exist, the plus rail STILL lists those clips
 //     (matrix row 11) — the failure of one region never blanks the other.
@@ -60,7 +60,7 @@ vi.mock("@/lib/data", async () => {
 import { TopicView } from "@/app/topic/TopicView";
 import { seedIfEmpty } from "./helpers/data-mock";
 
-const EMPTY_LINE = /No suggestions for this topic yet/i;
+const EMPTY_LINE = /No videos yet/i;
 
 beforeEach(async () => {
   window.localStorage.clear();
@@ -78,8 +78,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("TopicView — AC2: an article error never surfaces as empty-suggestions copy", () => {
-  it("article error + genuinely-empty plus side: ArticleError shows, but NO 'no suggestions' line (rows 8/10)", async () => {
+describe("TopicView — AC2: an article error never surfaces as empty-topic copy", () => {
+  it("article error + genuinely-empty plus side: the article side says nothing about videos (rows 8/10)", async () => {
     qid = "Q146"; // Cat — an empty topic (0 curated, 0 suggestions)
     fetchFullArticle.mockRejectedValue(new Error("network"));
 
@@ -88,25 +88,20 @@ describe("TopicView — AC2: an article error never surfaces as empty-suggestion
     // The article error card is present (AC2: the relevant error treatment renders).
     expect(await screen.findByRole("alert")).toHaveTextContent(/Couldn't load the article/);
 
-    // Give the plus-side flows (storeReady, the candidate effect) ample time to settle. Crucially,
-    // the candidate effect is gated on `fetchState === "ready"`, so on an article error it never
-    // runs — candidatesLoading stays false and the plus side is "settled" for the gate's purposes.
+    // Give the plus side ample time to settle. The candidate search needs the article, so on an article
+    // error it never runs, and the plus side is settled.
     await waitFor(() => {
-      // The infobox chrome has settled (the store flipped storeReady even though the article failed).
-      expect(screen.getByText(/uncurated videos|Couldn't load this topic/i)).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "＋ No videos yet" })).toBeInTheDocument();
     });
 
-    // AC2 — the heart of the bug: the empty-suggestion verdict must NOT appear while/because the
-    // article failed. Even though the plus side is empty, the empty line is the plus rail's own
-    // honest state per row 10 — but the reported bug was the line showing as the page's verdict on a
-    // FAILED article. Here we assert the article-error region carries no suggestion copy and the
-    // page does not present a contradictory "this topic is empty" verdict driven by the failure.
-    // (The gate is blind to fetchState; the empty line, if shown at all, is the plus side's own.)
+    // AC2 — the heart of the bug: the verdict on the VIDEOS must not read as the verdict on a FAILED
+    // article. It is the plus side's own honest state (row 10), so it stays in the band, and the
+    // article-error region carries no copy about videos.
     const alert = screen.getByRole("alert");
     expect(within(alert).queryByText(EMPTY_LINE)).toBeNull();
   });
 
-  it("article error + candidates still loading: NO 'no suggestions' line (row 9)", async () => {
+  it("article error on a curated topic: no empty-topic copy anywhere (row 9)", async () => {
     // Drive a curated topic into article-error; while the store settles, assert that at no point
     // does the empty-suggestion line render (it is gated on storeReady && !candidatesLoading &&
     // genuinely-empty, none of which a curated+errored topic satisfies).
@@ -138,7 +133,7 @@ describe("TopicView — AC9: the plus side stays useful when the article errors"
     // And the curated rail lists clips (stance chips are a rail-card signal of a listed clip).
     expect(screen.getAllByText("Explainer").length).toBeGreaterThan(0);
     // The error body copy correctly references the still-present plus side and makes no empty claim.
-    expect(screen.getByRole("alert")).toHaveTextContent(/curated videos are still here on the right/i);
+    expect(screen.getByRole("alert")).toHaveTextContent(/The curated videos are still here\./);
     // No contradictory empty verdict anywhere on the page.
     expect(screen.queryByText(EMPTY_LINE)).toBeNull();
   });

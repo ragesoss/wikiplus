@@ -1,13 +1,16 @@
 "use server";
 
+import { after } from "next/server";
 import { DrizzleDataStore } from "@/lib/db/drizzle-store";
 import type {
   Clip,
   ContributorClip,
+  Orientation,
   Platform,
   PublicContributor,
   RecentCurationsPage,
   Topic,
+  TopicPageData,
   TopicWithStats,
   UpvoteToggle,
   WatchlistCurationsPage,
@@ -16,10 +19,16 @@ import { ACCURACY_ORDER, STANCE_ORDER } from "@/lib/curation/labels";
 import { NOTE_LICENSE } from "@/lib/curation/note-license";
 import { isMaterialNoteChange } from "@/lib/curation/note-text";
 import { requireContributor } from "@/lib/auth/require-session";
-import { checkWriteRateLimit, recordWriteEvent } from "@/lib/auth/rate-limit";
+import {
+  checkWriteRateLimit,
+  claimWrite,
+  recordWriteEvent,
+} from "@/lib/auth/rate-limit";
 import { isModeratorContributor } from "@/lib/auth/moderators";
 import { getDb } from "@/lib/db/client";
-import { parseVideoUrl } from "@/lib/embed/facade";
+import { trustedMedia } from "@/lib/embed/clip-media";
+import { PLATFORM_LABEL } from "@/lib/embed/facade";
+import { topicOnWikipedia } from "./wikipedia";
 
 // The server data-access boundary (issue #45 — deliverable 1/4).
 //
@@ -47,12 +56,14 @@ import { parseVideoUrl } from "@/lib/embed/facade";
 // gate→limit→write contract. Over the cap (default N=60 / W=60s per `contributor.id`, env-
 // overridable) it throws `RateLimitedError` with NO side effect, so the write does not happen (AC2);
 // under the cap the write proceeds and `recordWriteEvent` appends ONE `write_event` ledger row AFTER
-// it lands (counting only successful writes). Reads are NEVER limited and write no ledger row (AC6).
+// it lands (counting only successful writes; `upsertTopicAction` does both at once, before it asks
+// Wikipedia). Reads are NEVER limited and write no ledger row (AC6).
 // The store is instantiated lazily per call; the underlying DB connection is opened lazily +
 // memoized in lib/db/client.
 //
 // NOT here (stays client-side, AC8): title→QID resolution, the article body/TOC fetch, and
-// the live YouTube `suggestCandidates` pipeline. The server never calls Wikipedia/YouTube.
+// the live YouTube `suggestCandidates` pipeline. Only saving a topic asks Wikipedia anything
+// (lib/server/wikipedia.ts); no read ever does.
 
 function store(): DrizzleDataStore {
   return new DrizzleDataStore();
@@ -60,9 +71,9 @@ function store(): DrizzleDataStore {
 
 // ── Input validation on the write boundary ──────────────────────────────────────────────
 // Cheap server-side guards that run alongside the auth gate + rate limit above: a length cap on
-// free text so a write can't store absurd blobs, and a closed-set guard so the curation enums
+// free text so a write can't store absurd blobs, a closed-set guard so the curation enums
 // (stance / accuracy / platform) can't be poisoned with out-of-vocabulary values that would
-// break chip rendering downstream.
+// break chip rendering downstream, and the server's own say in what a clip plays, shows, and links to.
 
 /** Max length for free-text fields (`context_note`, `caption`). A sane cap, not a UX limit. */
 const MAX_TEXT = 5000;
@@ -77,29 +88,40 @@ const MAX_MODIFIER = 512;
 
 const STANCES = new Set<string>(STANCE_ORDER);
 const ACCURACY = new Set<string>(ACCURACY_ORDER);
-// The closed `Platform` enum (lib/data/types.ts). `parseVideoUrl` only ever yields these.
+// The closed `Platform` and `Orientation` enums (lib/data/types.ts).
 const PLATFORMS = new Set<Platform>(["youtube", "tiktok", "instagram", "other"]);
+const ORIENTATIONS = new Set<Orientation>(["vertical", "horizontal"]);
 
-function capText(value: string, field: string): string {
-  if (value.length > MAX_TEXT) {
-    throw new Error(`${field} exceeds the ${MAX_TEXT}-character limit.`);
+/**
+ * Text of at most `max` characters. The types here say what the app sends; a caller can send anything, and a
+ * list has a length too, so the check is for text first.
+ */
+function cap(value: unknown, field: string, max: number): string {
+  if (typeof value !== "string") throw new Error(`${field} is not text.`);
+  if (value.length > max) {
+    throw new Error(`${field} exceeds the ${max}-character limit.`);
   }
   return value;
 }
-
-function capModifier(value: string, field: string): string {
-  if (value.length > MAX_MODIFIER) {
-    throw new Error(`${field} exceeds the ${MAX_MODIFIER}-character limit.`);
-  }
+const capText = (value: string, field: string) => cap(value, field, MAX_TEXT);
+const capModifier = (value: string, field: string) =>
+  cap(value, field, MAX_MODIFIER);
+/** Text that a clip can't be without. Every form asks for it. */
+function needText(value: string, field: string): string {
+  if (!capText(value, field).trim()) throw new Error(`${field} is missing.`);
   return value;
 }
 
-/** Closed-set + length-cap guard for an incoming clip add (the public `addClip` boundary). */
+/**
+ * The clip to save, from what the browser sent (the public `addClip` boundary): closed sets, length caps,
+ * and only the addresses `trustedMedia` lets through. A starting vote count, a date label, and color classes
+ * belong to the seed data, so they are dropped here.
+ */
 function validateClipInput(
   input: Omit<Clip, "id" | "createdAt">
 ): Omit<Clip, "id" | "createdAt"> {
-  capText(input.contextNote ?? "", "contextNote");
-  capText(input.caption ?? "", "caption");
+  needText(input.contextNote, "contextNote");
+  needText(input.caption, "caption");
   if (input.stanceModifier !== undefined)
     capModifier(input.stanceModifier, "stanceModifier");
   if (input.accuracyModifier !== undefined)
@@ -108,6 +130,11 @@ function validateClipInput(
     capModifier(input.sectionSlug, "sectionSlug");
   if (input.sectionLabel !== undefined)
     capModifier(input.sectionLabel, "sectionLabel");
+  capModifier(input.creator.handle, "creator.handle");
+  capModifier(input.creator.name, "creator.name");
+  capText(input.watchUrl, "watchUrl");
+  capText(input.thumbnailUrl ?? "", "thumbnailUrl");
+  capText(input.creator.url ?? "", "creator.url");
   if (!STANCES.has(input.stance)) {
     throw new Error(`Unknown stance: ${input.stance}`);
   }
@@ -117,29 +144,57 @@ function validateClipInput(
   if (!PLATFORMS.has(input.platform)) {
     throw new Error(`Unknown platform: ${input.platform}`);
   }
-  if (input.platform === "instagram") {
-    // An Instagram clip plays in-app, so its iframe source and its thumbnail redirect path are
-    // re-derived server-side from the watch URL (fixed www.instagram.com origin + a validated
-    // shortcode) — a client can never choose what an Instagram clip frames or shows.
-    const parsed = parseVideoUrl(input.watchUrl);
-    if (!parsed || parsed.platform !== "instagram") {
-      throw new Error("Unrecognized Instagram link.");
-    }
-    return {
-      ...input,
-      watchUrl: parsed.canonicalUrl ?? input.watchUrl,
-      embedUrl: parsed.embedUrl,
-      thumbnailUrl: parsed.thumbnailUrl,
-    };
+  if (!ORIENTATIONS.has(input.orientation)) {
+    throw new Error(`Unknown orientation: ${input.orientation}`);
   }
-  return input;
+  const media = trustedMedia(input);
+  if (!media)
+    throw new Error(`Unrecognized ${PLATFORM_LABEL[input.platform]} link.`);
+  return {
+    ...input,
+    ...media,
+    upvotes: undefined,
+    curatedAt: undefined,
+    thumbGrad: undefined,
+  };
 }
 
-/** Length-cap guard for an incoming topic upsert (the public `upsertTopic` boundary). */
-function validateTopicInput(input: Topic): Topic {
-  capText(input.title ?? "", "title");
-  if (input.description) capText(input.description, "description");
-  return input;
+/** The one suggestion a dismissal, or its undo, is about. */
+function validateSuggestion(input: {
+  topicQid: string;
+  platform: string;
+  videoId: string;
+}) {
+  const { topicQid, platform, videoId } = input;
+  if (typeof topicQid !== "string" || typeof videoId !== "string" || !videoId) {
+    throw new Error("That names no suggestion.");
+  }
+  if (!PLATFORMS.has(platform as Platform)) {
+    throw new Error(`Unknown platform: ${platform}`);
+  }
+  return { topicQid, platform, videoId: capModifier(videoId, "videoId") };
+}
+
+/** Titles on Wikipedia are at most this long. */
+const MAX_TITLE = 255;
+
+/**
+ * What a browser says about a topic, if it can be one (the public `upsertTopic` boundary). It is never saved as
+ * it is: `upsertTopicAction` asks Wikipedia.
+ */
+function validateTopicInput({ qid, title, description }: Topic): Topic {
+  if (typeof qid !== "string" || !/^Q[1-9]\d{0,14}$/.test(qid)) {
+    throw new Error("A topic is saved under its Wikidata ID.");
+  }
+  if (typeof title !== "string" || !title.trim()) {
+    throw new Error("A topic is saved with its title.");
+  }
+  return {
+    qid,
+    title: cap(title, "title", MAX_TITLE).trim(),
+    // An empty one says nothing, and must not take the place of one that does.
+    description: capText(description ?? "", "description").trim() || undefined,
+  };
 }
 
 // ── Topics ───────────────────────────────────────────────────────────────────────────
@@ -161,26 +216,48 @@ export async function getTopicAction(qid: string): Promise<Topic | null> {
   return store().getTopic(qid);
 }
 
+/** The Topic page's one read: the topic, its curated clips, and its hidden suggestions. Anonymous. */
+export async function topicPageAction(qid: string): Promise<TopicPageData> {
+  return store().getTopicPage(qid);
+}
+
 export async function getTopicByTitleAction(
   title: string
 ): Promise<Topic | null> {
   return store().getTopicByTitle(title);
 }
 
+/** Whether a record says the same already. No description says nothing about the one on record. */
+const isOnRecord = ({ title, description }: Topic, record: Topic) =>
+  title === record.title &&
+  (!description || description === record.description);
+
+/**
+ * Make a topic's record, or bring its title and short description up to date. Both are Wikipedia's: what the
+ * browser sends only says that there is something to save, and which article to ask about.
+ *
+ * A topic that is on record comes back as it is, and Wikipedia is asked afterwards, because whoever is saving a note
+ * must not wait for a title. The record stays when Wikipedia doesn't answer, or knows another article under that
+ * title. A new topic waits for the answer, and isn't made without one.
+ */
 export async function upsertTopicAction(topic: Topic): Promise<Topic> {
   // GATE FIRST (AC7): `upsertTopic` is a write and is the PREREQUISITE of `addClip` in the
   // contribute flow (a logged-out user must not create a topic-as-a-side-effect-of-adding).
   // An unauthenticated call is rejected before any validation or DB touch.
   const { contributorId } = await requireContributor();
-  // LIMIT SECOND (issue #57 / D5a — the gate→limit→write contract): reject + write nothing if this
-  // identity is over its per-window cap (AC2). The check is a pure read with no side effect; the
-  // event is recorded after the write lands. One shared per-identity budget across all kinds.
-  const db = getDb();
-  await checkWriteRateLimit(db, contributorId);
-  const valid = validateTopicInput(topic);
-  const result = await store().upsertTopic(valid);
-  await recordWriteEvent(db, contributorId, "upsert");
-  return result;
+  const sent = validateTopicInput(topic);
+  // LIMIT (issue #57 / D5a — the gate→limit→write contract): reject + write nothing if this
+  // identity is over its per-window cap (AC2). One shared per-identity budget across all kinds. Counted in the
+  // same step, whatever comes of it, so the limit bounds the questions to Wikipedia too.
+  await claimWrite(getDb(), contributorId, "upsert");
+  const onRecord = await store().getTopic(sent.qid);
+  if (!onRecord) return store().upsertTopic(await topicOnWikipedia(sent));
+  if (!isOnRecord(sent, onRecord))
+    after(async () => {
+      const article = await topicOnWikipedia(sent).catch(() => onRecord);
+      if (!isOnRecord(article, onRecord)) await store().upsertTopic(article);
+    });
+  return onRecord;
 }
 
 // ── "Marked complete" / closed-to-suggestions (issue #159 — a curator-set topic flag) ────────
@@ -335,7 +412,7 @@ export type ClipEditPatch = {
 function pickEditable(patch: ClipEditPatch): ClipEditPatch {
   const out: ClipEditPatch = {};
   if (patch.contextNote !== undefined) {
-    out.contextNote = capText(patch.contextNote, "contextNote");
+    out.contextNote = needText(patch.contextNote, "contextNote");
   }
   if (patch.stance !== undefined) {
     if (!STANCES.has(patch.stance)) {
@@ -748,8 +825,31 @@ export async function recordDismissalAction(input: {
   // pure-read check, the event recorded after the dismissal lands.
   const db = getDb();
   await checkWriteRateLimit(db, contributorId);
-  await store().recordDismissal(input, contributorId);
+  await store().recordDismissal(validateSuggestion(input), contributorId);
   await recordWriteEvent(db, contributorId, "dismiss");
+}
+
+/**
+ * Undo a "Not relevant" (docs/TOPIC_PAGE_DESIGN.md, "Status message"). The gate→limit→write contract of
+ * every other counted write applies: an anonymous or expired caller is rejected before any DB touch, and
+ * an over-cap caller changes nothing. The store removes the record only where it belongs to the signed-in
+ * contributor alone, so one person can never bring back what another hid. Resolves `false` when the
+ * candidate stays hidden.
+ */
+export async function undoDismissalAction(input: {
+  topicQid: string;
+  platform: string;
+  videoId: string;
+}): Promise<boolean> {
+  const { contributorId } = await requireContributor();
+  const db = getDb();
+  await checkWriteRateLimit(db, contributorId);
+  const restored = await store().undoDismissal(
+    validateSuggestion(input),
+    contributorId
+  );
+  await recordWriteEvent(db, contributorId, "undismiss");
+  return restored;
 }
 
 export async function dismissedKeysAction(topicQid: string): Promise<string[]> {

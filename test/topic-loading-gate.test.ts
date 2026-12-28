@@ -1,17 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
+  hasNoVideos,
+  isSuggestionSearchPending,
   shouldShowCandidatesLoadingLine,
-  shouldShowEmptySuggestions,
+  showsGeneralBand,
   type CandidatesLoadingLineInput,
-  type EmptySuggestionsInput,
+  type GeneralBandInput,
+  type PlusSideInput,
 } from "@/app/topic/loading-state";
 
 // The single load-bearing gate for the misleading-empty bug (#146, topic-loading-states §4).
-// The settled-empty (b) "no suggestions" line renders ONLY when the plus side has GENUINELY
-// settled empty — never during load, never as a consequence of an article error (AC1, AC2).
+// "No videos yet" is said ONLY when the plus side has GENUINELY settled empty — never during load,
+// never as a consequence of an article error (AC1, AC2).
 
 /** A genuinely-settled-empty plus side: the ONE input that returns true. */
-const settledEmpty: EmptySuggestionsInput = {
+const settledEmpty: PlusSideInput = {
   storeReady: true,
   storeError: false,
   candidatesLoading: false,
@@ -20,44 +23,44 @@ const settledEmpty: EmptySuggestionsInput = {
   generalCandidatesCount: 0,
 };
 
-describe("shouldShowEmptySuggestions (the §4 gate)", () => {
-  it("shows the empty line only when the plus side has genuinely settled empty (b)", () => {
-    expect(shouldShowEmptySuggestions(settledEmpty)).toBe(true);
+describe("hasNoVideos (the §4 gate)", () => {
+  it("is true only when the plus side has genuinely settled empty (b)", () => {
+    expect(hasNoVideos(settledEmpty)).toBe(true);
   });
 
-  it("AC1: never shows while the store is still loading", () => {
+  it("AC1: is false while the store is still loading", () => {
     expect(
-      shouldShowEmptySuggestions({ ...settledEmpty, storeReady: false })
+      hasNoVideos({ ...settledEmpty, storeReady: false })
     ).toBe(false);
   });
 
-  it("AC1: never shows while the candidate search is still loading", () => {
+  it("AC1: is false while suggestions may still arrive", () => {
     expect(
-      shouldShowEmptySuggestions({ ...settledEmpty, candidatesLoading: true })
+      hasNoVideos({ ...settledEmpty, candidatesLoading: true })
     ).toBe(false);
   });
 
-  it("AC2: never shows when the store read errored (the rail shows its own floor)", () => {
+  it("AC2: is false when the store read errored (the overview card says so instead)", () => {
     expect(
-      shouldShowEmptySuggestions({ ...settledEmpty, storeError: true })
+      hasNoVideos({ ...settledEmpty, storeError: true })
     ).toBe(false);
   });
 
-  it("does not show when there are curated clips (reads as fully-curated, not empty)", () => {
+  it("is false when there are curated clips (reads as fully-curated, not empty)", () => {
     expect(
-      shouldShowEmptySuggestions({ ...settledEmpty, hasCurated: true })
+      hasNoVideos({ ...settledEmpty, hasCurated: true })
     ).toBe(false);
   });
 
-  it("does not show when section candidates remain", () => {
+  it("is false when section candidates remain", () => {
     expect(
-      shouldShowEmptySuggestions({ ...settledEmpty, sectionCandidatesCount: 2 })
+      hasNoVideos({ ...settledEmpty, sectionCandidatesCount: 2 })
     ).toBe(false);
   });
 
-  it("does not show when general candidates remain", () => {
+  it("is false when general candidates remain", () => {
     expect(
-      shouldShowEmptySuggestions({ ...settledEmpty, generalCandidatesCount: 3 })
+      hasNoVideos({ ...settledEmpty, generalCandidatesCount: 3 })
     ).toBe(false);
   });
 
@@ -65,7 +68,7 @@ describe("shouldShowEmptySuggestions (the §4 gate)", () => {
     // The input shape carries NO fetchState: the gate cannot depend on the article succeeding,
     // and an article error cannot, on its own, surface this copy. The same settled-empty input
     // is the plus side's own honest state whether the article is ready, loading, or errored.
-    expect(shouldShowEmptySuggestions(settledEmpty)).toBe(true);
+    expect(hasNoVideos(settledEmpty)).toBe(true);
     expect("fetchState" in settledEmpty).toBe(false);
   });
 });
@@ -111,5 +114,68 @@ describe("shouldShowCandidatesLoadingLine (§4 row 7)", () => {
         sectionCandidatesCount: 2,
       })
     ).toBe(false);
+  });
+});
+
+// A search needs the article's sections, so it starts after the article arrives. The topic's own videos
+// are usually in before that, and a zero counted then isn't an answer.
+describe("isSuggestionSearchPending", () => {
+  it("is pending from before the search starts until it comes back", () => {
+    const search = { enabled: true, searched: false } as const;
+    expect(isSuggestionSearchPending({ ...search, article: "loading" })).toBe(true);
+    expect(isSuggestionSearchPending({ ...search, article: "ready" })).toBe(true);
+    expect(
+      isSuggestionSearchPending({ enabled: true, article: "ready", searched: true })
+    ).toBe(false);
+  });
+
+  it("is never pending when no search will run: no source, or no article", () => {
+    expect(
+      isSuggestionSearchPending({ enabled: false, article: "ready", searched: false })
+    ).toBe(false);
+    expect(
+      isSuggestionSearchPending({ enabled: true, article: "error", searched: false })
+    ).toBe(false);
+  });
+});
+
+describe("showsGeneralBand", () => {
+  /** A topic with nothing on it, read by someone signed out. */
+  const reader: GeneralBandInput = {
+    ...settledEmpty,
+    generalClipsCount: 0,
+    suppressed: false,
+    signedIn: false,
+  };
+  /** Every video belongs to a section. */
+  const sectionsOnly = { ...reader, hasCurated: true };
+
+  it("shows for a general video, a general suggestion, a search still running, and an empty topic", () => {
+    expect(
+      showsGeneralBand({ ...reader, hasCurated: true, generalClipsCount: 1 })
+    ).toBe(true);
+    expect(showsGeneralBand({ ...reader, generalCandidatesCount: 1 })).toBe(true);
+    expect(showsGeneralBand({ ...sectionsOnly, candidatesLoading: true })).toBe(true);
+    expect(showsGeneralBand(reader)).toBe(true);
+  });
+
+  it("with only section videos, shows for a curator (to add one) and not for a reader", () => {
+    expect(showsGeneralBand(sectionsOnly)).toBe(false);
+    expect(showsGeneralBand({ ...sectionsOnly, signedIn: true })).toBe(true);
+  });
+
+  it("doesn't show before the read settles, or when it failed", () => {
+    expect(showsGeneralBand({ ...reader, storeReady: false })).toBe(false);
+    expect(showsGeneralBand({ ...reader, storeError: true, signedIn: true })).toBe(
+      false
+    );
+  });
+
+  it("on a completed topic, shows only for a general video", () => {
+    const complete = { ...reader, suppressed: true, signedIn: true };
+    expect(showsGeneralBand(complete)).toBe(false);
+    expect(
+      showsGeneralBand({ ...complete, hasCurated: true, generalClipsCount: 1 })
+    ).toBe(true);
   });
 });

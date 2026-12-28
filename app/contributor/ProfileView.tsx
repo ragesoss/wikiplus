@@ -2,22 +2,34 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
+import { LoadFailure } from "@/components/chrome/LoadFailure";
 import { SiteFooter } from "@/components/chrome/SiteFooter";
+import { focusMainContent, MAIN_CONTENT_ID } from "@/components/chrome/SkipLink";
 import { AuthControl } from "@/components/auth/AuthControl";
 import { SiteHeader } from "@/components/header/SiteHeader";
-import { useRequireLogin } from "@/components/auth/useRequireLogin";
 import { DeleteConfirmDialog } from "@/components/topic/DeleteConfirmDialog";
 import { EditModal } from "@/components/topic/EditModal";
 import { PlayerModal } from "@/components/topic/PlayerModal";
+import { StatusMessage } from "@/components/topic/StatusMessage";
 import { ProfileClipRow } from "@/components/profile/ProfileClipRow";
 import type { ClipEditFormPatch } from "@/components/topic/curate-clip";
 import type { SubmitOutcome } from "@/components/topic/useCurateSubmit";
-import { isAuthRequired, isRateLimited } from "@/lib/auth/auth-error";
+import {
+  lostChanges,
+  quoted,
+  useSaveReport,
+} from "@/components/topic/useSaveReport";
 import { store } from "@/lib/data";
 import type { Clip, ContributorClip, PublicContributor } from "@/lib/data/types";
 import { pluralize } from "@/lib/format";
+import { planFocusAfterRemoving } from "@/lib/ui/cards";
+import { nameInitial } from "@/lib/ui/nameInitial";
+import { topWindow } from "@/lib/ui/openWindows";
+import { useDocumentTitle } from "@/lib/ui/useDocumentTitle";
+import { useFocusRescue } from "@/lib/ui/useFocusRescue";
+import { useReadingHeight } from "@/lib/ui/useReadingPlace";
 import { slugToTitle } from "@/lib/wiki/topicRoute";
 
 // The public contributor profile (issue #54 / D3, AC1–AC7). A client view (paralleling TopicView)
@@ -25,7 +37,8 @@ import { slugToTitle } from "@/lib/wiki/topicRoute";
 // contributor's curated clips through the seam — ANONYMOUS, no login (AC1/AC2) — and renders ONE
 // of four states (design §3):
 //   - loading   → a neutral skeleton (never a "not found" flash, §3.5)
-//   - not-found → "No such contributor" (unknown username OR the `@prototype` stub — AC3/AC4)
+//   - not-found → "No such contributor" (unknown username OR the `@prototype` stub — AC3/AC4); a
+//     FAILED read is a different thing and says so, with a "Try again"
 //   - empty     → the identity header + an "hasn't curated any clips yet" line (real, zero clips)
 //   - populated → the identity header + the curated-clip list with topic context
 //
@@ -52,18 +65,30 @@ export function ProfileView() {
   // decide owner framing + the owner affordance, the SAME compare D2 uses; never the security gate.
   const { data: session } = useSession();
   const myContributorId = session?.user?.contributorId;
-  // Expired-session gate for the owner Edit/Delete writes (mirrors TopicView).
-  const { showExpiredGate, gateElement } = useRequireLogin();
 
   const [state, setState] = useState<State>("loading");
   const [profile, setProfile] = useState<PublicContributor | null>(null);
   const [clips, setClips] = useState<ContributorClip[]>([]);
   const [readError, setReadError] = useState(false);
+  // Each "Try again" on a failed read re-runs it.
+  const [attempt, setAttempt] = useState(0);
+
+  // The tab carries the name as its owner spells it, once it is known (the address writes a space as
+  // "_"). Until then the server's title, taken from the address, stands.
+  useDocumentTitle(profile?.username ?? null);
+
+  useReadingHeight(state !== "loading");
 
   // Modal state — the same shape TopicView uses for the owner Edit/Delete, plus the player.
   const [player, setPlayer] = useState<Clip | null>(null);
   const [editClip, setEditClip] = useState<ContributorClip | null>(null);
   const [deleteFor, setDeleteFor] = useState<ContributorClip | null>(null);
+
+  // Editing and deleting answer the way they do on a topic page, in the same words.
+  const { message, show, close, failedSave, gateElement } = useSaveReport(
+    editClip !== null
+  );
+  const rescueFocus = useFocusRescue();
 
   // ── Resolve the profile + its clips (anonymous reads through the seam). ──
   useEffect(() => {
@@ -91,8 +116,9 @@ export function ProfileView() {
         setClips(cl);
         setState(cl.length > 0 ? "populated" : "empty");
       } catch {
-        // A read failure (DB down) must not crash to a blank page; surface an honest line but
-        // keep a coherent profile shell. Degrade to not-found-shaped read error (rare).
+        // A read failure (DB down) must not crash to a blank page: the shell stays, and says the
+        // PROFILE couldn't be loaded. That is not the same as "no such contributor", which would be
+        // a claim about a person that we haven't checked.
         if (alive) {
           setReadError(true);
           setState("notfound");
@@ -102,7 +128,7 @@ export function ProfileView() {
     return () => {
       alive = false;
     };
-  }, [username]);
+  }, [username, attempt]);
 
   // Owner = the signed-in viewer is THIS profile's owner (Decision 2 / §7.3). Same id-based
   // compare the server gate uses (no username-collision corner case). Drives the framing + the
@@ -112,24 +138,24 @@ export function ProfileView() {
     profile !== null &&
     myContributorId === profile.id;
 
-  // ── Post-delete focus anchor (design §9.4): the profile has no General band, so move focus to
-  // the list `<h2>` (a focusListHeading() analog of TopicView's focusBandHeading()). The heading
-  // is always present — even when the last clip's delete flips the list to the empty state. ──
+  // ── The focus anchor of this page (design §9.4): the list's `<h2>`, an analog of TopicView's
+  // focusBandHeading(). It is always present — even when the last clip's delete flips the list to the
+  // empty state. ──
   const focusListHeading = useCallback(() => {
-    if (typeof document === "undefined") return;
     const heading = document.querySelector<HTMLElement>("#profile-list-heading");
     heading?.setAttribute("tabindex", "-1");
-    heading?.focus();
+    heading?.focus({ preventScroll: true });
   }, []);
 
   // Owner Edit — reuses D2's EditModal + the auth-gated updateClipAction via the seam, then
-  // replaces the clip in place (no reload). The card is not removed → focus returns to the Edit
-  // trigger (ModalShell prevActive). Mirrors TopicView.onEditSubmit. A section change re-anchors
+  // replaces the clip in place (no reload). The row stays, so the focus goes back to its Edit button.
+  // Mirrors TopicView.onEditSubmit. A section change re-anchors
   // the clip's "On <Topic> · …" line in place (the row re-renders from the updated object).
   const onEditSubmit = useCallback(
     (patch: ClipEditFormPatch, agreed: boolean): Promise<SubmitOutcome> => {
       const target = editClip;
       if (!target) return Promise.resolve<SubmitOutcome>({ outcome: "added" });
+      const from = topWindow();
       return (async () => {
         try {
           const updated = await store.updateClip(target.id, patch, undefined, agreed);
@@ -140,56 +166,48 @@ export function ProfileView() {
               c.id === updated.id ? { ...updated, topicTitle: c.topicTitle } : c
             )
           );
+          show({ kind: "done", text: "Saved. Your changes are live." });
           return { outcome: "added" } satisfies SubmitOutcome;
         } catch (err) {
-          if (isAuthRequired(err)) {
-            showExpiredGate();
-            return { outcome: "expired" } satisfies SubmitOutcome;
-          }
-          // D5a §5.3: a rate-limited edit keeps the modal open with the calm limit notice.
-          if (isRateLimited(err)) {
-            return { outcome: "limited" } satisfies SubmitOutcome;
-          }
-          throw err;
+          return failedSave(
+            err,
+            from,
+            `Couldn't save your changes to ${quoted(target.caption)}.`,
+            lostChanges(target.caption)
+          );
         }
       })();
     },
-    [editClip, showExpiredGate]
+    [editClip, show, failedSave]
   );
 
   // Owner Delete — reuses D2's DeleteConfirmDialog + the auth-gated deleteClipAction, then removes
-  // the clip (no reload; the last clip flips populated→empty via the state derive below) and moves
-  // focus to the list heading (§9.4) after the shell's prevActive (rAF, the TopicView pattern).
+  // the clip (no reload; the last clip flips populated→empty via the state derive below). The row leaves
+  // with its Delete button, so the focus moves to the next row, as it does in a topic page's lists.
   const onDeleteConfirm = useCallback((): Promise<SubmitOutcome> => {
     const target = deleteFor;
     if (!target) return Promise.resolve<SubmitOutcome>({ outcome: "added" });
+    const from = topWindow();
     return (async () => {
       try {
         await store.deleteClip(target.id);
+        rescueFocus(planFocusAfterRemoving(target.id, focusListHeading), from);
         setClips((prev) => {
           const next = prev.filter((c) => c.id !== target.id);
           setState(next.length > 0 ? "populated" : "empty");
           return next;
         });
-        if (typeof requestAnimationFrame !== "undefined") {
-          requestAnimationFrame(() => focusListHeading());
-        } else {
-          focusListHeading();
-        }
+        show({ kind: "done", text: "Deleted. Your curation is off this topic." });
         return { outcome: "added" } satisfies SubmitOutcome;
       } catch (err) {
-        if (isAuthRequired(err)) {
-          showExpiredGate();
-          return { outcome: "expired" } satisfies SubmitOutcome;
-        }
-        // D5a §5.3: a rate-limited delete keeps the confirm dialog open with the calm limit notice.
-        if (isRateLimited(err)) {
-          return { outcome: "limited" } satisfies SubmitOutcome;
-        }
-        throw err;
+        return failedSave(
+          err,
+          from,
+          `Couldn't delete ${quoted(target.caption)} — please try again.`
+        );
       }
     })();
-  }, [deleteFor, focusListHeading, showExpiredGate]);
+  }, [deleteFor, rescueFocus, focusListHeading, show, failedSave]);
 
   // The Edit modal needs the topic's section list to populate its section <select>. On the
   // profile we don't have the article's sections; pass the clip's own section as the single known
@@ -204,12 +222,31 @@ export function ProfileView() {
   return (
     <>
       <ProfileHeader />
-      <main className="mx-auto max-w-[760px] px-5 py-8">
+      <main
+        id={MAIN_CONTENT_ID}
+        tabIndex={-1}
+        className="mx-auto max-w-[760px] px-5 py-8"
+      >
         {state === "loading" && <ProfileSkeleton />}
-        {state === "notfound" && <NotFoundBody readError={readError} />}
+        {state === "notfound" &&
+          (readError ? (
+            <ReadErrorBody
+              onRetry={() => {
+                focusMainContent();
+                setAttempt((n) => n + 1);
+              }}
+            />
+          ) : (
+            <NotFoundBody />
+          ))}
         {(state === "empty" || state === "populated") && profile && (
           <>
             <IdentityHeader profile={profile} isOwner={isOwner} />
+            <StatusMessage
+              message={message}
+              onClose={close}
+              onFocusLost={focusListHeading}
+            />
             <h2
               id="profile-list-heading"
               className="plus-disp mt-7 text-xl font-bold text-ink-plus"
@@ -220,11 +257,21 @@ export function ProfileView() {
               </span>
             </h2>
             {state === "empty" ? (
-              <p className="py-10 text-center text-sm text-ink2">
-                {isOwner
-                  ? "You haven't curated any clips yet."
-                  : `${profile.username} hasn't curated any clips yet.`}
-              </p>
+              <div className="py-10 text-center text-sm text-ink2">
+                <p>
+                  {isOwner
+                    ? "You haven't curated any clips yet."
+                    : `${profile.username} hasn't curated any clips yet.`}
+                </p>
+                {isOwner && (
+                  <Link
+                    href="/"
+                    className="mt-1 inline-flex min-h-[44px] items-center font-bold text-link hover:underline"
+                  >
+                    Find a topic to curate
+                  </Link>
+                )}
+              </div>
             ) : (
               <ul role="list" className="mt-4 space-y-4">
                 {clips.map((clip) => (
@@ -292,7 +339,7 @@ function IdentityHeader({
   profile: PublicContributor;
   isOwner: boolean;
 }) {
-  const initial = profile.username.slice(0, 1).toUpperCase();
+  const initial = nameInitial(profile.username);
   return (
     <header className="flex items-center gap-4">
       {profile.avatarUrl ? (
@@ -322,7 +369,7 @@ function IdentityHeader({
             Your public profile
           </p>
         )}
-        <h1 className="plus-disp truncate text-3xl font-bold text-ink-plus">
+        <h1 className="plus-disp text-3xl font-bold text-ink-plus">
           {profile.username}
         </h1>
         <p className="text-sm text-muted">Curator on wiki+</p>
@@ -333,20 +380,33 @@ function IdentityHeader({
 
 // ── §3.4 not-found (unknown username OR `@prototype`, AC3/AC4). Same body for both — the stub is
 // not profiled, not explained (Decision 4): a clear, calm page, never a 500 / blank / stack trace.
-function NotFoundBody({ readError }: { readError: boolean }) {
+function NotFoundBody() {
   return (
     <div className="py-10">
       <h1 className="plus-disp text-2xl font-bold text-ink-plus">No such contributor</h1>
       <p className="mt-2 text-sm text-ink2">
-        {readError
-          ? "Couldn't load that contributor right now — please try again."
-          : "We couldn't find a contributor with that username."}
+        We couldn&apos;t find a contributor with that username.
       </p>
       <p className="mt-3 text-sm">
         <Link href="/" className="text-link underline">
           Back home
         </Link>
       </p>
+    </div>
+  );
+}
+
+/** The profile couldn't be read: its own headline, and a way to try again without a reload. */
+function ReadErrorBody({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="py-10">
+      <h1 className="plus-disp mb-2 text-2xl font-bold text-ink-plus">
+        Couldn&apos;t load this profile
+      </h1>
+      <LoadFailure
+        message="Something went wrong loading this contributor's curations."
+        onRetry={onRetry}
+      />
     </div>
   );
 }

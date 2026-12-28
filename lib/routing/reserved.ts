@@ -25,7 +25,12 @@ import { BASE_PATH, slugToTitle, topicHref } from "@/lib/wiki/topicRoute";
  * policy above; enforced by AC8's test). `topic` is included for clarity, though
  * the `/topic` prefix is also caught structurally by the loop guard below.
  */
-export const RESERVED_SEGMENTS = ["topic", "contribute", "_next"] as const;
+export const RESERVED_SEGMENTS = [
+  "topic",
+  "contribute",
+  "login-failed",
+  "_next",
+] as const;
 
 /**
  * Is a single path segment reserved (never a bare Topic title)?

@@ -263,15 +263,14 @@ describe("youtubeApiKey / youtubeSource (AC1, AC15 — env-only key)", () => {
     const SAFELISTED = new Set(["accept", "accept-language", "content-language", "content-type"]);
     for (const name of headerNames) expect(SAFELISTED.has(name)).toBe(true);
   });
-  it("degrades to [] on a non-OK response (quota/error — AC14)", async () => {
+  it("says when YouTube didn't answer, instead of claiming it found nothing (AC14)", async () => {
     vi.stubEnv("NEXT_PUBLIC_YOUTUBE_API_KEY", KEY);
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("quota", { status: 403 }));
-    await expect(youtubeSource.search({ topicQid: QID, topicTitle: "X" })).resolves.toEqual([]);
-  });
-  it("degrades to [] on a network throw (AC14 — never an unhandled throw)", async () => {
-    vi.stubEnv("NEXT_PUBLIC_YOUTUBE_API_KEY", KEY);
-    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("network down"));
-    await expect(youtubeSource.search({ topicQid: QID, topicTitle: "X" })).resolves.toEqual([]);
+    const answer = vi.spyOn(globalThis, "fetch");
+    const search = () => youtubeSource.search({ topicQid: QID, topicTitle: "X" });
+    answer.mockResolvedValueOnce(new Response("quota", { status: 403 }));
+    await expect(search()).rejects.toThrow("403");
+    answer.mockRejectedValueOnce(new Error("network down"));
+    await expect(search()).rejects.toThrow("network down");
   });
 });
 
@@ -394,6 +393,30 @@ describe("suggestCandidates pipeline", () => {
     const out = await suggestCandidates([enabled([])], input);
     expect(out).toEqual([]);
     expect(readCache(QID)).not.toBeNull();
+  });
+
+  const unreachable: CandidateSource = {
+    id: "z",
+    isEnabled: () => true,
+    search: async () => {
+      throw new Error("quota");
+    },
+  };
+
+  it("fails when no source answered, and searches again on the next visit", async () => {
+    await expect(suggestCandidates([unreachable, disabled], input)).rejects.toThrow("quota");
+    expect(readCache(QID)).toBeNull();
+    const found = await suggestCandidates([enabled([raw("v1", "Respiration overview")])], input);
+    expect(found!.map((c) => c.id)).toEqual(["cand_youtube_v1"]);
+  });
+
+  it("shows what one source found when another didn't answer, but doesn't remember it as complete", async () => {
+    const found = await suggestCandidates(
+      [enabled([raw("v1", "Respiration overview")]), unreachable],
+      input
+    );
+    expect(found!.map((c) => c.id)).toEqual(["cand_youtube_v1"]);
+    expect(readCache(QID)).toBeNull();
   });
 
   // F1 (HIGH/BLOCKER): the warm-cache read must re-apply the dismissed + curated filter,

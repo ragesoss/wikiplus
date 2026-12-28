@@ -17,6 +17,7 @@ vi.mock("next-auth/react", () => ({
   useSession: () => sessionState,
   signIn: (...a: unknown[]) => signIn(...a),
   signOut: (...a: unknown[]) => signOut(...a),
+  getCsrfToken: async () => "a-token",
   SessionProvider: ({ children }: { children: unknown }) => children,
 }));
 
@@ -127,7 +128,8 @@ describe("AuthControl — signed-in (AC2 / AC5)", () => {
   // menu-button), so the sign-out path is testable without a running app. This closes the
   // gap: opening the menu and activating "Sign out" must call signOut({ callbackUrl: "/" })
   // — the call that clears the session and returns the UI to the anonymous state (AC5).
-  it("opening the menu and activating 'Sign out' calls signOut({ callbackUrl: '/' }) (AC5)", async () => {
+  it("opening the menu and activating 'Sign out' calls signOut({ callbackUrl: '/' }) and goes there (AC5)", async () => {
+    signOut.mockResolvedValue({ url: "http://localhost/" });
     render(<AuthControl variant="home" />);
     const trigger = screen.getByRole("button", { name: "Account: Ragesoss" });
     // Keyboard-open the menu-button (WAI-ARIA: Enter opens), then click the item.
@@ -135,8 +137,9 @@ describe("AuthControl — signed-in (AC2 / AC5)", () => {
     const item = await screen.findByText("Sign out");
     fireEvent.click(item);
     await waitFor(() =>
-      expect(signOut).toHaveBeenCalledWith({ callbackUrl: "/" })
+      expect(signOut).toHaveBeenCalledWith({ callbackUrl: "/", redirect: false })
     );
+    expect(window.location.href).toBe("http://localhost/");
   });
 
   // D3 (issue #54, AC5): the SignedIn menu offers "My curations" → the viewer's OWN profile.
@@ -197,16 +200,17 @@ describe("LoginPromptPanel — the /contribute gate (AC10 / §5)", () => {
     ).toBeInTheDocument();
   });
 
-  it("surfaces an OAuth-return error notice when one is passed (§4)", () => {
-    render(
-      <LoginPromptPanel
-        title="Log in with Wikipedia to contribute"
-        body="…"
-        error="Login cancelled. You can try again whenever you're ready."
-      />
+  it("says so above the button when the request for Wikipedia's page gets lost (§4)", async () => {
+    signIn.mockRejectedValue(new TypeError("Failed to fetch"));
+    render(<LoginPromptPanel title="Log in with Wikipedia to contribute" body="…" />);
+    // There from the start, so a screen reader hears what comes up in it.
+    const notice = screen.getByRole("status");
+    expect(notice).toBeEmptyDOMElement();
+    const button = screen.getByRole("button", { name: /log in with wikipedia/i });
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(notice).toHaveTextContent("Couldn't sign in just now — please try again.")
     );
-    expect(
-      screen.getByText("Login cancelled. You can try again whenever you're ready.")
-    ).toBeInTheDocument();
+    expect(button).toBeEnabled();
   });
 });

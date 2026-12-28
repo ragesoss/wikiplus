@@ -108,7 +108,7 @@ is painful.
 Keyed on stable identifiers, normalized, minimal. Implemented in `lib/db/schema.ts` (Drizzle
 migrations in `drizzle/`); see *Persistence — Drizzle/Postgres behind a server data-access boundary*
 below for the as-built shape. Two deliberate deltas from the forward-looking model below: **`topic`
-has no `article_index`** (the server never fetches Wikipedia — that cache belongs to the deferred
+has no `article_index`** (the server fetches no article text — that cache belongs to the deferred
 production read-path), and the **`clip` fields are the app's current `Clip` type**
 (`lib/data/types.ts`) — `embed_meta`/`timestamp_seconds` are not carried, and `section_anchor` is
 stored as the `section_slug` + `section_label` pair. The `account` table is Auth.js-adapter-shaped,
@@ -267,7 +267,8 @@ curated before sign-in existed. See *Authentication & identity*.
     | `dismiss` | `edit` | `delete` | `topic-complete` | `hero` | `watch` | …), `created_at`
   - **`index(contributor_id, created_at)`** — supports the hot window check
     `COUNT(... WHERE contributor_id = ? AND created_at > now() - W)`. One row per **successful**
-    counted gated write; the per-identity cap (default **N=60 / W=60s**, env-overridable) is enforced
+    counted gated write (saving a topic: per attempt); the per-identity cap (default **N=60 / W=60s**,
+    env-overridable) is enforced
     in `lib/server/actions.ts` AFTER the auth gate, BEFORE the write (over cap → `RateLimitedError`,
     writes nothing). **One shared per-identity budget** across all kinds (`kind` carried so a future
     per-action split needs no migration). **Postgres-backed, NOT Redis** (Redis stays reserved for
@@ -403,7 +404,7 @@ presentational branch in the browser).
 
 **Selection mechanism.** The skin is driven from the UI by an in-app **skin toggle**
 (`components/chrome/FooterSkinToggle.tsx`), a binary `light ↔ zine-dark` control in **`SiteFooter`**
-(alongside the "About your data" link), reachable on both auth states without requiring an account. It
+(at the end of its row of links), reachable on both auth states without requiring an account. It
 is a quiet text+icon button (not a bordered chip), using `text-link` color and the site focus ring to
 match the footer's affordance language. The Topic page carries no footer and therefore no toggle;
 readers on Topic rely on the preference persisted from any other page. One action, one resolved-skin
@@ -451,6 +452,13 @@ Topics are created on demand, so users need to *reach* uncurated ones. A search 
 query to a Wikipedia article (MediaWiki `opensearch`/search API) → wiki+ topic (title→QID,
 created on visit); internal wikilinks (above) are the other main path. This is what makes the
 empty state matter — most arrivals land on an uncurated topic and are invited to curate it.
+
+**Reading isn't editing.** Opening a topic writes at most one thing: its `topic` row, when somebody
+signed in opens a topic that has none, or whose stored title or short description differs from the
+article's. The page waits for both the article and the topic's own data before it decides, and a
+signed-out reader sends nothing. `upsertTopic` without a description leaves the one on record alone. Every
+save on the page first makes sure the row exists (`ensureTopic` in `TopicView`), because a dismissal or a
+watch against a missing row is dropped without an error.
 
 **Navbar topic search** (`components/search/TopicSearch.tsx` + `lib/wiki/suggest.ts`): typeahead
 suggestions come from Wikipedia's REST title-completion endpoint
@@ -598,7 +606,7 @@ video text); (b) the **distinct-keyword overlap scoring + deterministic tie-brea
 `matching.ts`, *generalized* to "score a query token-set against a candidate token-set"; (c) the
 **`matchReason` copy discipline** (name a keyword, never assert quality) with new article-side strings;
 and (d) the **pluggable-source shape** (`CandidateSource`/`RawCandidate` in `types.ts`) mirrored as a
-new `ArticleCandidateSource` plus the pipeline's **cache-with-TTL / no-key / silent-degrade posture**.
+new `ArticleCandidateSource` plus the pipeline's **cache-with-TTL / no-key / no-answer posture**.
 *Not* reused: the YouTube source (`youtube.ts`) and the section-placement logic (`placeCandidates()`),
 both specific to the topic→candidate direction. **Implementation is deferred;** only the architecture
 direction + the reuse boundary are committed here (see the v2 design spec §5 for the full REUSE/NEW
@@ -656,10 +664,19 @@ later.
   (no per-read role query). That claim drives only the **off-read-path reviewer affordances** (which
   clips show Hold/Approve); the **write boundary re-resolves the role server-side**, so the claim
   never authorizes a write — it is the affordance layer, not the gate.
-- **Reading is anonymous; contributing requires login.** The three persisted write Server
-  Actions — `addClipAction`, `upsertTopicAction`, `recordDismissalAction` — are **auth-gated at
-  the boundary** (`lib/auth/require-session.ts` `requireContributor()` throws `AuthRequiredError`
-  when there is no session; the gate is in the Server Action, not only a hidden button). A gated
+- **A login that doesn't work comes back to its page.** Every such end leads to
+  `app/login-failed/route.ts` (`pages` in `lib/auth/config.ts`), never to a page of Auth.js. The route
+  redirects to the page the login was started from: the one the reader comes straight from (the `Referer`, unless
+  the way led through Wikipedia), or else the one Auth.js has kept in its `callback-url` cookie. It uses **only
+  the path** of that address (`pageToReturnTo`, `lib/auth/login-failure.ts`), so it can't lead to another
+  site. What happened travels as one word in a cookie that lasts a minute, and `components/auth/LoginFailed.tsx`
+  reads and deletes it. It is not in the address, because the reader's spot on a page is restored only at the
+  exact address they left. What the reader is told: TOPIC_PAGE_DESIGN, *When a login doesn't work*.
+- **Reading is anonymous; contributing requires login.** Every write Server Action —
+  `addClipAction`, `upsertTopicAction`, `recordDismissalAction`, `undoDismissalAction`, and the rest —
+  is **auth-gated at the boundary** (`lib/auth/require-session.ts` `requireContributor()` throws
+  `AuthRequiredError` when there is no session; the gate is in the Server Action, not only a hidden
+  button). A gated
   write attributes to the **real signed-in contributor** (`clip.curatorId` + `clip.curatedBy` = the
   Wikimedia username; dismissal `contributorId`).
 - **Identity model:** the trust anchor is the **account identity** `(provider,
@@ -729,16 +746,18 @@ contract). This section is the durable record of the canonical wording + where i
   no fetch) so it has **no loading / empty / error states and always renders** (a data notice that
   could fail to load would undermine the trust it exists to build). It is **anonymous-reachable**
   (no auth gate, like topic/profile reads), so the gate's link to it is readable **before** sign-in.
-  Single centered `max-w-[640px]` reading column; one `<h1>` + three sequential `<h2>`s; AA contrast,
+  Single centered `max-w-[640px]` reading column; one `<h1>` + four sequential `<h2>`s; AA contrast,
   focus-visible links, text-labeled (never color, never gold).
 - **Three links into that one surface** (so the wording can't drift):
   1. **`SiteFooter`** (`components/chrome/SiteFooter.tsx`) — the **primary persistent,
      signed-out-reachable** home for the link, a `<footer>` (contentinfo) landmark in normal flow on
-     **home** (`app/page.tsx`), **contribute** (`app/contribute/page.tsx`), and the **contributor
-     profile** (`app/contributor/ProfileView.tsx`). One required link: "About your data" → `/about/data`.
+     **home** (`app/page.tsx`), **about** (`app/about`), **contribute** (`app/contribute/page.tsx`), and
+     the **contributor profile** (`app/contributor/ProfileView.tsx`). Its row is Recent curations → How
+     it works → About your data → the skin toggle. "About your data" → `/about/data` is required.
   2. **The account menu** — one `DropdownMenu.Item` "About your data" → `/about/data` in
-     `AuthControl`'s `SignedIn` dropdown (ordered: My curations → About your data → divider → Sign
-     out). Signed-in-only; it is the **supplement** that reaches the notice from the **Topic page**
+     `AuthControl`'s `SignedIn` dropdown (ordered: My curations → My watchlist → Recent curations →
+     About your data → divider → Sign out). Signed-in-only; it is the **supplement** that reaches the
+     notice from the **Topic page**
      (whose full-bleed split-header carries no footer — a deliberate, recorded omission, covered by
      this menu item + the on-Topic Wikipedia attribution below).
   3. **The sign-in gate disclosure** — `AUTH_COPY.dataNotice` (`lib/auth/microcopy.ts`) rendered
@@ -752,14 +771,19 @@ contract). This section is the durable record of the canonical wording + where i
     is never shown. Reading needs no login and stores no identity."**; link label **"About your
     data"**.
   - **`/about/data` page**: H1 "About your data"; an intro framing it as a prototype, **not** a legal
-    policy, with no export/deletion requests; H2 "Reading is anonymous"; H2 "What logging in and
-    contributing stores" (three plain-language bullets — **a link to your Wikimedia account** /
-    **a session cookie** / **your curation contributions** — the moderator flag, votes, dismissals,
-    and write-event ledger folded into "the curation actions you take… and any reviewer role you may
-    be granted", no table names); H2 "What's public, and what's never shown" (email is **never
-    displayed anywhere on wiki+**); a closing line deferring upstream-account questions to Wikimedia's
-    own policy; a "← Back to wiki+" link to `/`. The full verbatim text lives in
-    `app/about/data/page.tsx` and `docs/design/privacy-notice.md` §4.2.
+    policy, with no export/deletion requests; H2 "Reading needs no account" (and what Wikipedia, the video
+    sites, and the web server's log see all the same); H2 "What stays in your browser" (four bullets: what you were doing, suggested videos, the look,
+    and the login software's cookies); H2 "What logging in and
+    contributing stores" (four plain-language bullets — **a link to your Wikimedia account** /
+    **a session cookie** / **your curation contributions** / **your watchlist and your choice of light
+    or dark** — the moderator flag, votes, dismissals, and write-event ledger folded into "the curation
+    actions you take… and any reviewer role you may be granted", no table names); H2 "What's public,
+    and what's never shown" (email is **never displayed anywhere on wiki+**; upvotes, ruled-out
+    suggestions, watched topics, and a reviewer role are not on the public page); a closing line
+    deferring upstream-account questions to Wikimedia's own policy; a "← Back to wiki+" link to `/`. The
+    full verbatim text lives in `app/about/data/page.tsx` and `docs/design/privacy-notice.md` §4.2.
+    **The page calls itself the whole picture. Anything new that is stored about a person, on the server or in
+    their browser, goes into both, and so does any other site their browser asks for something.**
 - **Wikimedia email-scope note (the §4.2 hedge):** the Wikimedia provider uses the **default
   identify-only scope** (no scope override — `lib/auth/config.ts`); the `jwt` callback stores
   `account.email` only **if** the provider returns one (`p.email ?? null`). The page wording hedges
@@ -991,9 +1015,9 @@ contract). This section is the durable record of the canonical wording + where i
   - **Per-identity write rate-limiting**, backed by Postgres (NOT Redis): a small **`write_event`**
     ledger table backs a per-`contributor.id` window check wired into every counted gated write in
     `lib/server/actions.ts` (`addClipAction`, `upsertTopicAction`, `toggleUpvoteAction`,
-    `recordDismissalAction`, `updateClipAction`, `deleteClipAction`). After the auth gate and before any
-    persisting write, the action throws `RateLimitedError` (a distinct `name` + the stable
-    `RATE_LIMITED` `code`, client-detected by `isRateLimited` beside `isAuthRequired`) if the identity
+    `recordDismissalAction`, `undoDismissalAction`, `updateClipAction`, `deleteClipAction`). After the
+    auth gate and before any persisting write, the action throws `RateLimitedError` (client-detected by
+    `isRateLimited` beside `isAuthRequired`; see *Errors the browser must recognize*) if the identity
     is over its cap, writing nothing. **Default cap N=60 writes / W=60s** (env-overridable:
     `WRITE_RATE_LIMIT_MAX`, `WRITE_RATE_LIMIT_WINDOW_SECONDS`; no runtime admin UI), drawn from **one
     shared per-identity budget** (the ledger carries `kind` so a future per-action split needs no
@@ -1054,13 +1078,55 @@ database** on the VPS, so everyone on `wikiplus.video` reads and writes the **sa
   **client affordance** (which clips show Edit/Delete): `rowToClip` surfaces `curatorId` **read-only**
   on the client `Clip`, compared to `session.user.contributorId` in the already-authenticated client
   session (no read-path cost) — a convenience layer that mirrors, but never replaces, the server gate
-  (legacy `@prototype` clips carry no `curatorId` → no affordance to anyone). The three write actions
-  (`addClip`/`upsertTopic`/`recordDismissal`) are **auth-gated** — `requireContributor()` runs at the
-  top of each and rejects an unauthenticated call before any DB write (see *Authentication &
-  identity*). A **minimal input stopgap** sits on the write actions (after the gate) — a free-text
-  **length cap** (`context_note` / `caption` / `title`) and a **closed-set guard** on the curation
-  enums (`stance` / `accuracy_flag` / `platform`), rejecting out-of-vocabulary values before any DB
-  call.
+  (legacy `@prototype` clips carry no `curatorId` → no affordance to anyone). The other write actions
+  (`addClip`/`upsertTopic`/`recordDismissal`/`undoDismissal`) are **auth-gated** — `requireContributor()`
+  runs at the top of each and rejects an unauthenticated call before any DB write (see *Authentication &
+  identity*). `undoDismissal` removes a record only where it belongs to the signed-in contributor, and
+  that check is part of the delete itself, so nobody can bring back what someone else hid. When a second
+  person dismisses the same candidate, its record stops belonging to the first (`contributor_id` becomes
+  null), because by then both of them hid it. A **minimal input stopgap** sits on the write actions (after
+  the gate) — a **length cap** on free text (after a check that it is text), a check that a clip has a note
+  and a title, and a **closed-set guard** on the enums (`stance` / `accuracy_flag` / `platform` /
+  `orientation`), rejecting out-of-vocabulary values before any DB call.
+  A topic record is saved only under a Wikidata ID and only with a title.
+- **A topic is called what Wikipedia calls it** (`lib/server/wikipedia.ts`). A topic's title is on every card and
+  makes its address, and anyone signed in can send a Server Action any title. So the title and the short
+  description a browser sends are only what to look for. When a save would make a topic, or change one of the two,
+  `upsertTopicAction` asks Wikipedia for the article under that title (redirects followed). If the article has the
+  topic's Wikidata ID, its own title and description are saved.
+  - **The question** goes to one fixed address, with the title and nothing about the person. It isn't asked when
+    nothing would change. It ends after 5 seconds. Only an article counts as an answer, not a category or another
+    page outside the articles.
+  - **It counts toward the write limit before it goes out**, unlike any other write, and `claimWrite` counts it in the
+    same step as it checks the limit. So nobody can make the server send requests without end, not even by sending
+    many saves at once.
+  - **A topic on record** comes back as it is, and the question is asked afterwards (`after` from `next/server`): a
+    curation must not wait for a title. Without an answer, or with another article's, the record stays.
+  - **A new topic** waits for the answer and isn't made without one. The error is `NoArticleError` when Wikipedia has
+    no such article, where trying again doesn't help, and any other error when it didn't answer. A browser sends its
+    Server Actions one after another, so the Topic page asks for a record once at a time (`saveRecord` in
+    `app/topic/TopicView.tsx`), and whatever else needs the record waits for that call.
+  - **Ask Wikipedia, not Wikidata.** The Topic page compares the record with the article. Wikidata can still link
+    the article's old title after a rename, and its description is a text of its own.
+  - **Compare short descriptions in plain spaces.** The API and the article's HTML don't space one alike, so both go
+    through `plainDescription` (`lib/wiki/plainDescription.ts`). A difference that stays would be looked up each time
+    somebody signed in opens the topic.
+- **The server decides what a clip plays, shows, and links to** (`lib/embed/clip-media.ts`). Every
+  reader's browser loads a clip's picture with the page and frames its player on a click, and anyone can
+  send a Server Action any value. So the watch link has to lead to a video on the clip's platform, and the
+  player's address comes from that link, never from the browser. So does the picture, except TikTok's,
+  which has to be on one of TikTok's own image domains. A credit link has to be the creator's own page on the
+  platform; the rest of its site doesn't do, because every platform has an address that leads on to any other
+  site. What fails is left out, and the card falls back to its color and an unlinked name. The platform's
+  name on a card comes from `PLATFORM_LABEL`. Values that belong to the seed data (a starting vote count, a
+  date label, color classes) are dropped.
+- **Errors the browser must recognize carry a `digest`.** In a production build Next.js sends the
+  browser none of a Server Action error's `name`, `code`, or `message`. It does send `digest`, and it
+  keeps the one an error already has. So `AuthRequiredError`, `RateLimitedError`, and `NoArticleError` each
+  set their marker as their `digest`, and `isAuthRequired` / `isRateLimited` / `isNoArticle`
+  (`lib/auth/auth-error.ts`) look for it. Give
+  a digest to any new error class that needs its own answer in the browser; without one, readers in
+  production get the generic failure text, while development and tests look fine.
 - **The store.** `DrizzleDataStore` (`lib/db/drizzle-store.ts`) implements the **full** `DataStore`
   interface server-side. `lib/data/index.ts` remains the **single seam / swap point**: it wires the
   client to the boundary (DB ops → Server Actions) and keeps the **one client-side method**,
@@ -1069,16 +1135,22 @@ database** on the VPS, so everyone on `wikiplus.video` reads and writes the **sa
   can never enter the client bundle) and opens the **postgres.js** connection **lazily at first
   query — never at build/import time**. `next build` therefore needs **no** `DATABASE_URL` and the CI
   image build never connects to a DB.
-- **The read / write / client-Wikipedia flow (the central invariant — the server never calls
-  Wikipedia):**
+- **The read / write / client-Wikipedia flow (the central invariant — reading never makes the server
+  call Wikipedia; only saving a topic does):**
   - **Reads (server-DB):** `listTopics`, `listCuratedTopics`, `getTopic`, `getTopicByTitle`,
-    `listClips`, `listClipsByContributor`, `listRecentCurations`, the persisted `dismissedKeys` —
-    Server Actions → `DrizzleDataStore` → Postgres.
+    `getTopicPage`, `listClips`, `listClipsByContributor`, `listRecentCurations`, the persisted
+    `dismissedKeys` — Server Actions → `DrizzleDataStore` → Postgres.
+  - **The Topic page asks once.** Browsers send Server Actions one at a time, so separate reads queue
+    behind each other and each one delays the first video. `getTopicPage(qid)` (`topicPageAction`) brings
+    the topic's own record, its curated clips, and its dismissed keys together. It is anonymous and the
+    same for every viewer. What belongs to one viewer (`votedClipIds`, `isWatching`) stays a separate,
+    signed-in read. Add what the page needs for everyone to this read, not beside it.
   - **Recently-curated read.** The homepage "Recently curated" grid reads **`listCuratedTopics()`** —
     a method DISTINCT from `listTopics()` (which stays the unfiltered, no-stats `Topic[]` other callers
     depend on). It returns `TopicWithStats[]` (topic + `{ videos, creators, curators }`) via **ONE
-    grouped aggregate** over `clip` INNER-joined to `topic` (`GROUP BY topic`, `ORDER BY updated_at
-    desc, title`) — never N per-topic reads. The **INNER join + the join predicate are the filter and
+    grouped aggregate** over `clip` INNER-joined to `topic` (`GROUP BY topic`) — never N per-topic
+    reads. **Order: the topic's newest vouched-for clip first, then title.** Not `topic.updated_at`, which
+    moves for reasons that aren't curation. The **INNER join + the join predicate are the filter and
     the parity rule at once:**
     - **Filter (§4.1):** a topic with no matching clip contributes no rows and never appears — i.e.
       the section shows only topics with **`videos ≥ 1`** (a zero-curation topic isn't "recently
@@ -1122,6 +1194,10 @@ database** on the VPS, so everyone on `wikiplus.video` reads and writes the **sa
       read fetches `limit + 1` to learn "is there more?" without a second COUNT. `RECENT_PAGE_DEFAULT
       = 12`. **No schema/migration:** `clip.created_at` (and the serial `clip.id` tiebreaker) already
       exist — the feed is a new query over existing columns.
+    - **Second consumer — home's "Latest curation".** The home page shows the newest item of the same
+      read (`limit: 1`) beside its intro (`components/home/FeaturedCuration.tsx`). It is decoration for
+      the page's one job, finding a topic: with no curation, or a failed read, the card isn't there and
+      nothing else changes.
     - **Visibility — vouched only.** Only **public, vouched** clips appear: the same `removed_at IS
       NULL` predicate every read uses, **plus held clips excluded** (`vetted = true`). Unlike the
       topic page (which shows a held clip *marked* because the curator/moderator is in context), the
@@ -1147,7 +1223,7 @@ database** on the VPS, so everyone on `wikiplus.video` reads and writes the **sa
     recently-curated *clips* — complementary).
   - **Watchlist feed — `/watchlist` (issue #162).** A per-user feed of the curations on the topics the
     signed-in viewer **watches**, newest first — the **same feed UI as `/recent`** (the
-    `RecentFeedView` body reused via a `scope` prop, the same `CurationBlock`, scroll/playback/
+    `RecentFeedView` body reused via a `scope` prop, the same curation card, scroll/playback/
     pagination/a11y model), sourced through **`listWatchlistCurations({ cursor?, limit?,
     contributorId })`**. This is **NOT a second feed query**: it calls the SAME private keyset helper
     (`recentCurationsPage`) as `listRecentCurations`, passing one extra `WHERE` — `clip.topic_id IN
@@ -1168,7 +1244,7 @@ database** on the VPS, so everyone on `wikiplus.video` reads and writes the **sa
     the per-viewer "am I watching?" state is `isWatching`, hydrated off the read path. The watch write
     (`setWatchAction`) is auth-gated + slots into the gate→limit→write contract (`write_event` kind
     `watch`).
-  - **Writes (server-DB):** `upsertTopic`, `addClip`, `recordDismissal` — **auth-gated** (rejected
+  - **Writes (server-DB):** `upsertTopic`, `addClip`, `recordDismissal`, `undoDismissal` — **auth-gated** (rejected
     when anonymous; attributed to the real signed-in contributor). `updateClip` / `deleteClip` are also
     boundary actions (`updateClipAction` / `deleteClipAction`) — **auth-gated + owner-only**, the gate
     `clip.curatorId === session contributor id` (id-based, server-side); delete is hard; see *Boundary
@@ -1260,7 +1336,9 @@ database** on the VPS, so everyone on `wikiplus.video` reads and writes the **sa
   candidate source is enabled; the search call is then stubbed). All external HTTP (Wikidata, the
   action API, REST article HTML, `search/title`, YouTube `search.list`) is intercepted in-spec with
   complete shapes — **the contract is documented in `e2e/fixtures-contract.md`** (the durable artifact;
-  builders in `e2e/fixtures.ts`). The action-API stub MUST return `pageid` + `title` (not just
+  builders in `e2e/fixtures.ts`). A spec can't intercept what the **server** asks Wikipedia, so
+  `webServer.env` loads a stand-in into it (`e2e/wikipedia-stand-in.cjs`): a test that saves a new topic
+  needs its article in that file. The action-API stub MUST return `pageid` + `title` (not just
   `pageprops.wikibase_item`), or `resolvePage` treats the page as unresolved. Contribute tests sign in
   by minting the exact Auth.js JWT cookie via the app's own `@auth/core/jwt.encode` (`e2e/auth.ts`) —
   a test precondition, not OAuth coverage.
@@ -1313,9 +1391,8 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
   (`resolveOEmbedAction`) to populate the real title/creator/thumbnail — metadata only, still
   embed-never-host (see *add-by-link* below).
 - **Auth:** **LIVE** — real **Wikimedia OAuth 2.0 via Auth.js v5** (JWT sessions, no session store).
-  Reading stays anonymous; the three persisted write actions
-  (`addClipAction`/`upsertTopicAction`/`recordDismissalAction`) are **auth-gated at the Server Actions
-  boundary** and attribute to the real signed-in contributor. The `@prototype` stub attributes only
+  Reading stays anonymous; every write action is **auth-gated at the Server Actions boundary** and
+  attributes to the real signed-in contributor. The `@prototype` stub attributes only
   clips curated before sign-in existed. See *Authentication & identity* above. **Ops bring-up needs:**
   `AUTH_SECRET` (server secret), the `wikimedia_oauth_client_key`/`_secret` as Docker secrets on the
   box, and the prod callback `https://wikiplus.video/api/auth/callback/wikimedia` registered at
@@ -1325,8 +1402,9 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
   boundary**: `CurateModal` → `addClipAction`; `AddModal` → (`upsertTopicAction` if the topic is not
   yet in the store →) `addClipAction`. The host (`app/topic/TopicView.tsx`) owns the write + the
   in-memory clip-state update (the new clip renders with no reload, flipping empty→curated when first)
-  + dropping the promoted candidate from the live suggestion set (deduped by `platform:videoId`) + the
-  expired-session gate (`isAuthRequired` → `showExpiredGate`). The **CC BY-SA note-license agreement**
+  + dropping the promoted candidate from the live suggestion set (deduped by `platform:videoId`). When
+  the login has run out, the window **stays open with the note in it** and offers a login in a new tab
+  (`TOPIC_PAGE_DESIGN.md`, "When a login runs out"). The **CC BY-SA note-license agreement**
   (Curation Standard §5.3) is a **required** publish precondition (the unchecked-on-open checkbox in
   `CurateFields` gates publish) and is captured on the clip row: the client sends only a **consent
   boolean**; `addClipAction` stamps `note_license` + `note_license_agreed_at` and **strips any
@@ -1391,10 +1469,11 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
   budget**. The **order is gate→limit→write** (`lib/auth/rate-limit.ts`): `requireContributor()` first,
   then `checkWriteRateLimit` (a pure read — over the cap throws **`RateLimitedError`** with no side
   effect, so the rejected write writes nothing), then validation + the write, then `recordWriteEvent`
-  appends ONE ledger row AFTER the write lands (counting only **successful** writes). `RateLimitedError`
-  mirrors `AuthRequiredError` (distinct `name` + stable `RATE_LIMITED` `code`, surviving Next.js prod
-  message redaction); the client-safe **`isRateLimited`** detector sits beside `isAuthRequired` in
-  `lib/auth/auth-error.ts`. Each gated-write call-site (`runUpvote`, `runDismiss`, the modal submit,
+  appends ONE ledger row AFTER the write lands (counting only **successful** writes). Saving a topic does both at
+  once, right after validation (`claimWrite`, see *A topic is called what Wikipedia calls it*). `RateLimitedError`
+  mirrors `AuthRequiredError` (its marker is its `digest`, the one field a production browser receives —
+  see *Errors the browser must recognize*); the client-safe **`isRateLimited`** detector sits beside
+  `isAuthRequired` in `lib/auth/auth-error.ts`. Each gated-write call-site (`runUpvote`, `runDismiss`, the modal submit,
   edit/delete in `TopicView` + `ProfileView`) widens its catch to **three mutually-exclusive arms**:
   `isAuthRequired →` expired-session gate; `isRateLimited →` a **calm, non-red `role="status"`** "too
   fast" notice (`AUTH_COPY.rateLimit.notice`); `else →` the generic error. Reads are never limited and
@@ -1484,8 +1563,8 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
   `caption`/`creator`/`thumbnailUrl` values. The pre-persistence parse validation (unrecognized link →
   the red "Unrecognized link" error) never reaches persistence.
 - **Server Actions** are the **data-access boundary** for shared Postgres (`lib/server/actions.ts`,
-  `"use server"` — see *Persistence* above). The server **never** talks to Wikipedia — title→QID, the
-  article body, the TOC, and the YouTube candidate search all stay client-side.
+  `"use server"` — see *Persistence* above). Title→QID, the article body, the TOC, and the YouTube
+  candidate search all stay client-side. The server talks to Wikipedia only to save a topic.
 - **Vocabularies:** `stance`/`accuracy_flag` in `lib/data/types.ts` are the **closed CURATION enums**
   (`docs/CURATION_STANDARD.md` §2/§3). Chip text is derived from a single **enum→label/fill map** in
   `lib/curation/labels.ts` (§4); optional display-only `*Modifier` fields render as "Label · modifier".
@@ -1509,9 +1588,11 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
   **`suggestCandidates({topicQid, topicTitle, sections, curatedVideoKeys})`** (returns the computed set,
   or **`null`** when no source is enabled — the no-key no-op). The key is read **only** from
   `process.env.NEXT_PUBLIC_YOUTUBE_API_KEY`; with it unset (every local/CI build) `isEnabled()` is
-  false, no call is made, nothing is cached, and the seam falls back to `listCandidates` (seeded/empty)
-  — and any source-side quota/network error is swallowed to `[]` (degrade to seeded/empty, never a
-  thrown error or error UI). The computed set is cached per QID in `localStorage`
+  false, no call is made, nothing is cached, and the seam falls back to `listCandidates` (seeded/empty).
+  **An answer and a failure are different things:** a source returns `[]` only when the provider found
+  nothing, and throws when it didn't answer (quota, network). The pipeline shows what the other sources
+  found, and throws if none answered; the page keeps what it has, and an empty band says so with a retry. A
+  set that misses a source's answer is never cached. A complete one is cached per QID in `localStorage`
   (`wikiplus.candidates.<QID>`, `{fetchedAt, candidates}`, 24h TTL, lazy refresh — the same shape as the
   eventual Redis cached set); dismissals persist to `wikiplus.dismissed_candidates` keyed `(topicQid,
   platform, videoId)` (mirrors the `dismissed_candidate` table). Orientation defaults to horizontal,
@@ -1527,9 +1608,10 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
   pass. `dynamicParams = true`: any title NOT in `generateStaticParams` is **rendered on demand by the
   running server**, not 404'd. The catch-all owns **every** `/topic/...` path; `not-found.tsx` handles
   the bare-path boot (below). The server **never** talks to Wikipedia: an on-demand render emits a
-  neutral loading shell, and `TopicView` resolves the title client-side (`titleFromPathname` →
-  `resolvePage` → article fetch). In-app navigation uses the Next client router (`<Link>` + a delegated
-  wikilink click handler), so it never triggers a full reload. Helpers live in `lib/wiki/topicRoute.ts`
+  neutral loading shell (the real header over the page's own skeletons, `components/topic/TopicLoading.tsx`,
+  so nothing moves when the app takes over), and `TopicView` resolves the title client-side
+  (`titleFromPathname` → `resolvePage` → article fetch). In-app navigation uses the Next client router (`<Link>`, the
+  wordmark included, + a delegated wikilink click handler), so it never triggers a full reload. Helpers live in `lib/wiki/topicRoute.ts`
   (`topicHref`, `titleFromPathname`, `titleToSlug`, `currentTopicSlug`). `trailingSlash:true`, so the
   server **308-redirects** a slashless `/topic/<Title>` to the canonical `/topic/<Title>/`.
   - **Title-route arrival CANONICALIZES both the URL and the heading.** On arrival at a typed/pasted
@@ -1553,6 +1635,25 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
     resolve-error path. The **live canonical title wins over a differing seeded-store title** (keeps URL
     + store key + heading consistent); the store is only the fallback when the API resolves nothing. The
     legacy `?qid=` entry resolves QID→title, then `router.replace`s to the title URL.
+  - **A topic is looked up and loaded once.** The last six topics a tab showed stay in its memory as
+    Wikipedia sent them (`lib/wiki/recentTopics.ts`). Going back to one makes no request to Wikipedia, and
+    neither does the page that opens when an address is corrected: it goes on with the request that is
+    already running. A topic's videos are read from the store every time.
+  - **The reader's place is in the browser's history**, in the entry's own state next to the router's fields
+    (`lib/ui/historyEntry.ts`). It never reaches the server. The router drops fields it doesn't know in some
+    cases and ignores entries without its own; that module covers both. (`TOPIC_PAGE_DESIGN.md`, "Back to
+    the same spot".)
+  - **No answer is not an answer.** `resolvePage` and `qidToTitle` **throw** when Wikipedia or Wikidata
+    can't be reached or answers with an error, and return empty only when it answered that there is no
+    such page. On a throw, `TopicView` goes on with the stored topic if there is one, and otherwise shows
+    the article's error card with **Try again**. Not-found is only for a page Wikipedia says doesn't
+    exist. (`TOPIC_PAGE_DESIGN.md`, "When Wikipedia can't be reached".)
+
+- **Page titles.** Every route names itself: a page exports `title: "<page>"` and the template in
+  `app/layout.tsx` adds the site name (`<page> - Wiki+plus`), so tabs, history, and screen readers can
+  tell pages apart. A topic's title comes from its address alone (`generateMetadata`, no fetch), and the
+  client swaps in the article's display title once it loads (`lib/ui/useDocumentTitle.ts`). Give every new
+  route a title.
 
 - **Routing — bare-path fallback redirect (`/<Title>` → `/topic/<Title>/`).** A **bare single-segment
   path** (e.g. `/San_Francisco`) is the natural shorthand a reader types/pastes; it is redirected to the
@@ -1560,7 +1661,7 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
   not-found boot, reached for any path the server can't match to a route — chiefly a bare single
   segment; server-rendered per request): on mount it computes a redirect target from
   `location.{pathname,search,hash}` and, if non-null, `router.replace`s to it while rendering a
-  **neutral Topic loading state** (`ArticleSkeleton`) plus a polite `role="status"` "Loading topic…"
+  **neutral Topic loading state** (`TopicLoading`) plus a polite `role="status"` "Loading topic…"
   announcement — so a real topic lands directly in *loading*, never the "Topic not found." flash, and a
   screen reader hears the hop (`router.replace` skips the native page-change announcement, and
   `TopicView`'s live region is `mode === "empty"`-gated). The **reserved-prefix allowlist** — the single
@@ -1568,7 +1669,7 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
   `isReservedSegment`, `RESERVED_SEGMENTS`), with a comment pointing back to
   `docs/specs/bare-path-redirect.md`. Redirect **iff** the path is a single non-empty segment, not
   reserved, and not under `/topic`; reserved = `/` (home), the enumerated top-level routes (`topic`,
-  `contribute`, `_next`), any segment with a `.` (asset) or a `:` (namespace). The segment is normalized
+  `contribute`, `login-failed`, `_next`), any segment with a `.` (asset) or a `:` (namespace). The segment is normalized
   through `slugToTitle` → `titleToSlug` (so `/Multi Word` and `/Multi_Word` both → `/topic/Multi_Word/`);
   query + hash are preserved. The
   loop guard is structural: the destination is under the reserved `/topic` prefix, so the rule is a
@@ -1577,7 +1678,7 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
   route is reserved.
   - **The bare-path boot is server-rendered per request.** The server returns a **404 *status*** for
     the unmatched bare path (correct HTTP semantics), but its **body is the neutral loading shell**
-    (`not-found.tsx`'s `redirecting === null` server branch → `ArticleSkeleton` + "Loading topic…"),
+    (`not-found.tsx`'s `redirecting === null` server branch → `TopicLoading` + "Loading topic…"),
     never a "Topic not found." flash; the client then runs the `router.replace` hop. The bare-path
     redirect is **client-side** (a server-side HTTP redirect for it is deferred to the production
     read-path). `trailingSlash:true` makes the server first 308 a slashless `/San_Francisco` to
@@ -1603,7 +1704,8 @@ Two layers, both run with `yarn` (matches the committed lockfile/CI):
   enum→label/fill maps incl. a programmatic **WCAG-AA chip-contrast check**, `deriveStats` and the
   `DataStore`), the components, and a `TopicView` integration test driving the curated/empty/
   loading/error state machine. **The live MediaWiki + Wikidata fetch is mocked** (cloud/CI sandboxes
-  have no network egress and the article fetch is client-side anyway). `yarn test:watch` for dev.
+  have no network egress), and so is the server's own question to Wikipedia: `test/setup.ts` lets every
+  title stand, and `test/topic-title.test.ts` tests the question itself. `yarn test:watch` for dev.
   **`DrizzleDataStore` + the DB seed are tested against [pglite](https://pglite.dev) (in-memory
   Postgres compiled to WASM)** — `test/drizzle-store.test.ts` via `test/helpers/pglite-db.ts` applies
   the **committed Drizzle migrations** to a fresh in-memory DB and runs the full `DataStore` contract
@@ -1613,8 +1715,8 @@ Two layers, both run with `yarn` (matches the committed lockfile/CI):
 - **End-to-end — Playwright (`e2e/`).** `yarn test:e2e` builds the **Node server** (`next build`) and
   serves it with `next start`, then drives the core loop (find topic → read → watch & weigh →
   contribute) in a real browser. Unseeded `/topic/<Title>/` deep links are rendered on demand by the
-  running server. The Wikipedia/Wikidata calls are **intercepted with fixtures** (`page.route`) so the
-  run is deterministic and offline. Requires `npx playwright install chromium` (a one-time browser
+  running server. The Wikipedia/Wikidata calls are **intercepted with fixtures** (`page.route`, and a
+  stand-in for the server's own) so the run is deterministic and offline. Requires `npx playwright install chromium` (a one-time browser
   download — not possible in a no-egress sandbox, so e2e runs in CI / local).
 
 Test deps are devDependencies; `@testing-library/dom` is pinned explicitly (a peer of

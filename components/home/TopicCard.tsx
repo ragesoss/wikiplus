@@ -46,7 +46,7 @@ export function TopicCard({ topic }: { topic: TopicWithStats }) {
     <Link
       href={topicHref(topic.title)}
       aria-label={ariaLabel}
-      className="plus-card block p-4 transition hover:translate-x-1 hover:translate-y-1 hover:shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hardbox motion-reduce:transition-none"
+      className="plus-card block p-4 transition hover:translate-x-1 hover:translate-y-1 hover:shadow-none motion-reduce:transition-none"
     >
       {/* ── Article half (the LEAD): serif title + the text article mark + description. ── */}
       <span className="projector-serif block text-lg font-bold leading-snug text-ink-plus line-clamp-2 sm:text-xl">
