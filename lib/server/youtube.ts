@@ -129,6 +129,10 @@ async function askYouTube(title: string): Promise<RawCandidate[]> {
     headers: { Referer: SITE },
     cache: "no-store",
     signal: AbortSignal.timeout(TIMEOUT_MS),
+  }).catch((error) => {
+    // Without a connection, YouTube never got the question. If it only took too long, it may have.
+    if (error.name !== "TimeoutError") today.searches--;
+    throw error;
   });
   if (!res.ok) {
     today.searches--; // Else a key that YouTube doesn't accept would use up the readers' share.

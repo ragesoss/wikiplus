@@ -35,10 +35,11 @@ Every topic page asks YouTube for suggestions, and YouTube answers HTTP 429: too
 4. **Refused, without one.** An empty topic says that the searches are used up and doesn't offer "Try again". A topic
    with something to show doesn't mention it. A "nothing found" that is more than a day old isn't an answer.
 5. **A pause.** After a refusal, nobody asks YouTube for 15 minutes, logged in or not.
-6. **Deleted in time.** Nothing older than 30 days is shown. It is deleted at the next search.
+6. **Deleted in time.** Nothing older than 30 days is shown. It is deleted when the next answer comes in.
 7. **Robots** get kept answers and never start a search. A robot is whoever calls itself one, as honest ones do.
 8. **For curators.** Once there were 70 searches in a day, counted from midnight Pacific, only people who are logged
    in can start one. This also holds for many visitors at the same moment, and when YouTube's answers can't be used.
+   A search that YouTube refuses, or never gets, doesn't count.
 9. **Any other failure** (no connection, no answer within 5 seconds) is not remembered. The page offers "Try again",
    as it does today.
 10. **The key stays on the server.** It isn't in anything a browser downloads or gets as an answer. A reader's

@@ -45,6 +45,12 @@ const refusal = (status: number, reason: string) => async () =>
     { status },
   );
 const usedUp = refusal(429, "rateLimitExceeded");
+const noConnection = () => Promise.reject(new TypeError("fetch failed"));
+/** It never answers, until the server stops waiting. */
+const silence = (_: string, { signal }: RequestInit) =>
+  new Promise<never>((_, reject) => {
+    signal!.addEventListener("abort", () => reject(signal!.reason));
+  });
 
 /** YouTube takes its time until the returned function is called. */
 function hold() {
@@ -152,6 +158,9 @@ describe("one search for everyone", () => {
     expect(await visit("Cat")).toEqual(["Cat 1"]);
     answers();
     await soon(async () => expect(await visit("Cat")).toEqual(["Cat 2"]));
+    later(13 * DAY);
+    expect(await visit("Cat")).toEqual(["Cat 2"]);
+    await everyoneHasLooked();
     expect(youtube).toHaveBeenCalledTimes(2);
   });
 
@@ -255,7 +264,7 @@ describe("when YouTube refuses", () => {
 
 describe("when YouTube doesn't answer", () => {
   it.each([
-    ["can't be reached", () => Promise.reject(new TypeError("fetch failed"))],
+    ["can't be reached", noConnection],
     ["is down", async () => new Response("Sorry", { status: 500 })],
     ["doesn't accept the key", refusal(403, "forbidden")],
   ])("because it %s, the next visit asks again", async (_, fails) => {
@@ -356,17 +365,32 @@ describe("who can start a search", () => {
     expect(await visit("Cat")).toEqual(["Cat 71"]);
   });
 
-  it("readers, 70 times, also when nothing usable comes back; a refusal doesn't count", async () => {
-    const visitAll = async () => {
-      for (let n = 0; n < 70; n++) await visit(`Topic ${n}`).catch(() => {});
-    };
-    youtube.mockImplementation(refusal(403, "forbidden"));
-    await visitAll();
-    youtube.mockImplementation(async () => new Response("<html>Sorry"));
-    await visitAll();
+  const seventyVisits = async () => {
+    for (let n = 0; n < 70; n++) await visit(`Topic ${n}`).catch(() => {});
+  };
+
+  it.each([
+    ["nothing usable", async () => new Response("<html>Sorry")],
+    ["nothing", silence],
+  ])("readers, 70 times, also when %s comes back", async (_, answers) => {
+    const soonOver = AbortSignal.timeout.bind(AbortSignal, 1);
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(soonOver);
+    youtube.mockImplementation(answers);
+    await seventyVisits();
+    expect(await visit("Cat")).toBe(503);
+    expect(youtube).toHaveBeenCalledTimes(70);
+  });
+
+  it.each([
+    ["YouTube refused", refusal(403, "forbidden")],
+    ["YouTube never got", noConnection],
+  ])("readers, 70 times, not counting those that %s", async (_, fails) => {
+    youtube.mockImplementation(fails);
+    await seventyVisits();
+    youtube.mockImplementation(found);
+    await seventyVisits();
     expect(youtube).toHaveBeenCalledTimes(140);
     expect(await visit("Cat")).toBe(503);
-    expect(youtube).toHaveBeenCalledTimes(140);
   });
 });
 

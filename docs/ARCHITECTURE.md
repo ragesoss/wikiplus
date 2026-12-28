@@ -598,8 +598,8 @@ together, counted from midnight Pacific. So the server searches (`lib/server/you
 
 - An answer is good for **14 days**. After that, a visitor still gets it at once, and a new search runs for whoever
   comes next. "Nothing found" is good for one day.
-- An answer that is **29 days** old isn't shown any more, and the next search deletes it. With the day that browsers
-  use an answer, that makes the 30 that
+- An answer that is **29 days** old isn't shown any more, and is deleted when the next one comes in. With the day
+  that browsers use an answer, that makes the 30 that
   [YouTube's policy](https://developers.google.com/youtube/terms/developer-policies) allows.
 - Visitors who open a topic at the same moment share one search.
 - When YouTube refuses, nobody asks it for 15 minutes. Where there is no kept answer, the endpoint answers 503, and an
@@ -607,7 +607,8 @@ together, counted from midnight Pacific. So the server searches (`lib/server/you
 - Robots get what is there and never start a search. They are known by what they call themselves (`ROBOT` in
   `app/api/candidates/route.ts`).
 - Once a day has had 70 searches, only people who are logged in can start one, so that whoever curates still gets
-  suggestions. A search counts from its start, so that many visitors at once can't go past that.
+  suggestions. A search counts from its start, so that many visitors at once can't go past that. One that YouTube
+  refuses, or never gets, doesn't count.
 
 The answers are in Postgres (`youtube_search`), because they have to survive a deploy and there are at most 100 new
 ones a day. Matching to sections, dedup, and placement stay in the browser. To see how many searches there were, or
@@ -832,7 +833,7 @@ contract). This section is the durable record of the canonical wording + where i
 
 ## Open questions (to resolve before/while building)
 
-- Exact ISR revalidation triggers and stale-after windows for `article_index` and candidate sets.
+- Exact ISR revalidation triggers and the stale-after window for `article_index`.
 - How much of the page to server-render for **SEO** beyond title/lead/clips (the body is
   client-rendered).
 - **DOMPurify allowlist** + which Wikipedia HTML to keep vs. strip (infoboxes, tables, math, navboxes).
