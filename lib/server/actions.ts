@@ -62,8 +62,8 @@ import { topicOnWikipedia } from "./wikipedia";
 // memoized in lib/db/client.
 //
 // NOT here (stays client-side, AC8): title→QID resolution, the article body/TOC fetch, and
-// the live YouTube `suggestCandidates` pipeline. Only saving a topic asks Wikipedia anything
-// (lib/server/wikipedia.ts); no read ever does.
+// the `suggestCandidates` pipeline, which gets YouTube's answers from app/api/candidates. Only saving
+// a topic asks Wikipedia anything (lib/server/wikipedia.ts); no read ever does.
 
 function store(): DrizzleDataStore {
   return new DrizzleDataStore();

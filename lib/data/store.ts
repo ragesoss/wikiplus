@@ -111,8 +111,8 @@ export interface DataStore {
    *     is enabled (a key is present), or
    *   - `null` when no source is enabled (the no-key no-op, AC1) — the caller then
    *     falls back to `listCandidates` (seeded/empty).
-   * It REJECTS when no source answered (offline, the quota is used up): that says nothing
-   * about whether there are suggestions, so the caller keeps what it has and offers a retry.
+   * It REJECTS when no source answered (offline, or `SearchesUsedUpError`): that says nothing
+   * about whether there are suggestions, so the caller keeps what it has and offers a retry if that can help.
    * This stays behind the seam, so component call sites are unaffected.
    */
   suggestCandidates(input: {

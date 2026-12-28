@@ -31,6 +31,10 @@ const nextConfig = {
   //                             distinct assetPrefix is unneeded. (A future CDN/edge host
   //                             can reintroduce it in A.2 if it serves assets off-origin.)
   basePath,
+  env: {
+    // Whether there is a YouTube key, which is all the browser gets to know about it (lib/candidates/youtube.ts).
+    NEXT_PUBLIC_YOUTUBE_SEARCH: process.env.NEXT_PUBLIC_YOUTUBE_API_KEY?.trim() ? "on" : "",
+  },
   // Standalone server output (issue A.2 / #42). `next build` emits a self-contained
   // `.next/standalone/` tree — `server.js` plus only the `node_modules` actually traced as
   // used — so the runtime Docker image copies that (+ `.next/static` + `public`) and runs

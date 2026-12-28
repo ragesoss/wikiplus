@@ -69,6 +69,7 @@ vi.mock("@/lib/data", async () => {
 });
 
 import { TopicView } from "@/app/topic/TopicView";
+import { normalizeResponse } from "@/lib/candidates/youtube";
 import { seedIfEmpty } from "./helpers/data-mock";
 
 // A minimal YouTube search.list item the live source can normalize (F5 — drives the
@@ -87,10 +88,7 @@ function ytItem(videoId: string, title: string, description = "") {
 }
 function mockYtSearch(items: ReturnType<typeof ytItem>[]) {
   return vi.spyOn(globalThis, "fetch").mockResolvedValue(
-    new Response(JSON.stringify({ items }), {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    })
+    Response.json(normalizeResponse({ items }))
   );
 }
 
@@ -371,7 +369,7 @@ describe("TopicView — live candidate flow (F5: AC2/AC9/AC11 through the view)"
   beforeEach(() => {
     qid = "Q189603"; // uncurated topic → the live path runs (no clips to dedup against)
     fetchFullArticle.mockResolvedValue(liveArticle);
-    vi.stubEnv("NEXT_PUBLIC_YOUTUBE_API_KEY", "test-key"); // enables the live source
+    vi.stubEnv("NEXT_PUBLIC_YOUTUBE_SEARCH", "on"); // enables the live source
   });
   afterEach(() => {
     vi.unstubAllEnvs();

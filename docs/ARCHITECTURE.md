@@ -39,7 +39,7 @@ Concretely:
 | ORM            | **Drizzle ORM**                         | Lightweight, low-overhead, explicit SQL-shaped API — efficient and easy for agents to reason about (vs. heavier Prisma). |
 | Styling/UI     | **Tailwind CSS** (bespoke "Indigo Press" components) | Hand-built to the committed design; optional **headless primitives** (e.g. Radix) for dialogs/menus — not shadcn's styling, so we keep the brand identity. |
 | Article render | **Client-side** (MediaWiki REST HTML + **DOMPurify**) | Fetch + sanitize + link-rewrite the article in the browser; keeps heavy HTML off our origin (Wikipedia's CDN serves it). See *Article rendering*. |
-| Cache / shared state | **Redis**                         | Shared ISR cache handler (multi-instance), rate-limiting, and cached candidate-suggestion sets. Included from day one. |
+| Cache / shared state | **Redis**                         | Shared ISR cache handler (multi-instance) and rate-limiting. Included from day one. |
 | Auth           | **Auth.js (NextAuth)** — OAuth only      | MVP: **Wikimedia** sign-in only (custom OAuth2 provider). Google (built-in provider) planned next. No passwords to store or secure. |
 | Reverse proxy  | **Caddy** (origin) + **Cloudflare** (edge) | Caddy gives automatic TLS and simple config at the origin; Cloudflare does edge caching. |
 | Packaging      | **Docker Compose**                      | Dev/prod parity, single-command bring-up: app + Postgres + Redis + Caddy. |
@@ -590,8 +590,30 @@ YouTube search + section matching, carrying `suggestion_source` + `match_reason`
 **not** written as `clip` rows. A `clip` row is created only when a user **promotes** a candidate
 (→ a curated clip) or **adds** one by link; **dismissing** writes a `dismissed_candidate` row so
 it doesn't resurface. This keeps the DB proportional to real curation, not to every browsed topic.
-The **YouTube Data API search quota is expensive**, so cache candidate sets with a TTL and refresh
-lazily (alongside `article_index`) — Redis is a natural home for these cached sets.
+
+**One search for everyone.** YouTube allows a project
+[100 searches a day](https://developers.google.com/youtube/v3/determine_quota_cost), for all its visitors
+together, counted from midnight Pacific. So the server searches (`lib/server/youtube.ts`, behind
+`GET /api/candidates?title=…`), once per article title, and keeps YouTube's answer for every visitor:
+
+- An answer is good for **14 days**. After that, a visitor still gets it at once, and a new search runs for whoever
+  comes next. "Nothing found" is good for one day.
+- An answer that is **29 days** old isn't shown any more, and is deleted when the next one comes in. With the day
+  that browsers use an answer, that makes the 30 that
+  [YouTube's policy](https://developers.google.com/youtube/terms/developer-policies) allows.
+- Visitors who open a topic at the same moment share one search.
+- When YouTube refuses, nobody asks it for 15 minutes. Where there is no kept answer, the endpoint answers 503, and an
+  empty band says that the searches are used up.
+- Robots get what is there and never start a search. They are known by what they call themselves (`ROBOT` in
+  `app/api/candidates/route.ts`).
+- Once a day has had 70 searches, only people who are logged in can start one, so that whoever curates still gets
+  suggestions. A search counts from its start, so that many visitors at once can't go past that. One that YouTube
+  refuses, or that finds no connection, doesn't count. Five seconds of silence do, because YouTube may have got the
+  question.
+
+The answers are in Postgres (`youtube_search`), because they have to survive a deploy and there are at most 100 new
+ones a day. Matching to sections, dedup, and placement stay in the browser. To see how many searches there were, or
+to get more, see [`ops/vps-setup.md`](ops/vps-setup.md) ("YouTube's limits").
 
 **Video → article suggestion is the INVERSE of this pipeline — reuse, don't reinvent (committed
 direction; implementation deferred).** A future video-centric on-ramp (a curator pastes a high-quality
@@ -614,12 +636,13 @@ table).
 
 **YouTube Data API key.** Search uses a **public-data API key** — not OAuth and not a service account
 (the YouTube Data API doesn't support service-account auth; OAuth is only for a *user's* private data,
-which we never touch). The key is **API-restricted to YouTube Data API v3**. *Where it lives* is the real
-decision: in the prototype it's a **browser key restricted by HTTP referrer** to the live origin
-`https://wikiplus.video/*`. Because a client key is inlined into the static bundle and publicly
-readable, the **referrer restriction plus a quota cap are the protection, not secrecy**. The production
-read-path should move search **server-side** (key held as a server secret; the expensive quota shared +
-cached) — see *Open questions*. Embedding needs no key — that's oEmbed/the facade.
+which we never touch). The key is **API-restricted to YouTube Data API v3** and **restricted by HTTP referrer** to
+the live origin `https://wikiplus.video/*`, which the server names in its requests. *Where it lives:* the build
+writes it into the server's code, and **only `lib/server/youtube.ts` may read it**. That file is `server-only`;
+in a file that browsers get, the same line would publish the key. All the browser learns is whether there is one
+(`NEXT_PUBLIC_YOUTUBE_SEARCH`, set in `next.config.mjs`). The Docker image is public and has the key in it, so the
+**restrictions are the protection, not secrecy** — see *Open questions*. Embedding needs no key — that's
+oEmbed/the facade.
 
 ## Authentication & identity
 
@@ -811,7 +834,7 @@ contract). This section is the durable record of the canonical wording + where i
 
 ## Open questions (to resolve before/while building)
 
-- Exact ISR revalidation triggers and stale-after windows for `article_index` and candidate sets.
+- Exact ISR revalidation triggers and the stale-after window for `article_index`.
 - How much of the page to server-render for **SEO** beyond title/lead/clips (the body is
   client-rendered).
 - **DOMPurify allowlist** + which Wikipedia HTML to keep vs. strip (infoboxes, tables, math, navboxes).
@@ -995,9 +1018,8 @@ contract). This section is the durable record of the canonical wording + where i
   exposes only public identity (never email) and is browsable anonymously — see *Authentication &
   identity* + *Prototype phase*.
 - What scopes/claims we request from Wikimedia (e.g. username, edit count — also a moderation signal).
-- YouTube search credentials: keep the **referrer-restricted client key** (prototype) or move search
-  behind a **server proxy** in the production read-path — so the key isn't browser-exposed and the
-  expensive search quota can be shared, secured, and cached server-side.
+- YouTube search credentials: keep the **referrer-restricted key in the image** (prototype), or make it a
+  **runtime secret** that only works from the server's IP address.
 
 ### Resolved by the Curation Standard (`docs/CURATION_STANDARD.md`)
 
@@ -1022,9 +1044,9 @@ contract). This section is the durable record of the canonical wording + where i
     `WRITE_RATE_LIMIT_MAX`, `WRITE_RATE_LIMIT_WINDOW_SECONDS`; no runtime admin UI), drawn from **one
     shared per-identity budget** (the ledger carries `kind` so a future per-action split needs no
     migration). **Reads are never limited and write no ledger row.** Postgres rather than the
-    §7-anticipated Redis because Redis stays reserved for the deferred read-path ISR `cacheHandler` +
-    cached candidate sets; a `COUNT(... WHERE contributor_id = ? AND created_at > now() - W)` over the
-    indexed slice is trivially cheap at prototype scale, and the ledger doubles as the §7 audit trail.
+    §7-anticipated Redis because Redis stays reserved for the deferred read-path ISR `cacheHandler`; a
+    `COUNT(... WHERE contributor_id = ? AND created_at > now() - W)` over the indexed slice is trivially
+    cheap at prototype scale, and the ledger doubles as the §7 audit trail.
   - **The `clip.vetted` review hold + the minimal moderator/reviewer role model** — `clip.vetted`
     (boolean, held/published review-state) + `contributor.is_moderator` (the binary role, granted
     out-of-band: the DB flag or the `WIKIPLUS_MODERATORS` allowlist — no admin UI). Two role-gated
@@ -1130,7 +1152,8 @@ database** on the VPS, so everyone on `wikiplus.video` reads and writes the **sa
 - **The store.** `DrizzleDataStore` (`lib/db/drizzle-store.ts`) implements the **full** `DataStore`
   interface server-side. `lib/data/index.ts` remains the **single seam / swap point**: it wires the
   client to the boundary (DB ops → Server Actions) and keeps the **one client-side method**,
-  `suggestCandidates`, running the live YouTube pipeline in the browser.
+  `suggestCandidates`, running the candidate pipeline in the browser. It gets YouTube's answers from
+  `/api/candidates`.
 - **Connection.** `lib/db/client.ts` imports **`server-only`** (so the pg driver + `DATABASE_URL`
   can never enter the client bundle) and opens the **postgres.js** connection **lazily at first
   query — never at build/import time**. `next build` therefore needs **no** `DATABASE_URL` and the CI
@@ -1256,11 +1279,13 @@ database** on the VPS, so everyone on `wikiplus.video` reads and writes the **sa
     server-side (`lib/auth/moderators.ts`). They set `clip.vetted` (held/published) / the
     `removed_at`/`removed_by`/`removed_reason` soft-removal tombstone and append `hold`/`review`/`remove`
     `write_event` kinds. See *Open questions* → Abuse/spam for the full removal/hold semantics.
-  - **Client (Wikipedia/YouTube):** title→QID resolution, the article-body fetch, the TOC, and the
-    **live YouTube candidate search** all stay **client-side**. `suggestCandidates` runs the pure
-    pipeline in the browser; the shared dismissed-video keys it needs for dedup are fetched via the
-    boundary first and passed in. `listCandidates` is `[]` server-side (candidates are computed +
-    cached, never DB rows — see *Candidate suggestion*).
+  - **Client (Wikipedia):** title→QID resolution, the article-body fetch, and the TOC all stay
+    **client-side**.
+  - **Suggestions (both):** the server gets YouTube's answer, or has it already (see *Candidate suggestion* → *One
+    search for everyone*). `suggestCandidates` runs the pure pipeline on it in the browser; the shared
+    dismissed-video keys it needs for dedup are fetched via the boundary first and passed in. `listCandidates`
+    is `[]` server-side (candidates are computed + cached, never DB rows). `/api/candidates` is a route handler
+    and not a Server Action, because browsers send those one at a time and YouTube can take seconds.
 - **Schema (`lib/db/schema.ts`) + migrations (`drizzle/`, generated by `drizzle-kit`).** Tables:
   `topic` (`wikidata_qid` unique, `title`/`lang`/`description`, `closed_to_suggestions`, the
   `hero_clip_id` nullable FK → `clip` (the at-most-one hero, `ON DELETE SET NULL`), timestamps —
@@ -1274,8 +1299,9 @@ database** on the VPS, so everyone on `wikiplus.video` reads and writes the **sa
   `dismissed_candidate` (`unique(topic_id, provider, provider_video_id)` — the sticky-dismissal
   identity; shared so a candidate dismissed by anyone stays dismissed for everyone), `clip_vote`
   (`unique(clip_id, contributor_id)` = the one-per-user upvote invariant, FKs to `clip`/`contributor`
-  both `onDelete: cascade`; `clip.upvotes` is kept as the frozen seed baseline), and **`write_event`**
-  (the per-identity rate-limit ledger).
+  both `onDelete: cascade`; `clip.upvotes` is kept as the frozen seed baseline), **`write_event`**
+  (the per-identity rate-limit ledger), and **`youtube_search`** (YouTube's answers by article title: a cache that
+  refers to nothing else).
 - **Migration runs on DEPLOY, never at build or per-request.** A compose **`migrate` one-shot**
   (same app image, `command: node dist/migrate.cjs`) applies pending Drizzle migrations **before** the
   app server starts (`app depends_on migrate: service_completed_successfully`). So a push to `main`
@@ -1332,19 +1358,18 @@ database** on the VPS, so everyone on `wikiplus.video` reads and writes the **sa
   Postgres and its contribute actions hit the real auth gate. `globalSetup` (`e2e/global-setup.ts` →
   `e2e/db-server.ts`) boots an **ephemeral, seeded Postgres** (system `initdb`/`pg_ctl`, the same
   `yarn db:migrate` deploy path) and `playwright.config.ts`'s `webServer.env` supplies `DATABASE_URL`,
-  a throwaway `AUTH_SECRET`, and a placeholder `NEXT_PUBLIC_YOUTUBE_API_KEY` (build-inlined so the
-  candidate source is enabled; the search call is then stubbed). All external HTTP (Wikidata, the
-  action API, REST article HTML, `search/title`, YouTube `search.list`) is intercepted in-spec with
+  a throwaway `AUTH_SECRET`, and a placeholder `NEXT_PUBLIC_YOUTUBE_API_KEY` (so the candidate source is
+  enabled). All HTTP to other sites (Wikidata, the action API, REST article HTML, `search/title`) and the
+  question to `/api/candidates` are intercepted in-spec with
   complete shapes — **the contract is documented in `e2e/fixtures-contract.md`** (the durable artifact;
-  builders in `e2e/fixtures.ts`). A spec can't intercept what the **server** asks Wikipedia, so
-  `webServer.env` loads a stand-in into it (`e2e/wikipedia-stand-in.cjs`): a test that saves a new topic
+  builders in `e2e/fixtures.ts`). A spec can't intercept what the **server** asks Wikipedia and YouTube, so
+  `webServer.env` loads a stand-in into it (`e2e/server-stand-in.cjs`): a test that saves a new topic
   needs its article in that file. The action-API stub MUST return `pageid` + `title` (not just
   `pageprops.wikibase_item`), or `resolvePage` treats the page as unresolved. Contribute tests sign in
   by minting the exact Auth.js JWT cookie via the app's own `@auth/core/jwt.encode` (`e2e/auth.ts`) —
   a test precondition, not OAuth coverage.
 - **Still deferred:** ISR + the Redis shared `cacheHandler`, the production read-path caching,
-  `article_index`, moving Wikipedia/QID/YouTube server-side, Cloudflare edge cache, and Redis in
-  compose.
+  `article_index`, moving Wikipedia/QID server-side, Cloudflare edge cache, and Redis in compose.
 
 ## Prototype phase (current — Node SSR server; shared Postgres data layer)
 
@@ -1373,13 +1398,10 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
   (`ghcr.io/ragesoss/wikiplus`), then SSHes to the box to `docker compose pull && docker compose up -d`
   — **the box never builds Next.js** (would OOM). See **Deployment** above + the `deploy/` files + the
   box-setup runbook (`docs/ops/vps-setup.md`).
-- **YouTube key:** `NEXT_PUBLIC_YOUTUBE_API_KEY` in `.env` (gitignored) for local dev. A `NEXT_PUBLIC_`
-  var is read at **build time** and inlined into the **client** bundle (search runs client-side), so it
-  is **visible in the shipped bundle by design** — the HTTP-referrer restriction and a quota cap are
-  the guard, not secrecy. Unset in local/CI builds → the live search **no-ops** (falls back to the
-  seeded/empty candidate set). (The `deploy.yml` build reads it from a GitHub Actions secret; when
-  search moves **server-side** in the production read-path it becomes a server secret, not a
-  client-inlined var.)
+- **YouTube key:** `NEXT_PUBLIC_YOUTUBE_API_KEY` in `.env` (gitignored) for local dev. It is read at **build
+  time** and written into whatever code reads it, so only the server's may (see *Candidate suggestion* →
+  *YouTube Data API key*). The `deploy.yml` build gets it from a GitHub Actions secret. Unset in local/CI builds →
+  the live search **no-ops** (falls back to the seeded/empty candidate set).
 - **Data:** all access goes through the `DataStore` interface (`lib/data/store.ts`); the deployed app
   uses `DrizzleDataStore` (shared Postgres) reached via Server Actions — see *Persistence —
   Drizzle/Postgres behind a server data-access boundary* above. `lib/data/index.ts` is the single
@@ -1563,8 +1585,8 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
   `caption`/`creator`/`thumbnailUrl` values. The pre-persistence parse validation (unrecognized link →
   the red "Unrecognized link" error) never reaches persistence.
 - **Server Actions** are the **data-access boundary** for shared Postgres (`lib/server/actions.ts`,
-  `"use server"` — see *Persistence* above). Title→QID, the article body, the TOC, and the YouTube
-  candidate search all stay client-side. The server talks to Wikipedia only to save a topic.
+  `"use server"` — see *Persistence* above). Title→QID, the article body, and the TOC all stay client-side.
+  The server talks to Wikipedia only to save a topic, and to YouTube only for suggestions nobody has asked for yet.
 - **Vocabularies:** `stance`/`accuracy_flag` in `lib/data/types.ts` are the **closed CURATION enums**
   (`docs/CURATION_STANDARD.md` §2/§3). Chip text is derived from a single **enum→label/fill map** in
   `lib/curation/labels.ts` (§4); optional display-only `*Modifier` fields render as "Label · modifier".
@@ -1579,25 +1601,23 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
   **`listCandidates(topicQid)`**; topic-level counts (videos/creators/curators) are **derived** from
   the clip set (`deriveStats`), never stored.
 - **Live candidate auto-suggestion (`lib/candidates/`).** The candidate **source** behind the seam is
-  a **live, cached YouTube Data API search**. A pluggable source registry (`lib/candidates/index.ts`,
-  YouTube the only registered source — TikTok/Vimeo slot in additively) feeds a deterministic pipeline
-  (`pipeline.ts`): one `search.list` call per topic → case-insensitive keyword-overlap **section
-  matching** (`matching.ts`, best available match per section, non-topic-generic threshold, fixed
-  tie-break order) → **placement** (one home per video, section beats General, General capped at 5) →
+  a **YouTube Data API search that the server shares among all visitors**. A pluggable source registry
+  (`lib/candidates/index.ts`, YouTube the only registered source — TikTok/Vimeo slot in additively) feeds a
+  deterministic pipeline (`pipeline.ts`): one question to `/api/candidates` per topic → case-insensitive
+  keyword-overlap **section matching** (`matching.ts`, best available match per section, non-topic-generic
+  threshold, fixed tie-break order) → **placement** (one home per video, section beats General, General capped at 5) →
   dedup against curated clips + sticky dismissals + within-set. The seam method is
   **`suggestCandidates({topicQid, topicTitle, sections, curatedVideoKeys})`** (returns the computed set,
-  or **`null`** when no source is enabled — the no-key no-op). The key is read **only** from
-  `process.env.NEXT_PUBLIC_YOUTUBE_API_KEY`; with it unset (every local/CI build) `isEnabled()` is
-  false, no call is made, nothing is cached, and the seam falls back to `listCandidates` (seeded/empty).
+  or **`null`** when no source is enabled — the no-key no-op). Without a key (every local/CI build)
+  `isEnabled()` is false, no call is made, nothing is cached, and the seam falls back to `listCandidates`
+  (seeded/empty).
   **An answer and a failure are different things:** a source returns `[]` only when the provider found
-  nothing, and throws when it didn't answer (quota, network). The pipeline shows what the other sources
-  found, and throws if none answered; the page keeps what it has, and an empty band says so with a retry. A
-  set that misses a source's answer is never cached. A complete one is cached per QID in `localStorage`
-  (`wikiplus.candidates.<QID>`, `{fetchedAt, candidates}`, 24h TTL, lazy refresh — the same shape as the
-  eventual Redis cached set); dismissals persist to `wikiplus.dismissed_candidates` keyed `(topicQid,
-  platform, videoId)` (mirrors the `dismissed_candidate` table). Orientation defaults to horizontal,
-  vertical only on a positive Shorts signal. Production moves the search **server-side** (key → server
-  secret, set → Redis) — a source/store swap behind the same seam, not a redesign.
+  nothing, and throws when there is no answer (`SearchesUsedUpError` while the provider takes no more searches). The
+  pipeline shows what the other sources found, and throws if none answered; the page keeps what it has, and an empty
+  band says so, with a retry if that can help. A set that misses a source's answer is never cached. A complete one is
+  cached per QID in `localStorage` (`wikiplus.candidates.<QID>`, `{fetchedAt, candidates}`, 24h TTL, lazy refresh);
+  dismissals persist to `wikiplus.dismissed_candidates` keyed `(topicQid, platform, videoId)` (mirrors the
+  `dismissed_candidate` table). Orientation defaults to horizontal, vertical only on a positive Shorts signal.
 
 - **Routing — canonical title-based Topic URLs, rendered on demand by the Node server.** The
   user-facing Topic URL is **title-based** (`/topic/<Title>`, paralleling `/wiki/<Title>`); the QID is
@@ -1689,9 +1709,9 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
 (Linode VPS + Compose + Caddy at `wikiplus.video`, CI→GHCR→SSH on push to `main`; see
 *Deployment*). The Drizzle `DataStore` + Server Actions + shared Postgres, Wikimedia OAuth, and the
 curation-action product layer are done. Remaining: the production read-path (ISR + the Redis
-`cacheHandler`, server-side candidate search, the deferred Redis compose service + Cloudflare edge
-cache, `article_index`, and a server-side bare-path HTTP redirect). The components, data model, design
-system, article pipeline, and the title-based URL scheme carry forward unchanged.
+`cacheHandler`, the deferred Redis compose service + Cloudflare edge cache, `article_index`, and a
+server-side bare-path HTTP redirect). The components, data model, design system, article pipeline, and the
+title-based URL scheme carry forward unchanged.
 
 ## Testing
 

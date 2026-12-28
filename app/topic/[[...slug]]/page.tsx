@@ -21,7 +21,7 @@ import { slugToTitle } from "@/lib/wiki/topicRoute";
 // `dynamicParams = false` + a `404.html`-as-SPA-shell trick for unseeded titles; with a
 // server that trick is gone — an unknown `/topic/<Title>/` is just served here, then
 // `TopicView` resolves it client-side exactly as before (rendering a page never talks to
-// Wikipedia; title→QID, the article body, and candidate search stay client-side).
+// Wikipedia; title→QID and the article body stay client-side, and suggested videos come later).
 export function generateStaticParams(): { slug?: string[] }[] {
   // Still earns its keep: pre-render the bare `/topic` shell (slug omitted) + one page
   // per seeded title at build time, so the common reader paths are warm without waiting

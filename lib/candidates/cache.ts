@@ -5,8 +5,7 @@ import type { Candidate } from "@/lib/data/types";
 // the cached set with NO API call; stale entries trigger a lazy refresh on read.
 //
 // IMPORTANT (Decision 5): a no-key no-op does NOT write a cache entry — so once the key
-// is available the search runs. Only a real computed set is cached. This mirrors the
-// production Redis cached-set shape (ARCHITECTURE §"Candidate suggestion").
+// is available the search runs. Only a real computed set is cached.
 
 const PREFIX = "wikiplus.candidates.";
 export const CANDIDATE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours

@@ -39,12 +39,23 @@ export interface SourceContext {
 }
 
 /**
+ * The provider doesn't take more searches for now, and there is no kept answer. Trying again doesn't help until it
+ * does.
+ */
+export class SearchesUsedUpError extends Error {
+  constructor() {
+    super("The searches are used up for now.");
+    this.name = "SearchesUsedUpError";
+  }
+}
+
+/**
  * A registered candidate source. `isEnabled()` gates the live path (e.g. YouTube
  * is disabled when its key is unset — AC1/AC14); `search()` makes the single
- * provider call and returns normalized hits in the provider's own relevance order.
+ * request and returns normalized hits in the provider's own relevance order.
  * It resolves to `[]` only when the provider answered that there is nothing, and THROWS when
- * it didn't answer (quota, network). The pipeline must tell the two apart: an answer is
- * kept for a day, and a failure is not.
+ * there is no answer: `SearchesUsedUpError`, or any other error for a failure that may pass (network).
+ * The pipeline must tell an answer from a failure: an answer is kept for a day, and a failure is not.
  */
 export interface CandidateSource {
   /** e.g. "youtube" — for logging/registry only. */

@@ -76,6 +76,7 @@ export function GeneralStrip({
   topicHasVideos = false,
   untracked = false,
   onJoin,
+  searchesUsedUp = false,
   onRetrySearch,
   bandRef,
 }: {
@@ -173,7 +174,9 @@ export function GeneralStrip({
   untracked?: boolean;
   /** Logged out: open the login prompt from the empty band. Absent → no button. */
   onJoin?: () => void;
-  /** The search for suggestions didn't get through; look again. Absent when it did. */
+  /** wiki+ can't search YouTube for suggestions until it is allowed more searches. */
+  searchesUsedUp?: boolean;
+  /** The search for suggestions didn't get through; look again. Absent when it did, or when that can't help. */
   onRetrySearch?: () => void;
   bandRef?: (el: HTMLElement | null) => void;
 }) {
@@ -318,6 +321,7 @@ export function GeneralStrip({
                 signedIn={signedIn}
                 onAdd={onAdd}
                 onJoin={onJoin}
+                searchesUsedUp={searchesUsedUp}
                 onRetrySearch={onRetrySearch}
               />
             )
@@ -818,7 +822,7 @@ function FindMore({
 /**
  * What a reader can do about a band with nothing in it (docs/TOPIC_PAGE_DESIGN.md, "Empty state"). The
  * heading above has said that there are no videos, so this doesn't say it again. If the search for
- * suggestions didn't get through, there may be some after all: this says so, and offers to look again.
+ * suggestions has no answer, there may be some after all: this says so, and offers to look again if that can help.
  */
 function NextStep({
   topicTitle,
@@ -826,6 +830,7 @@ function NextStep({
   signedIn,
   onAdd,
   onJoin,
+  searchesUsedUp,
   onRetrySearch,
 }: {
   topicTitle: string;
@@ -833,10 +838,17 @@ function NextStep({
   signedIn: boolean;
   onAdd: () => void;
   onJoin?: () => void;
+  searchesUsedUp: boolean;
   onRetrySearch?: () => void;
 }) {
   return (
     <div className="pb-5">
+      {searchesUsedUp && !topicHasVideos && (
+        <p className="mt-1.5 max-w-prose text-sm leading-relaxed">
+          wiki+ has used up its YouTube searches for now. Suggestions should be back
+          by tomorrow.
+        </p>
+      )}
       {onRetrySearch && !topicHasVideos && (
         <div className="flex flex-wrap items-center gap-x-3 text-sm">
           <p>We couldn&apos;t look for suggestions just now.</p>

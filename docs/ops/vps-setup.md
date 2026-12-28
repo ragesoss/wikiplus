@@ -369,7 +369,7 @@ The workflow consumes exactly these:
 | `DEPLOY_HOST` | The box's public IP (or `wikiplus.video` once DNS resolves). |
 | `DEPLOY_USER` | The SSH deploy user on the box (the sudo/docker-group user from step 3). |
 | `DEPLOY_SSH_KEY` | The **private** SSH key — the contents of `~/.ssh/wikiplus_vps_ed25519` (whose `.pub` is in the deploy user's `authorized_keys`). |
-| `YOUTUBE_API_KEY` | The referrer-restricted YouTube Data API key, baked into the client bundle at build time (`--build-arg NEXT_PUBLIC_YOUTUBE_API_KEY`). Unset → live search no-ops. **The key is HTTP-referrer-restricted — the live origin must be on its allowlist (see ⚠️ below) or every search 403s even though the key is present.** *(Carried over from the old Pages workflow.)* |
+| `YOUTUBE_API_KEY` | The referrer-restricted YouTube Data API key, baked into the server's code at build time (`--build-arg NEXT_PUBLIC_YOUTUBE_API_KEY`); browsers don't get it. Unset → live search no-ops. **The key is HTTP-referrer-restricted — the live origin must be on its allowlist (see ⚠️ below) or every search 403s even though the key is present.** *(Carried over from the old Pages workflow.)* |
 | `AUTH_SECRET` | Auth.js JWT session signing/encryption (issue #49). **Runtime server secret** — injected into the box `.env` by the deploy job, never into the image/bundle. See §3c. |
 | `WIKIMEDIA_OAUTH_CLIENT_KEY` | Wikimedia OAuth consumer key (issue #49). Written to the box `.env` as the lowercase `wikimedia_oauth_client_key` (Actions uppercases secret names — see §3c name mapping). |
 | `WIKIMEDIA_OAUTH_CLIENT_SECRET` | Wikimedia OAuth consumer secret (issue #49). Written to the box `.env` as the lowercase `wikimedia_oauth_client_secret`. |
@@ -396,13 +396,22 @@ The workflow consumes exactly these:
 > whereas `POSTGRES_PASSWORD` (above) stays host-only and never crosses the runner.
 
 > **⚠️ YouTube referrer allowlist (post-deploy, easy to miss):** the `YOUTUBE_API_KEY` is
-> **HTTP-referrer-restricted** in Google Cloud Console, so it only works from origins on its
-> allowlist. After standing up a new origin, add it or live candidate suggestions fail with
-> `API_KEY_HTTP_REFERRER_BLOCKED` even though the key is correctly baked into the bundle.
+> **HTTP-referrer-restricted** in Google Cloud Console, so it only works in the name of a site on its
+> allowlist. The server always names `https://wikiplus.video/` (`SITE` in `lib/server/youtube.ts`), also in local
+> dev. After moving the site, change both, or live candidate suggestions fail with
+> `API_KEY_HTTP_REFERRER_BLOCKED` even though the key is correctly baked in.
 > Console → **APIs & Services → Credentials →** the key → **Application restrictions → Website
-> restrictions**, add `wikiplus.video/*` (keep `localhost`/`127.0.0.1` for local dev). The app is
-> served at the canonical origin, so `wikiplus.video/*` is the entry that matters; the former
-> `wikiplus.wikiedu.org/*` entry can stay harmlessly but is not required (that host only 301s).
+> restrictions**, `wikiplus.video/*` is the entry that matters. If YouTube refuses the key anyway, choose **IP
+> addresses** there and enter the box's.
+
+> **YouTube's limits:** YouTube allows the key's Google Cloud project **100 searches a day**, counted from midnight
+> Pacific, which is why the server keeps the answers (`docs/ARCHITECTURE.md`, "One search for everyone"). Another
+> app in the same project uses up the same 100.
+> - **How many there were:** Console → **APIs & Services → YouTube Data API v3 → Quotas**, "Search Queries per day".
+> - **Why one was refused:** the lines with "YouTube search:" in the app's log (`scripts/ops/box-logs.sh`).
+> - **To get more,** send YouTube the form in
+>   [its guide](https://developers.google.com/youtube/v3/guides/quota_and_compliance_audits); it checks how the
+>   site uses the API first. Then raise `READERS_UP_TO` in `lib/server/youtube.ts`.
 
 ```sh
 # Run from a checkout (the repo is the default target). DEPLOY_SSH_KEY reads the private key file:

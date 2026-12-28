@@ -64,6 +64,7 @@ import { HeaderAuth } from "@/components/header/HeaderAuth";
 import { useSession } from "next-auth/react";
 import { keepLoginFailed } from "@/components/auth/LoginFailed";
 import { liveCandidatesEnabled } from "@/lib/candidates";
+import { SearchesUsedUpError } from "@/lib/candidates/types";
 import {
   curatedVideoKeys,
   deriveStats,
@@ -251,11 +252,11 @@ export function TopicView() {
     recalled?.article ? "ready" : "loading"
   );
   const [storeReady, setStoreReady] = useState(false);
-  // The article whose suggestion search has come back (see `candidatesLoading` below), and whether it got
-  // through.
+  // The article whose suggestion search has come back (see `candidatesLoading` below), and why it has no
+  // answer, if it has none.
   const [search, setSearch] = useState<{
     article: FullArticle;
-    failed: boolean;
+    problem: "failed" | "used up" | null;
   } | null>(null);
   const [searchAttempt, setSearchAttempt] = useState(0);
   const [candidateAnnounce, setCandidateAnnounce] = useState("");
@@ -735,7 +736,7 @@ export function TopicView() {
     setCandidateAnnounce("Looking for suggested videos…");
     (async () => {
       let live: Candidate[] | null = null;
-      let failed = false;
+      let problem: "failed" | "used up" | null = null;
       try {
         live = await store.suggestCandidates({
           topicQid: qid,
@@ -750,8 +751,8 @@ export function TopicView() {
           // pure + client-side, so the (server-fetched) dismissed set is passed in, not read.
           dismissedVideoKeys: persistedDismissed,
         });
-      } catch {
-        failed = true;
+      } catch (e) {
+        problem = e instanceof SearchesUsedUpError ? "used up" : "failed";
       }
       if (!alive) return;
       if (live) {
@@ -766,7 +767,7 @@ export function TopicView() {
         // search didn't get through; a topic with videos has nothing to announce.
         setCandidateAnnounce("");
       }
-      setSearch({ article, failed });
+      setSearch({ article, problem });
     })();
     return () => {
       alive = false;
@@ -2322,7 +2323,10 @@ export function TopicView() {
           topicHasVideos={hasCurated || hasSuggestions}
           untracked={untracked}
           onJoin={joinToCurate}
-          onRetrySearch={searched && search.failed ? retrySearch : undefined}
+          searchesUsedUp={searched && search.problem === "used up"}
+          onRetrySearch={
+            searched && search.problem === "failed" ? retrySearch : undefined
+          }
         />
       )}
 

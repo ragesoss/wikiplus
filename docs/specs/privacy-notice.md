@@ -94,8 +94,10 @@ The visitor's own browser asks these, so each sees an IP address along with the 
 |---|---|---|
 | Wikipedia, and the pictures on `upload.wikimedia.org` | A topic is opened, or somebody types in the search box — `lib/wiki/article.ts`, `lib/wiki/suggest.ts` | The article, or the words typed so far |
 | Wikidata | A topic is opened by its ID, or a clip is added on `/contribute` — `lib/wiki/article.ts` | The ID |
-| YouTube's search | A topic is opened, unless its suggestions are still in the browser — `lib/candidates/youtube.ts` | The topic's title |
 | YouTube, TikTok, Instagram | A video's picture is shown, or a video is played — `lib/embed/` | That video |
+
+wiki+'s own server asks YouTube's search for videos on a topic (`lib/server/youtube.ts`). YouTube sees the topic's
+title and the server's address, and nothing about who opened it. The answer is kept by title (`youtube_search`).
 
 > **The notice need not enumerate every internal table.** Faithful, plain-language coverage of the
 > four categories the issue names — **account / contributor / session cookie / curation

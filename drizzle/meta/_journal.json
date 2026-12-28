@@ -85,6 +85,13 @@
       "when": 1782516766197,
       "tag": "0011_redundant_gideon",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798479004503,
+      "tag": "0012_secret_phalanx",
+      "breakpoints": true
     }
   ]
 }

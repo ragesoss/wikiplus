@@ -8,7 +8,7 @@ reads them — not just enough bytes to pass by accident. A stub that under-feed
 sends the Topic page to its resolve-error / empty state and reds the whole core loop.
 
 The shared builders live in **`e2e/fixtures.ts`** (`stubCommon`, `actionApiBody`, `wikidataBody`,
-`youtubeBody`, `RESP_YT_ITEMS`). The sign-in helper is **`e2e/auth.ts`**; the ephemeral seeded DB is
+`candidatesBody`, `RESP_YT_ITEMS`). The sign-in helper is **`e2e/auth.ts`**; the ephemeral seeded DB is
 **`e2e/db-server.ts`** (booted in `e2e/global-setup.ts`). **Keep this doc and `fixtures.ts` in
 lock-step** — a new spec should be able to write conformant stubs from this doc alone.
 
@@ -23,8 +23,8 @@ C contribution is **auth-gated**. The real server build therefore needs:
 | --- | --- | --- |
 | `DATABASE_URL` | `store.*` Server Actions read/write Postgres. Without it every store call rejects and the Topic page never resolves. | `e2e/global-setup.ts` boots an **ephemeral, seeded** Postgres (system `initdb`/`pg_ctl`), applies `yarn db:migrate` (the deploy path), and points the webServer at it. Seed = the three demo topics + the curated Photosynthesis clips (`lib/db/seed.ts`). |
 | `AUTH_SECRET` | Auth.js v5 errors `MissingSecret` at startup without it; it also signs the JWT the sign-in helper mints. | Fixed throwaway secret, shared via `E2E_AUTH_SECRET` in `e2e/db-server.ts`. |
-| `NODE_OPTIONS` | Saving a topic makes the **server** ask Wikipedia what the article is called (`lib/server/wikipedia.ts`), and `page.route` never sees that. | Loads `e2e/wikipedia-stand-in.cjs` into the server process (§6). |
-| `NEXT_PUBLIC_YOUTUBE_API_KEY` | Build-time **inlined**; when set, the candidate source's `isEnabled()` is true so the live suggestion path runs (then the search call is stubbed). When unset, suggestions are always empty and the empty-state tests can't see candidates. | Non-empty placeholder; the real `googleapis.com/youtube/v3/search` call is intercepted. |
+| `NODE_OPTIONS` | Saving a topic makes the **server** ask Wikipedia what the article is called (`lib/server/wikipedia.ts`), and looking for suggested videos makes it ask YouTube (`lib/server/youtube.ts`). `page.route` never sees either. | Loads `e2e/server-stand-in.cjs` into the server process (§6, §7). |
+| `NEXT_PUBLIC_YOUTUBE_API_KEY` | Read at **build time**. With it, topics look for suggested videos (then the answer is stubbed, §5). Without it, suggestions are always empty and the empty-state tests can't see candidates. | A placeholder. No test reaches YouTube. |
 
 ---
 
@@ -75,27 +75,27 @@ own query-filtered stub.
 { "pages": [ { "title": "Catalonia", "description": "autonomous community in Spain" } ] }
 ```
 
-### 5. `www.googleapis.com/youtube/v3/search` — candidate videos
-Consumed by `youtubeSource.search` (`lib/candidates/youtube.ts`) once the key is set (see env above).
-Reads `items[].id.videoId` and `items[].snippet.{title,description,channelTitle,channelId,thumbnails}`.
+### 5. `/api/candidates?title=<Title>` — suggested videos
+Consumed by `youtubeSource.search` (`lib/candidates/youtube.ts`) once there is a key (see env above). wiki+'s own
+server answers with `RawCandidate[]` (`lib/candidates/types.ts`), or with **503** when YouTube's searches are used up.
 The pipeline (`lib/candidates/`) then dedups, section-matches, and caps the **General** band at 5.
 
-```jsonc
-{ "items": [ { "id": { "kind": "youtube#video", "videoId": "resp001" },
-  "snippet": { "title": "How cells make energy", "description": "",
-    "channelTitle": "Science Sketch", "channelId": "UC_resp001",
-    "thumbnails": { "high": { "url": "https://i.ytimg.com/vi/resp001/hqdefault.jpg", "width": 480, "height": 360 } } } } ] }
-```
-Builder: `youtubeBody([...])`. `RESP_YT_ITEMS` is a fixed 5-item set whose captions share no section
-keyword → all 5 land in the General band → exactly "5 auto-suggestions" (backs the count assertions).
+Builder: `candidatesBody([...])`, from what YouTube found. `RESP_YT_ITEMS` is a fixed 5-item set whose captions share
+no section keyword → all 5 land in the General band → exactly "5 auto-suggestions" (backs the count assertions).
 
-### 6. The server's own question — title → title + QID + short description
+### 6. The server's question to Wikipedia — title → title + QID + short description
 Asked by `upsertTopicAction` through `lib/server/wikipedia.ts`, at the same address as §2, when a save would
-make a topic or change its title or short description. `e2e/wikipedia-stand-in.cjs` answers it from **one table,
+make a topic or change its title or short description. `e2e/server-stand-in.cjs` answers it from **one table,
 title → QID**. **A spec in which somebody signed in opens or curates a topic that isn't in the seed data needs a
 line there**, with the QID its own §2 stub gives. Without one, the stand-in answers "no such article" as Wikipedia
 does, the topic isn't made, everything saved about it fails, and the test's output names the title. For
 "Cellular respiration", which is in the seed data, no answer ever comes: its record stays as it is.
+
+### 7. The server's question to YouTube — title → videos
+Asked by `/api/candidates` through `lib/server/youtube.ts` when there is no answer to share yet. Only
+`shared-search.spec.ts` lets the browser's question (§5) through to the server. `e2e/server-stand-in.cjs` answers
+with one video per search, numbered, and refuses "Axolotl" as YouTube does when its daily limit is used up. After
+that, the server doesn't ask again for the rest of the run.
 
 ---
 

@@ -126,7 +126,7 @@ export async function seedDatabase(db: Db): Promise<boolean> {
 
   // NOTE: seeded mock CANDIDATES (lib/data/seed.ts `seedCandidates`) are intentionally NOT
   // inserted — candidates are computed + cached, never DB rows (ARCHITECTURE). The empty-state
-  // suggestions come from the live client-side YouTube pipeline; with no key they are simply
+  // suggestions come from the candidate pipeline in the browser; with no YouTube key they are simply
   // absent (the seeded mock set was a localStorage-only demo convenience).
 
   return true;

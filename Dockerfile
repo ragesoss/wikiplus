@@ -23,9 +23,9 @@ WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-# NEXT_PUBLIC_YOUTUBE_API_KEY is read at BUILD time and inlined into the client bundle
-# (search runs client-side this round — see ARCHITECTURE "Prototype phase"). It must be a
-# build-arg, not a runtime env var; CI passes it from the YOUTUBE_API_KEY repo secret. Unset
+# NEXT_PUBLIC_YOUTUBE_API_KEY is read at BUILD time and written into the server's code
+# (lib/server/youtube.ts; see ARCHITECTURE, "YouTube Data API key"). It must be a build-arg,
+# not a runtime env var; CI passes it from the YOUTUBE_API_KEY repo secret. Unset
 # → the live YouTube search no-ops (falls back to seeded/empty candidates), by design.
 ARG NEXT_PUBLIC_YOUTUBE_API_KEY=""
 ENV NEXT_PUBLIC_YOUTUBE_API_KEY=${NEXT_PUBLIC_YOUTUBE_API_KEY}

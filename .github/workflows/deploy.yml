@@ -81,8 +81,8 @@ jobs:
       #
       # Runtime server secrets (issue #49): the three Auth.js / Wikimedia-OAuth RUNTIME secrets
       # are injected into /opt/wikiplus/.env at DEPLOY time from GitHub Actions secrets — NOT as
-      # build-args (unlike the build-time, client-side YOUTUBE_API_KEY in the build job, which is
-      # baked into the browser bundle by design). These are server-only and must NEVER enter the
+      # build-args (unlike the build-time YOUTUBE_API_KEY in the build job, which is baked into the
+      # image and restricted to this site). These are server-only and must NEVER enter the
       # image or client bundle, so they ride this deploy job's container environment instead.
       # GitHub Actions secret names must match [A-Z_][A-Z0-9_]* (Actions uppercases them), so the
       # GH secrets are UPPERCASE (AUTH_SECRET, WIKIMEDIA_OAUTH_CLIENT_KEY,

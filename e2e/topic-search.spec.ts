@@ -46,11 +46,8 @@ async function stubWikipedia(page: Page) {
     else stub = { title: "Cat", qid: "Q146" };
     route.fulfill({ contentType: "application/json", body: actionApiBody(stub) });
   });
-  // YouTube candidate source is enabled at build (placeholder key); these search-only flows do
-  // not assert suggestion volume, so return an empty result set deterministically.
-  await page.route("**/youtube/v3/search**", (route) =>
-    route.fulfill({ contentType: "application/json", body: JSON.stringify({ items: [] }) })
-  );
+  // These flows aren't about suggested videos, so there are none.
+  await page.route("**/api/candidates**", (route) => route.fulfill({ json: [] }));
 
   await page.route("**/api/rest_v1/page/html/**", (route) => {
     const url = decodeURIComponent(route.request().url());

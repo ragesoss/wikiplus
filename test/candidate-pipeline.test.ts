@@ -7,11 +7,15 @@ import {
   sectionMatchReason,
   tokenize,
 } from "@/lib/candidates/matching";
-import { normalizeResponse, youtubeApiKey, youtubeSource } from "@/lib/candidates/youtube";
+import { normalizeResponse, youtubeSource } from "@/lib/candidates/youtube";
 import { CANDIDATE_TTL_MS, isStale, readCache, writeCache } from "@/lib/candidates/cache";
 import { identityKey, videoIdOf } from "@/lib/candidates/dismissals";
 import { suggestCandidates } from "@/lib/candidates/pipeline";
-import type { CandidateSource, RawCandidate } from "@/lib/candidates/types";
+import {
+  SearchesUsedUpError,
+  type CandidateSource,
+  type RawCandidate,
+} from "@/lib/candidates/types";
 
 // Live YouTube candidate auto-suggestion — unit tests (spec AC1–AC15). The YouTube
 // fetch is MOCKED exactly like the MediaWiki/Wikidata fetch in article.test.ts (no
@@ -224,51 +228,40 @@ describe("placeCandidates (AC5 best-per-section, AC7 one-home-per-video)", () =>
   });
 });
 
-// ── YouTube source: key gate, normalization, orientation (AC1, AC10, AC14, AC15) ──
-describe("youtubeApiKey / youtubeSource (AC1, AC15 — env-only key)", () => {
-  it("isEnabled() is false with no key (no-op, AC1)", () => {
-    vi.stubEnv("NEXT_PUBLIC_YOUTUBE_API_KEY", "");
-    expect(youtubeApiKey()).toBeUndefined();
+// ── YouTube source: the question to wiki+'s own server (AC1, AC14) ──
+// What the server does with it is in youtube-search.test.ts.
+describe("youtubeSource", () => {
+  const search = () =>
+    youtubeSource.search({ topicQid: QID, topicTitle: "Salt & light" });
+
+  it("asks nobody when there is no key (AC1)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_YOUTUBE_SEARCH", "");
+    const ask = vi.spyOn(globalThis, "fetch");
     expect(youtubeSource.isEnabled()).toBe(false);
+    expect(await search()).toEqual([]);
+    expect(ask).not.toHaveBeenCalled();
   });
-  it("reads the key only from process.env (AC15)", () => {
-    vi.stubEnv("NEXT_PUBLIC_YOUTUBE_API_KEY", KEY);
-    expect(youtubeApiKey()).toBe(KEY);
-    expect(youtubeSource.isEnabled()).toBe(true);
-  });
-  it("makes NO network call when the key is unset (AC1)", async () => {
-    vi.stubEnv("NEXT_PUBLIC_YOUTUBE_API_KEY", "");
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const out = await youtubeSource.search({ topicQid: QID, topicTitle: "X" });
-    expect(out).toEqual([]);
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
-  it("sends a simple CORS GET — no non-safelisted headers (avoids a preflight that breaks the browser call)", async () => {
-    vi.stubEnv("NEXT_PUBLIC_YOUTUBE_API_KEY", KEY);
-    const fetchSpy = vi
+
+  it("asks for the article's title, and passes on what the server has", async () => {
+    vi.stubEnv("NEXT_PUBLIC_YOUTUBE_SEARCH", "on");
+    const videos = normalizeResponse({ items: [item("v1", "A video")] });
+    const ask = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValue(
-        new Response(JSON.stringify({ items: [] }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        })
-      );
-    await youtubeSource.search({ topicQid: QID, topicTitle: "X" });
-    const init = fetchSpy.mock.calls[0]?.[1] ?? {};
-    const headerNames = Object.keys((init.headers ?? {}) as Record<string, string>).map((h) =>
-      h.toLowerCase()
-    );
-    // Only CORS-safelisted request headers are allowed; a custom header (e.g. x-client)
-    // forces a preflight googleapis.com won't approve, silently breaking suggestions.
-    const SAFELISTED = new Set(["accept", "accept-language", "content-language", "content-type"]);
-    for (const name of headerNames) expect(SAFELISTED.has(name)).toBe(true);
+      .mockResolvedValue(Response.json(videos));
+    expect(youtubeSource.isEnabled()).toBe(true);
+    expect(await search()).toEqual(videos);
+    expect(ask.mock.calls).toEqual([
+      ["/api/candidates?title=Salt%20%26%20light"],
+    ]);
   });
-  it("says when YouTube didn't answer, instead of claiming it found nothing (AC14)", async () => {
-    vi.stubEnv("NEXT_PUBLIC_YOUTUBE_API_KEY", KEY);
+
+  it("says when there is no answer, instead of claiming there is nothing (AC14)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_YOUTUBE_SEARCH", "on");
     const answer = vi.spyOn(globalThis, "fetch");
-    const search = () => youtubeSource.search({ topicQid: QID, topicTitle: "X" });
-    answer.mockResolvedValueOnce(new Response("quota", { status: 403 }));
-    await expect(search()).rejects.toThrow("403");
+    answer.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    await expect(search()).rejects.toThrow(SearchesUsedUpError);
+    answer.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    await expect(search()).rejects.toThrow("500");
     answer.mockRejectedValueOnce(new Error("network down"));
     await expect(search()).rejects.toThrow("network down");
   });
