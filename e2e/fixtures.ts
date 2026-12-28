@@ -1,4 +1,5 @@
 import type { Page, Route } from "@playwright/test";
+import { normalizeResponse } from "../lib/candidates/youtube";
 
 // Shared, deterministic fixture stubs for the e2e suite (issue #47). The sandbox has NO network
 // egress, so EVERY external HTTP call the app makes is intercepted here and answered with a
@@ -11,7 +12,7 @@ import type { Page, Route } from "@playwright/test";
 //                                                     + displaytitle             (resolvePage)
 //   - en.wikipedia.org/api/rest_v1/page/html/…    → Parsoid article HTML         (fetchFullArticle)
 //   - en.wikipedia.org/w/rest.php/v1/search/title → typeahead completions        (fetchTopicSuggestions)
-//   - www.googleapis.com/youtube/v3/search        → candidate videos             (youtubeSource.search)
+//   - /api/candidates (wiki+'s own server)        → candidate videos             (youtubeSource.search)
 
 // ── Action-API (title → canonical title + pageid + displaytitle + QID) ─────────────────────────
 // `resolvePage` (lib/wiki/article.ts) reads `query.pages[*]` and treats a page with NO `pageid`
@@ -58,11 +59,10 @@ export function wikidataBody(entities: Record<string, string>): string {
   return JSON.stringify({ entities: out });
 }
 
-// ── YouTube candidate source (search.list) ─────────────────────────────────────────────────────
-// `youtubeSource.search` (lib/candidates/youtube.ts) reads `items[].id.videoId` and
-// `items[].snippet.{title,description,channelTitle,channelId,thumbnails}`. With a (placeholder)
-// NEXT_PUBLIC_YOUTUBE_API_KEY inlined at build time the source is ENABLED, so this stub is what
-// makes the uncurated-topic empty-state suggestions deterministic.
+// ── Suggested videos ─────────────────────────────────────────────────────────────────────────────
+// The browser asks wiki+'s own server for them (`youtubeSource.search`, lib/candidates/youtube.ts), because there
+// is a placeholder key at build time. Answering it here keeps suggestions the same for every spec;
+// shared-search.spec.ts is the one that lets the server answer.
 
 export interface YouTubeItemStub {
   videoId: string;
@@ -76,27 +76,29 @@ export interface YouTubeItemStub {
   vertical?: boolean;
 }
 
-/** Build a YouTube `search.list` response body from a fixed list of items. */
-export function youtubeBody(items: YouTubeItemStub[]): string {
-  return JSON.stringify({
-    items: items.map((it) => ({
-      id: { kind: "youtube#video", videoId: it.videoId },
-      snippet: {
-        title: it.title,
-        description: it.description ?? "",
-        channelTitle: it.channelTitle,
-        channelId: `UC_${it.videoId}`,
-        thumbnails: {
-          high: {
-            url: `https://i.ytimg.com/vi/${it.videoId}/hqdefault.jpg`,
-            // Portrait when `vertical` → the pipeline reads it as a 9:16 Short; landscape otherwise.
-            width: it.vertical ? 360 : 480,
-            height: it.vertical ? 480 : 360,
+/** What the server answers when YouTube found these videos. */
+export function candidatesBody(items: YouTubeItemStub[]): string {
+  return JSON.stringify(
+    normalizeResponse({
+      items: items.map((it) => ({
+        id: { kind: "youtube#video", videoId: it.videoId },
+        snippet: {
+          title: it.title,
+          description: it.description ?? "",
+          channelTitle: it.channelTitle,
+          channelId: `UC_${it.videoId}`,
+          thumbnails: {
+            high: {
+              url: `https://i.ytimg.com/vi/${it.videoId}/hqdefault.jpg`,
+              // Portrait when `vertical` → a 9:16 Short; landscape otherwise.
+              width: it.vertical ? 360 : 480,
+              height: it.vertical ? 480 : 360,
+            },
           },
         },
-      },
-    })),
-  });
+      })),
+    })
+  );
 }
 
 /**
@@ -119,10 +121,10 @@ const json = (route: Route, body: string) =>
   route.fulfill({ contentType: "application/json", body });
 
 /**
- * Register the Wikidata + action-API + YouTube stubs on a page. The article HTML route
+ * Register the Wikidata + action-API + suggested-videos stubs on a page. The article HTML route
  * (`api/rest_v1/page/html`) is spec-specific (each spec carries its own fixture HTML), so it is
  * NOT registered here — the caller adds it. `resolve` maps a request URL to the right page stub;
- * `youtube` maps a search query to a candidate list (default: empty).
+ * `youtube` gives the suggested videos for a request (default: none).
  */
 export async function stubCommon(
   page: Page,
@@ -131,7 +133,7 @@ export async function stubCommon(
     wikidata: Record<string, string>;
     /** Map a decoded action-API request URL to the page stub it should resolve to. */
     resolve: (url: string) => ActionPageStub;
-    /** Map a YouTube search request URL to its candidate list (default: none). */
+    /** The suggested videos for a request URL (`/api/candidates?title=…`; default: none). */
     youtube?: (url: string) => YouTubeItemStub[];
   }
 ): Promise<void> {
@@ -140,9 +142,9 @@ export async function stubCommon(
     const url = decodeURIComponent(route.request().url());
     json(route, actionApiBody(opts.resolve(url)));
   });
-  await page.route("**/youtube/v3/search**", (route) => {
+  await page.route("**/api/candidates**", (route) => {
     const url = decodeURIComponent(route.request().url());
     const items = opts.youtube ? opts.youtube(url) : [];
-    json(route, youtubeBody(items));
+    json(route, candidatesBody(items));
   });
 }

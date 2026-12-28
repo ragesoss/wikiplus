@@ -37,7 +37,7 @@ Under the heading "＋ No videos yet", where "We couldn't look for suggestions j
 |---|---|---|---|
 | Up to 14 days old | Kept answer | Kept answer | Kept answer |
 | 14 to 30 days old | New search; if refused, the kept answer | The same | Kept answer |
-| None, or older | New search, while the readers' 70 last | New search, while YouTube allows | Nothing found |
+| None, or older | New search, until there were 70 that day | New search, while YouTube allows | Nothing found |
 
 A robot gets "nothing found" instead of "used up", so that no search engine quotes a passing problem.
 

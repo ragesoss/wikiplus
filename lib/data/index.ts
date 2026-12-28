@@ -42,10 +42,10 @@ import type { ArticleSection, Candidate, Clip, TopicStats } from "./types";
 // HOW THE SPLIT WORKS (AC6/AC7/AC8):
 //   - Every DB read/write below delegates to a Server Action — DB access is server-only, so
 //     the pg driver + DATABASE_URL never enter the client bundle (AC7).
-//   - `suggestCandidates` is the ONE method that stays CLIENT-SIDE: it runs the live YouTube
-//     pipeline in the browser (reading the client-inlined key) — the server never calls
-//     YouTube (AC8). The dismissed set it needs is fetched via the server boundary
-//     first (shared/durable dismissals) and passed into the pure pipeline.
+//   - `suggestCandidates` is the ONE method that stays CLIENT-SIDE: it runs the candidate
+//     pipeline in the browser, on YouTube's answer from the server (/api/candidates). The
+//     dismissed set it needs is fetched via the server boundary first (shared/durable
+//     dismissals) and passed into the pure pipeline.
 //
 // `store` is a `DataStore`-shaped client facade: callers keep the same `await store.*` shape
 // they used against the localStorage store, so the call-site rewire is minimal (parity).
@@ -72,7 +72,7 @@ const clientStore: DataStore = {
   // cached, only promote/dismiss persists). The server returns []; the live pipeline below
   // is the real client-side suggestion path.
   listCandidates: async () => [],
-  // CLIENT-SIDE live YouTube pipeline (AC8). Runs in the browser; the seeded fallback is [].
+  // CLIENT-SIDE candidate pipeline (AC8). Runs in the browser; the seeded fallback is [].
   suggestCandidates: (input) => runCandidatePipeline(input),
   // Client → boundary: forward ONLY the per-submit consent boolean (issue #52 / D1, AC7).
   // The server stamps the license version + timestamp; the client never mints either. The

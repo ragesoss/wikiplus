@@ -1,0 +1,57 @@
+import { expect, test, type Page } from "@playwright/test";
+import { stubCommon } from "./fixtures";
+
+// One YouTube search for everyone (docs/specs/shared-video-search.md), the whole way: the browser asks the real
+// server, and only YouTube is stood in for (e2e/server-stand-in.cjs).
+
+const TARDIGRADE = { title: "Tardigrade", qid: "Q5194" };
+/** YouTube refuses to search for this one. */
+const AXOLOTL = { title: "Axolotl", qid: "Q26470" };
+
+async function open(page: Page, topic: { title: string; qid: string }) {
+  await stubCommon(page, { wikidata: {}, resolve: () => topic });
+  await page.route("**/api/candidates**", (route) => route.continue());
+  await page.route("**/api/rest_v1/page/html/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<section data-mw-section-id="0"><p>${topic.title} is an animal.</p></section>`,
+    })
+  );
+  await page.route("https://i.ytimg.com/**", (route) => route.abort());
+  await page.goto(`/topic/${topic.title}/`);
+}
+
+test("visitors share a search, also while YouTube refuses more", async ({ browser }) => {
+  const visit = async (topic: typeof TARDIGRADE) => {
+    // A browser that hasn't been here before.
+    const page = await browser.newPage();
+    await open(page, topic);
+    return page;
+  };
+  const found = "Tardigrade, search 1";
+  const first = await visit(TARDIGRADE);
+  await expect(first.getByText(found)).toBeVisible();
+
+  const refused = await visit(AXOLOTL);
+  await expect(
+    refused.getByText(
+      "wiki+ has used up its YouTube searches for now. Suggestions should be back by tomorrow."
+    )
+  ).toBeVisible();
+  await expect(refused.getByRole("button", { name: "Try again" })).toHaveCount(0);
+
+  const second = await visit(TARDIGRADE);
+  await expect(second.getByText(found)).toBeVisible();
+});
+
+test("the browser doesn't get the YouTube key", async ({ page }) => {
+  const scripts: Promise<string>[] = [];
+  page.on("response", (response) => {
+    if (response.request().resourceType() === "script") scripts.push(response.text());
+  });
+  await open(page, AXOLOTL);
+  await expect(page.getByRole("heading", { name: "＋ No videos yet" })).toBeVisible();
+  const code = (await Promise.all(scripts)).join();
+  expect(code).toContain("/api/candidates");
+  expect(code).not.toContain("e2e-youtube-key");
+});

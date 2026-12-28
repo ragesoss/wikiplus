@@ -58,9 +58,9 @@ import {
 // the browser; `import "server-only"` enforces that at build time (AC7).
 //
 // What this store does NOT do (deliberately, per AC8): it never calls Wikipedia, Wikidata,
-// or YouTube. Title→QID, the article body, the TOC, and the live YouTube candidate search
-// all stay client-side. `suggestCandidates` here is the no-source no-op (returns null) —
-// the live YouTube pipeline runs in the browser via lib/data/index.ts, not through this
+// or YouTube. Title→QID, the article body, and the TOC all stay client-side. `suggestCandidates`
+// here is the no-source no-op (returns null) — the candidate pipeline runs in the browser via
+// lib/data/index.ts, on YouTube's answers from lib/server/youtube.ts, not through this
 // server store. Only topics, clips, the seeded-fallback `listCandidates`, and dismissals
 // are DB-backed.
 
@@ -341,8 +341,8 @@ export class DrizzleDataStore implements DataStore {
     // Seeded/fallback candidates are NOT stored as rows (ARCHITECTURE: candidates are
     // computed + cached, only promote/dismiss persists). In B the seeded mock candidates
     // were a localStorage convenience for the empty-state demo; with shared Postgres the
-    // empty state's suggestions come from the live YouTube pipeline (client-side) when a
-    // key is present, and are otherwise empty. So the server fallback is [] — there is no
+    // empty state's suggestions come from the candidate pipeline (client-side) when there is
+    // a YouTube key, and are otherwise empty. So the server fallback is [] — there is no
     // DB candidate table by design. The client still runs `suggestCandidates` itself.
     void _topicQid;
     return [];
@@ -355,8 +355,7 @@ export class DrizzleDataStore implements DataStore {
     curatedVideoKeys: Set<string>;
     dismissedVideoKeys: Set<string>;
   }): Promise<Candidate[] | null> {
-    // AC8: the server NEVER runs the YouTube pipeline (no key at runtime, no network call).
-    // The live candidate search stays client-side (lib/data/index.ts → runCandidatePipeline).
+    // AC8: the pipeline runs in the browser (lib/data/index.ts → runCandidatePipeline).
     // Returning null is the "no source enabled" signal the caller already handles.
     void _input;
     return null;

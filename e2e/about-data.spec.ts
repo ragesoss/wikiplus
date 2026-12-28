@@ -48,11 +48,9 @@ test("every other site a reader's browser asks for something is named there, too
   await applyStub(page, "suggestions");
   await page.goto("/recent/");
   await page.goto("/topic/Cellular%20respiration/");
-  // The search for suggested videos, and the picture of one.
-  await expect
-    .poll(() => [...asked])
-    .toEqual(expect.arrayContaining(["www.googleapis.com", "i.ytimg.com"]));
+  // The picture of a suggested video.
+  await expect.poll(() => [...asked]).toContain("i.ytimg.com");
   const named =
-    /^(localhost|www\.googleapis\.com|i\.ytimg\.com)$|\.(wikipedia|wikimedia|wikidata)\.org$|\.(tiktok|tiktokcdn|instagram|cdninstagram)\.com$/;
+    /^(localhost|i\.ytimg\.com)$|\.(wikipedia|wikimedia|wikidata)\.org$|\.(tiktok|tiktokcdn|instagram|cdninstagram)\.com$/;
   expect([...asked].filter((site) => !named.test(site))).toEqual([]);
 });

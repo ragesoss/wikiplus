@@ -4,9 +4,9 @@ import { ensureE2EPorts } from "./e2e/ports";
 
 // E2E for the core loop (find topic → read → watch & weigh → contribute), run
 // against the Node SSR server (`yarn build` → `next start`) — issue #37 replaced the
-// `serve -s out` static-export serving. The live MediaWiki/Wikidata/YouTube fetches are
-// intercepted in-spec (the sandbox has no network egress), so the article body + candidate
-// suggestions resolve to deterministic fixtures (see e2e/fixtures-contract.md).
+// `serve -s out` static-export serving. The live MediaWiki/Wikidata fetches and the question for
+// suggested videos are intercepted in-spec (the sandbox has no network egress), so the article body +
+// candidate suggestions resolve to deterministic fixtures (see e2e/fixtures-contract.md).
 //
 // As of issue #45 the data layer is shared Postgres reached through Server Actions, so the
 // webServer needs a real DB + an Auth.js secret to behave like the deployed app — `globalSetup`
@@ -20,11 +20,9 @@ import { ensureE2EPorts } from "./e2e/ports";
 // the identical ports. `E2E_PG_PORT` / `E2E_PORT` are honored when explicitly set.
 const { webPort: PORT } = ensureE2EPorts();
 
-// A non-empty placeholder YouTube key so the candidate source's `isEnabled()` is TRUE at BUILD
-// time (the key is `NEXT_PUBLIC_`, inlined into the client bundle). The live search call is then
-// intercepted in-spec (the googleapis.com/youtube/v3/search route stub) → deterministic
-// suggestions for the uncurated-topic empty-state tests, with no network egress. (issue #47)
-const E2E_YOUTUBE_KEY = process.env.NEXT_PUBLIC_YOUTUBE_API_KEY || "e2e-youtube-key-stubbed";
+// With a key at BUILD time, topics look for suggested videos (next.config.mjs). It opens nothing: no test
+// reaches YouTube.
+const E2E_YOUTUBE_KEY = "e2e-youtube-key";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -58,8 +56,8 @@ export default defineConfig({
       DATABASE_URL: e2eDatabaseUrl(),
       AUTH_SECRET: E2E_AUTH_SECRET,
       NEXT_PUBLIC_YOUTUBE_API_KEY: E2E_YOUTUBE_KEY,
-      // `page.route` can't answer what the server asks Wikipedia when a topic is saved. This does.
-      NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ./e2e/wikipedia-stand-in.cjs`.trim(),
+      // `page.route` can't answer what the server asks Wikipedia and YouTube. This does.
+      NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ./e2e/server-stand-in.cjs`.trim(),
       // Made up: with these, Auth.js starts a login. No test lets one get as far as Wikipedia.
       wikimedia_oauth_client_key: "e2e-client",
       wikimedia_oauth_client_secret: "e2e-client-secret",

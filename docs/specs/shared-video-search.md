@@ -36,19 +36,19 @@ Every topic page asks YouTube for suggestions, and YouTube answers HTTP 429: too
 5. **A pause.** After a refusal, nobody asks YouTube for 15 minutes.
 6. **Deleted in time.** Nothing older than 30 days is shown. It is deleted at the next search.
 7. **Robots** get kept answers and never start a search.
-8. **For curators.** Visitors who aren't logged in can start 70 searches a day, counted from midnight Pacific. The
-   other 30 are for people who are logged in.
+8. **For curators.** Once there were 70 searches in a day, counted from midnight Pacific, only people who are logged
+   in can start one.
 9. **Any other failure** (no connection, no answer within 5 seconds) is not remembered. The page offers "Try again",
    as it does today.
-10. **The key stays on the server.** It isn't in anything a browser downloads, in an answer, or in a log line. A
-    reader's browser no longer asks YouTube's search, and `/about/data` no longer says that it does.
+10. **The key stays on the server.** It isn't in anything a browser downloads or gets as an answer. A reader's
+    browser no longer asks YouTube's search, and `/about/data` no longer says that it does.
 11. **Without a key** nothing changes: no search, no "Finding videos…".
 12. **Merging is enough.** No new secret, no new setting, nothing to do on the server. The migration only adds a table.
 
 ## Out of scope
 
 - More searches from YouTube: only the owner can ask for them
-  ([form](https://developers.google.com/youtube/v3/guides/quota_and_compliance_audits)).
+  ([guide](https://developers.google.com/youtube/v3/guides/quota_and_compliance_audits)).
 - The key as a runtime secret that only works from the server's address. It needs a change on the server.
 - Redis. This is a small table that has to survive a deploy, and Postgres is already there.
 
@@ -57,7 +57,8 @@ Every topic page asks YouTube for suggestions, and YouTube answers HTTP 429: too
 - **YouTube accepts the key from the server.** The key is limited to requests that name the site as their origin. The
   server names it the way the browsers do. This can't be tried without the key; `docs/ops/vps-setup.md` says what to
   do if YouTube refuses it.
-- **70 and 30** are a guess to start from. The table shows what is really used.
+- **70** is a guess to start from. The table shows how many searches there are and when.
+- Somebody can still use up the readers' 70 on purpose. The kept answers and the curators' 30 stay out of reach.
 
 ## How to tell that it works
 

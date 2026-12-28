@@ -479,9 +479,12 @@ When a topic has nothing at all, the General band says so once and offers one ne
   neither the band nor the rail has a video. The search can start only once the article is here, so until
   both have finished the page is still looking. The rules are pure functions in
   `app/topic/loading-state.ts`.
-- **The search didn't get through** (offline, or YouTube's daily limit is used up). There may be suggestions
+- **The search didn't get through** (offline, or YouTube doesn't answer). There may be suggestions
   after all, so a line under the heading says so, "We couldn't look for suggestions just now.", with **Try
   again**. A topic that has something to show doesn't mention it: suggestions are an extra.
+- **The searches are used up.** YouTube allows 100 a day, for all visitors together. The line is then "wiki+ has
+  used up its YouTube searches for now. Suggestions should be back by tomorrow." There is no **Try again**, because
+  it couldn't help.
 - **Every video belongs to a section.** A signed-in curator sees **＋ No general videos yet**, "Every
   video so far is tied to a section of the article.", and the same buttons. A reader sees no band.
 - **The article isn't in Wikidata.** See *When Wikipedia can't be reached*.

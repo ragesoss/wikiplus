@@ -33,7 +33,7 @@ services:
       # of this committed file. DB access is server-only + lazy — the app opens the connection
       # on first query, never at build/import (so the CI image build needs no DB).
       DATABASE_URL: "postgres://wikiplus:${POSTGRES_PASSWORD}@postgres:5432/wikiplus"
-      # NOTE: NEXT_PUBLIC_YOUTUBE_API_KEY is baked into the client bundle at BUILD time
+      # NOTE: NEXT_PUBLIC_YOUTUBE_API_KEY is baked into the server's code at BUILD time
       # (in CI, as a --build-arg), so it is intentionally NOT set here at runtime.
       #
       # --- Auth.js / Wikimedia OAuth RUNTIME secrets (issue C) ---------------------------------

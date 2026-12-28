@@ -18,6 +18,7 @@ import {
   DONE_MS,
 } from "@/components/topic/StatusMessage";
 import { quoted } from "@/components/topic/useSaveReport";
+import { SearchesUsedUpError } from "@/lib/candidates/types";
 import type { Candidate, Clip } from "@/lib/data/types";
 import type { FullArticle } from "@/lib/wiki/article";
 
@@ -1328,7 +1329,7 @@ describe('"No videos yet" is said only when it is true (AC8)', () => {
     screen.queryByRole("heading", { name: "＋ No videos yet" });
 
   /** Turns the suggestion search on. */
-  const withSearch = () => vi.stubEnv("NEXT_PUBLIC_YOUTUBE_API_KEY", "key");
+  const withSearch = () => vi.stubEnv("NEXT_PUBLIC_YOUTUBE_SEARCH", "on");
 
   it("waits for the article, then for the search", async () => {
     withSearch();
@@ -1360,7 +1361,7 @@ describe('"No videos yet" is said only when it is true (AC8)', () => {
   it("comes with a way to look again when the search didn't get through", async () => {
     withSearch();
     onPage([]);
-    store.suggestCandidates.mockRejectedValueOnce(new Error("quota"));
+    store.suggestCandidates.mockRejectedValueOnce(new Error("offline"));
     render(<TopicView />);
     await waitFor(() => expect(none()).toBeInTheDocument());
     expect(screen.queryByText(/Finding videos|Looking for/)).toBeNull();
@@ -1382,18 +1383,42 @@ describe('"No videos yet" is said only when it is true (AC8)', () => {
     expect(screen.queryByText(/couldn't look/)).toBeNull();
   });
 
-  it("says nothing about a failed search when there is something to show", async () => {
+  it("says when the searches are used up, and doesn't offer to look again", async () => {
     withSearch();
-    onPage([clip("1", "A clip")]);
-    store.suggestCandidates.mockRejectedValue(new Error("quota"));
+    onPage([]);
+    store.suggestCandidates.mockRejectedValue(new SearchesUsedUpError());
     render(<TopicView />);
-    await play("A clip");
-    await waitFor(() =>
-      expect(screen.queryByText(/Finding videos|Looking for/)).toBeNull(),
-    );
-    expect(store.suggestCandidates).toHaveBeenCalled();
+    expect(
+      await screen.findByText(
+        "wiki+ has used up its YouTube searches for now. Suggestions should be back by tomorrow.",
+      ),
+    ).toBeInTheDocument();
+    expect(none()).toBeInTheDocument();
     expect(screen.queryByText(/couldn't look/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(
+      screen.getByText("Search a platform, or add one by link."),
+    ).toBeInTheDocument();
   });
+
+  it.each([
+    ["failed", new Error("offline")],
+    ["wasn't possible any more", new SearchesUsedUpError()],
+  ])(
+    "says nothing about a search that %s when there is something to show",
+    async (_, error) => {
+      withSearch();
+      onPage([clip("1", "A clip")]);
+      store.suggestCandidates.mockRejectedValue(error);
+      render(<TopicView />);
+      await play("A clip");
+      await waitFor(() =>
+        expect(screen.queryByText(/Finding videos|Looking for/)).toBeNull(),
+      );
+      expect(store.suggestCandidates).toHaveBeenCalled();
+      expect(screen.queryByText(/couldn't look|used up/)).toBeNull();
+    },
+  );
 
   it("isn't said of a topic whose videos all belong to a section", async () => {
     onPage([clip("1", "A clip")]);
@@ -1505,7 +1530,7 @@ describe("When Wikipedia can't be reached (AC30)", () => {
       displayTitle: "Red panda",
       qid: null,
     });
-    vi.stubEnv("NEXT_PUBLIC_YOUTUBE_API_KEY", "key");
+    vi.stubEnv("NEXT_PUBLIC_YOUTUBE_SEARCH", "on");
     render(<TopicView />);
     expect(
       await screen.findByText(/This article isn't in Wikidata yet/),

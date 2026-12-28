@@ -4,12 +4,14 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   pgTable,
   serial,
   text,
   timestamp,
   unique,
 } from "drizzle-orm/pg-core";
+import type { RawCandidate } from "@/lib/candidates/types";
 
 // Drizzle schema for the wiki+ shared, multi-user data store (issue #45 / epic #35 B).
 // This replaces the per-browser localStorage DataStore: topics, clips, contributors,
@@ -445,6 +447,18 @@ export const writeEvent = pgTable(
     ),
   ]
 );
+
+/**
+ * YouTube's answers, one per article title, for every visitor (lib/server/youtube.ts). A cache with nothing about
+ * a person in it. Suggestions themselves are never rows: only publishing or dismissing one stores something.
+ */
+export const youtubeSearch = pgTable("youtube_search", {
+  /** What YouTube was asked. */
+  title: text("title").primaryKey(),
+  /** Rows live for up to 30 days: a migration that comes with a change to this type has to empty the table. */
+  videos: jsonb("videos").$type<RawCandidate[]>().notNull(),
+  searchedAt: timestamp("searched_at", { withTimezone: true }).notNull(),
+});
 
 // ── Relations (typed joins; Drizzle relational queries) ─────────────────────────────
 export const topicRelations = relations(topic, ({ many }) => ({

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { RESP_YT_ITEMS, stubCommon, youtubeBody, type YouTubeItemStub } from "../fixtures";
+import { candidatesBody, RESP_YT_ITEMS, stubCommon, type YouTubeItemStub } from "../fixtures";
 import { signIn } from "../auth";
 import { LOGIN_FAILED_COOKIE } from "../../lib/auth/login-failure";
 
@@ -457,6 +457,11 @@ async function failTopicArticle(page: Page): Promise<void> {
   await page.route("**/api/rest_v1/page/html/**", (route) => route.abort());
 }
 
+/** Setup — the server has no suggestions to share and can't look for any. */
+async function useUpSearches(page: Page): Promise<void> {
+  await page.route("**/api/candidates**", (route) => route.fulfill({ status: 503 }));
+}
+
 /** Ready for the article-error scene: wait for the error alert card to settle. */
 async function topicErrorReady(page: Page): Promise<void> {
   await page.locator("header.header-shared").waitFor();
@@ -775,10 +780,10 @@ async function openMobileDockTopParked(page: Page): Promise<void> {
  *  seeded DB isn't reset between captures, so hiding a suggestion here would hide it in the next one. */
 async function freshSuggestions(page: Page): Promise<void> {
   const run = Date.now().toString(36);
-  await page.route("**/youtube/v3/search**", (route) =>
+  await page.route("**/api/candidates**", (route) =>
     route.fulfill({
       contentType: "application/json",
-      body: youtubeBody(RESP_YT_ITEMS.map((v) => ({ ...v, videoId: `${v.videoId}-${run}` }))),
+      body: candidatesBody(RESP_YT_ITEMS.map((v) => ({ ...v, videoId: `${v.videoId}-${run}` }))),
     })
   );
 }
@@ -1280,6 +1285,21 @@ export const SCENES: Scene[] = [
     stub: "empty",
     ready: topicReady,
     clip: "fullPage",
+  },
+  {
+    id: "topic-searches-used-up",
+    group: "Topic · loading & states",
+    label: "Topic — empty, and YouTube takes no more searches today",
+    note: "Under 'No videos yet', a line says that the searches are used up and when suggestions should be back. No Try again, because it couldn't help; the next step follows as always.",
+    route: "/topic/Cat/",
+    stub: "empty",
+    setup: useUpSearches,
+    ready: async (page) => {
+      await page.getByText("wiki+ has used up its YouTube searches").waitFor();
+      await topicReady(page);
+    },
+    viewports: ["desktop", "mobile"],
+    clip: "viewport",
   },
   {
     id: "topic-article-error",

@@ -81,6 +81,7 @@ vi.mock("@/lib/data", async () => {
 });
 
 import { TopicView } from "@/app/topic/TopicView";
+import { normalizeResponse } from "@/lib/candidates/youtube";
 import { seedIfEmpty } from "./helpers/data-mock";
 
 function ytItem(videoId: string, title: string, description = "") {
@@ -99,10 +100,7 @@ function ytItem(videoId: string, title: string, description = "") {
 }
 function mockYtSearch(items: ReturnType<typeof ytItem>[]) {
   return vi.spyOn(globalThis, "fetch").mockResolvedValue(
-    new Response(JSON.stringify({ items }), {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    })
+    Response.json(normalizeResponse({ items }))
   );
 }
 
@@ -116,7 +114,7 @@ beforeEach(async () => {
   pathname = "/topic/";
   await seedIfEmpty();
   fetchFullArticle.mockResolvedValue(article);
-  vi.stubEnv("NEXT_PUBLIC_YOUTUBE_API_KEY", "test-key"); // enable the live source
+  vi.stubEnv("NEXT_PUBLIC_YOUTUBE_SEARCH", "on"); // enable the live source
 });
 afterEach(() => {
   vi.clearAllMocks();

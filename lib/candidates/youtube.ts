@@ -1,23 +1,13 @@
-import type { CandidateSource, RawCandidate, SourceContext } from "./types";
+import { BASE_PATH } from "@/lib/wiki/topicRoute";
+import {
+  SearchesUsedUpError,
+  type CandidateSource,
+  type RawCandidate,
+  type SourceContext,
+} from "./types";
 
-// The YouTube candidate source (spec AC2/AC13). ONE `search.list` call per topic
-// (Decision 1: quota cost is per-call, 100 units/call), normalized to RawCandidate[].
-//
-// AC1/AC14/AC15: the key is read ONLY from process.env.NEXT_PUBLIC_YOUTUBE_API_KEY
-// (never hard-coded). When unset, isEnabled() is false and the live path never runs.
-// search() throws when YouTube doesn't answer (offline, the daily quota is used up): that is not the same
-// as finding nothing.
-
-const SEARCH_ENDPOINT = "https://www.googleapis.com/youtube/v3/search";
-// Request a few more than we surface, to leave room for dedup + best-per-section
-// before truncating the General list to 5 (Decision 1).
-const MAX_RESULTS = 12;
-
-/** Read the build-time public key. Returns undefined locally/CI (AC1). */
-export function youtubeApiKey(): string | undefined {
-  const key = process.env.NEXT_PUBLIC_YOUTUBE_API_KEY;
-  return key && key.trim() ? key.trim() : undefined;
-}
+// The YouTube candidate source (spec AC2/AC13). The browser asks wiki+'s own server, which searches YouTube once per
+// article title for everyone (lib/server/youtube.ts). `normalizeResponse` turns YouTube's answer into candidates there.
 
 // Shape of the slice of the search.list response we read (others ignored).
 interface YouTubeSearchItem {
@@ -40,25 +30,19 @@ interface YouTubeSearchResponse {
 export const youtubeSource: CandidateSource = {
   id: "youtube",
 
+  // The key is the server's. The browser only knows whether there is one (next.config.mjs).
   isEnabled(): boolean {
-    return youtubeApiKey() !== undefined;
+    return process.env.NEXT_PUBLIC_YOUTUBE_SEARCH === "on";
   },
 
-  async search(ctx: SourceContext): Promise<RawCandidate[]> {
-    const key = youtubeApiKey();
-    if (!key) return []; // AC1 — no key, no call.
-    const url =
-      `${SEARCH_ENDPOINT}?part=snippet&type=video` +
-      `&maxResults=${MAX_RESULTS}` +
-      `&q=${encodeURIComponent(ctx.topicTitle)}` +
-      `&key=${encodeURIComponent(key)}`;
-    // Plain GET with only CORS-safelisted headers — a non-safelisted header (e.g.
-    // X-Client) would force a CORS preflight that googleapis.com won't approve,
-    // breaking the browser request. Browsers forbid setting User-Agent anyway, so
-    // the descriptive identifier moves to a server-side concern when search relocates.
-    const res = await fetch(url, { headers: { Accept: "application/json" } });
-    if (!res.ok) throw new Error(`YouTube search failed: ${res.status}`);
-    return normalizeResponse((await res.json()) as YouTubeSearchResponse);
+  async search({ topicTitle }: SourceContext): Promise<RawCandidate[]> {
+    if (!this.isEnabled()) return []; // AC1 — no key, no call.
+    const res = await fetch(
+      `${BASE_PATH}/api/candidates?title=${encodeURIComponent(topicTitle)}`
+    );
+    if (res.status === 503) throw new SearchesUsedUpError();
+    if (!res.ok) throw new Error(`Video search failed: ${res.status}`);
+    return res.json();
   },
 };
 
