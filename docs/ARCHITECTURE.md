@@ -39,7 +39,7 @@ Concretely:
 | ORM            | **Drizzle ORM**                         | Lightweight, low-overhead, explicit SQL-shaped API — efficient and easy for agents to reason about (vs. heavier Prisma). |
 | Styling/UI     | **Tailwind CSS** (bespoke "Indigo Press" components) | Hand-built to the committed design; optional **headless primitives** (e.g. Radix) for dialogs/menus — not shadcn's styling, so we keep the brand identity. |
 | Article render | **Client-side** (MediaWiki REST HTML + **DOMPurify**) | Fetch + sanitize + link-rewrite the article in the browser; keeps heavy HTML off our origin (Wikipedia's CDN serves it). See *Article rendering*. |
-| Cache / shared state | **Redis**                         | Shared ISR cache handler (multi-instance), rate-limiting, and cached candidate-suggestion sets. Included from day one. |
+| Cache / shared state | **Redis**                         | Shared ISR cache handler (multi-instance) and rate-limiting. Included from day one. |
 | Auth           | **Auth.js (NextAuth)** — OAuth only      | MVP: **Wikimedia** sign-in only (custom OAuth2 provider). Google (built-in provider) planned next. No passwords to store or secure. |
 | Reverse proxy  | **Caddy** (origin) + **Cloudflare** (edge) | Caddy gives automatic TLS and simple config at the origin; Cloudflare does edge caching. |
 | Packaging      | **Docker Compose**                      | Dev/prod parity, single-command bring-up: app + Postgres + Redis + Caddy. |
@@ -596,14 +596,18 @@ it doesn't resurface. This keeps the DB proportional to real curation, not to ev
 together, counted from midnight Pacific. So the server searches (`lib/server/youtube.ts`, behind
 `GET /api/candidates?title=…`), once per article title, and keeps YouTube's answer for every visitor:
 
-- An answer is looked up again after **14 days**, or after one day if nothing was found. The server neither shows
-  nor keeps it beyond **29 days**. With the day that browsers keep it, that makes the 30 that
+- An answer is good for **14 days**. After that, a visitor still gets it at once, and a new search runs for whoever
+  comes next. "Nothing found" is good for one day.
+- An answer that is **29 days** old isn't shown any more, and the next search deletes it. With the day that browsers
+  use an answer, that makes the 30 that
   [YouTube's policy](https://developers.google.com/youtube/terms/developer-policies) allows.
 - Visitors who open a topic at the same moment share one search.
-- When YouTube refuses, nobody asks it for 15 minutes, and a kept answer does, whatever its age. Without one, the
-  endpoint answers 503, and an empty band says that the searches are used up.
-- Robots get what is there and never start a search. Once a day has had 70 searches, only people who are logged in
-  can start one, so that whoever curates still gets suggestions.
+- When YouTube refuses, nobody asks it for 15 minutes. Where there is no kept answer, the endpoint answers 503, and an
+  empty band says that the searches are used up.
+- Robots get what is there and never start a search. They are known by what they call themselves (`ROBOT` in
+  `app/api/candidates/route.ts`).
+- Once a day has had 70 searches, only people who are logged in can start one, so that whoever curates still gets
+  suggestions. A search counts from its start, so that many visitors at once can't go past that.
 
 The answers are in Postgres (`youtube_search`), because they have to survive a deploy and there are at most 100 new
 ones a day. Matching to sections, dedup, and placement stay in the browser. To see how many searches there were, or
@@ -1038,9 +1042,9 @@ contract). This section is the durable record of the canonical wording + where i
     `WRITE_RATE_LIMIT_MAX`, `WRITE_RATE_LIMIT_WINDOW_SECONDS`; no runtime admin UI), drawn from **one
     shared per-identity budget** (the ledger carries `kind` so a future per-action split needs no
     migration). **Reads are never limited and write no ledger row.** Postgres rather than the
-    §7-anticipated Redis because Redis stays reserved for the deferred read-path ISR `cacheHandler` +
-    cached candidate sets; a `COUNT(... WHERE contributor_id = ? AND created_at > now() - W)` over the
-    indexed slice is trivially cheap at prototype scale, and the ledger doubles as the §7 audit trail.
+    §7-anticipated Redis because Redis stays reserved for the deferred read-path ISR `cacheHandler`; a
+    `COUNT(... WHERE contributor_id = ? AND created_at > now() - W)` over the indexed slice is trivially
+    cheap at prototype scale, and the ledger doubles as the §7 audit trail.
   - **The `clip.vetted` review hold + the minimal moderator/reviewer role model** — `clip.vetted`
     (boolean, held/published review-state) + `contributor.is_moderator` (the binary role, granted
     out-of-band: the DB flag or the `WIKIPLUS_MODERATORS` allowlist — no admin UI). Two role-gated
@@ -1598,9 +1602,8 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
   a **YouTube Data API search that the server shares among all visitors**. A pluggable source registry
   (`lib/candidates/index.ts`, YouTube the only registered source — TikTok/Vimeo slot in additively) feeds a
   deterministic pipeline (`pipeline.ts`): one question to `/api/candidates` per topic → case-insensitive
-  keyword-overlap **section
-  matching** (`matching.ts`, best available match per section, non-topic-generic threshold, fixed
-  tie-break order) → **placement** (one home per video, section beats General, General capped at 5) →
+  keyword-overlap **section matching** (`matching.ts`, best available match per section, non-topic-generic
+  threshold, fixed tie-break order) → **placement** (one home per video, section beats General, General capped at 5) →
   dedup against curated clips + sticky dismissals + within-set. The seam method is
   **`suggestCandidates({topicQid, topicTitle, sections, curatedVideoKeys})`** (returns the computed set,
   or **`null`** when no source is enabled — the no-key no-op). Without a key (every local/CI build)
@@ -1704,9 +1707,9 @@ produces a **server build** (`.next/`, no `out/`) and `next start` serves it, re
 (Linode VPS + Compose + Caddy at `wikiplus.video`, CI→GHCR→SSH on push to `main`; see
 *Deployment*). The Drizzle `DataStore` + Server Actions + shared Postgres, Wikimedia OAuth, and the
 curation-action product layer are done. Remaining: the production read-path (ISR + the Redis
-`cacheHandler`, server-side candidate search, the deferred Redis compose service + Cloudflare edge
-cache, `article_index`, and a server-side bare-path HTTP redirect). The components, data model, design
-system, article pipeline, and the title-based URL scheme carry forward unchanged.
+`cacheHandler`, the deferred Redis compose service + Cloudflare edge cache, `article_index`, and a
+server-side bare-path HTTP redirect). The components, data model, design system, article pipeline, and the
+title-based URL scheme carry forward unchanged.
 
 ## Testing
 

@@ -20,7 +20,7 @@ Every topic page asks YouTube for suggestions, and YouTube answers HTTP 429: too
 ## What changes
 
 1. The server searches, once per article title. Every visitor gets that answer.
-2. An answer is kept in the database: looked up again after 14 days, never shown or kept beyond 30 days
+2. An answer is kept in the database: looked up again after 14 days, and never shown beyond 30 days
    ([YouTube's policy](https://developers.google.com/youtube/terms/developer-policies)).
 3. When YouTube refuses, kept answers are still shown. Without one, the page says what is going on.
 4. Robots don't start searches, and part of every day's searches is for the people who curate.
@@ -28,16 +28,17 @@ Every topic page asks YouTube for suggestions, and YouTube answers HTTP 429: too
 ## Acceptance criteria
 
 1. **Shared.** After one visitor's search for a title, the next visitor gets the same videos without a search. This
-   holds for 14 days. "Nothing found" holds for one day.
+   holds for 14 days. After that, a visitor still gets them at once, and a new search runs for whoever comes next.
+   "Nothing found" holds for one day.
 2. **At the same moment.** Visitors who open a topic together cause one search.
-3. **Refused, with a kept answer.** The page shows the kept answer, up to 30 days old.
+3. **Refused or slow, with a kept answer.** The page shows the kept answer, up to 30 days old, and doesn't wait.
 4. **Refused, without one.** An empty topic says that the searches are used up and doesn't offer "Try again". A topic
-   with something to show doesn't mention it.
-5. **A pause.** After a refusal, nobody asks YouTube for 15 minutes.
+   with something to show doesn't mention it. A "nothing found" that is more than a day old isn't an answer.
+5. **A pause.** After a refusal, nobody asks YouTube for 15 minutes, logged in or not.
 6. **Deleted in time.** Nothing older than 30 days is shown. It is deleted at the next search.
-7. **Robots** get kept answers and never start a search.
+7. **Robots** get kept answers and never start a search. A robot is whoever calls itself one, as honest ones do.
 8. **For curators.** Once there were 70 searches in a day, counted from midnight Pacific, only people who are logged
-   in can start one.
+   in can start one. This also holds for many visitors at the same moment, and when YouTube's answers can't be used.
 9. **Any other failure** (no connection, no answer within 5 seconds) is not remembered. The page offers "Try again",
    as it does today.
 10. **The key stays on the server.** It isn't in anything a browser downloads or gets as an answer. A reader's

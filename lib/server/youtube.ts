@@ -1,6 +1,6 @@
 import "server-only";
 
-import { count, eq, gte, lte, sql } from "drizzle-orm";
+import { and, count, eq, gte, lt, lte, sql } from "drizzle-orm";
 import { SearchesUsedUpError, type RawCandidate } from "@/lib/candidates/types";
 import { normalizeResponse } from "@/lib/candidates/youtube";
 import { getDb } from "@/lib/db/client";
@@ -18,19 +18,25 @@ const MAX_RESULTS = 12;
 const TIMEOUT_MS = 5000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** How long an answer does without a new search. "Nothing found" may be a hiccup, so it gets a day. */
-const FRESH_MS = 14 * DAY_MS;
-const FRESH_EMPTY_MS = DAY_MS;
-/** YouTube's policy allows 30 days, and a browser keeps an answer for one of them (lib/candidates/cache.ts). */
+/** YouTube's policy allows 30 days, and a browser uses an answer for one of them (lib/candidates/cache.ts). */
 const KEEP_MS = 29 * DAY_MS;
+/** From this age on, a visitor still gets the answer, and YouTube is asked again for whoever comes next. */
+const RENEW_MS = 14 * DAY_MS;
+/** "Nothing found" may be a hiccup. */
+const KEEP_NOTHING_MS = DAY_MS;
 /** Once a day has had this many searches, only people who are logged in can start one: they curate. */
 const READERS_UP_TO = 70;
+/** YouTube's day starts at midnight here. */
+const TIME_ZONE = "America/Los_Angeles";
 /** Once YouTube has refused, it isn't asked again for this long. */
 const PAUSE_MS = 15 * 60 * 1000;
 
 let pausedUntil = 0;
 /** The searches under way, by title. */
 const running = new Map<string, Promise<RawCandidate[]>>();
+/** This server counts its searches itself. The table knows those from before it started. */
+const SERVER_START = new Date();
+let own = { day: "", searches: 0 };
 
 export interface Asker {
   /** A search engine's crawler. It gets what is there and never causes a search. */
@@ -47,15 +53,18 @@ export async function videosFor(
   title: string,
   asker: Asker,
 ): Promise<RawCandidate[]> {
+  // Before the table is read: a search that ends in the meantime would be missing in both places.
+  const underWay = running.get(title);
   const kept = await keptAnswer(title);
-  if (kept?.fresh) return kept.videos;
   if (asker.robot) return kept?.videos ?? [];
-  try {
-    return await search(title, asker);
-  } catch (error) {
-    if (kept) return kept.videos;
-    throw error;
-  }
+  if (kept && !kept.old) return kept.videos;
+  const found = underWay ?? search(title, asker);
+  if (!kept) return found;
+  // Nobody waits for this one, so a failure shows up only here.
+  found.catch((error) => {
+    if (!(error instanceof SearchesUsedUpError)) console.error(error);
+  });
+  return kept.videos;
 }
 
 async function keptAnswer(title: string) {
@@ -66,37 +75,41 @@ async function keptAnswer(title: string) {
   if (!row) return null;
   const { videos } = row;
   const age = Date.now() - row.searchedAt.getTime();
-  if (age >= KEEP_MS) return null;
-  return { videos, fresh: age < (videos.length ? FRESH_MS : FRESH_EMPTY_MS) };
+  if (age >= (videos.length ? KEEP_MS : KEEP_NOTHING_MS)) return null;
+  return { videos, old: age >= RENEW_MS };
 }
 
 async function search(
   title: string,
   { contributor }: Asker,
 ): Promise<RawCandidate[]> {
+  const earlier = await earlierSearches();
+  // Nothing waits between here and the start of the search, so visitors who come together can't all slip through.
   const underWay = running.get(title);
   if (underWay) return underWay;
   if (Date.now() < pausedUntil) throw new SearchesUsedUpError();
-  if (!contributor && (await searchesToday()) >= READERS_UP_TO)
+  if (!contributor && earlier + ownToday().searches >= READERS_UP_TO)
     throw new SearchesUsedUpError();
-  // Somebody else may have started this one while we were counting.
-  return running.get(title) ?? start(title);
-}
-
-/** The count starts again at midnight Pacific, as YouTube's does. */
-async function searchesToday(): Promise<number> {
-  const midnight = sql`date_trunc('day', ${new Date().toISOString()}::timestamptz, 'America/Los_Angeles')`;
-  const [{ n }] = await getDb()
-    .select({ n: count() })
-    .from(youtubeSearch)
-    .where(gte(youtubeSearch.searchedAt, midnight));
-  return n;
-}
-
-function start(title: string): Promise<RawCandidate[]> {
   const answer = askYouTube(title).finally(() => running.delete(title));
   running.set(title, answer);
   return answer;
+}
+
+/** Today's searches from before this server started. */
+async function earlierSearches(): Promise<number> {
+  const { searchedAt } = youtubeSearch;
+  const midnight = sql`date_trunc('day', ${new Date().toISOString()}::timestamptz, ${TIME_ZONE})`;
+  const [{ n }] = await getDb()
+    .select({ n: count() })
+    .from(youtubeSearch)
+    .where(and(gte(searchedAt, midnight), lt(searchedAt, SERVER_START)));
+  return n;
+}
+
+function ownToday() {
+  const day = new Date().toLocaleDateString("en-US", { timeZone: TIME_ZONE });
+  if (own.day !== day) own = { day, searches: 0 };
+  return own;
 }
 
 async function askYouTube(title: string): Promise<RawCandidate[]> {
@@ -109,12 +122,18 @@ async function askYouTube(title: string): Promise<RawCandidate[]> {
     q: title,
     key,
   });
+  // It counts from its start, and also if nothing usable comes back, because YouTube may have counted it.
+  const today = ownToday();
+  today.searches++;
   const res = await fetch(`${SEARCH}?${question}`, {
     headers: { Referer: SITE },
     cache: "no-store",
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (!res.ok) throw await refusal(res);
+  if (!res.ok) {
+    today.searches--; // Else a key that YouTube doesn't accept would use up the readers' share.
+    throw await refusal(res);
+  }
   const videos = normalizeResponse(await res.json());
 
   const db = getDb();

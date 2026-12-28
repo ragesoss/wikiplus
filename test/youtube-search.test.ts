@@ -46,13 +46,56 @@ const refusal = (status: number, reason: string) => async () =>
   );
 const usedUp = refusal(429, "rateLimitExceeded");
 
+/** YouTube takes its time until the returned function is called. */
+function hold() {
+  let answers!: () => void;
+  const onItsWay = new Promise<void>((resolve) => (answers = resolve));
+  youtube.mockImplementation((url) => onItsWay.then(() => found(url)));
+  return answers;
+}
+/** The database answers in turn, so afterwards everybody has looked for a kept answer, and has counted. */
+async function everyoneHasLooked() {
+  for (let i = 0; i < 3; i++) await h.db.execute(sql`select 1`);
+}
+/** It takes its time with the `nth` thing it is asked for from now on, until the returned function is called. */
+function holdTable(nth: number) {
+  let answers!: () => void;
+  const onItsWay = new Promise<void>((resolve) => (answers = resolve));
+  const select = h.db.select.bind(h.db) as (fields?: object) => {
+    from: (table: unknown) => { where: (which: unknown) => Promise<unknown> };
+  };
+  let n = 0;
+  vi.spyOn(h.db, "select").mockImplementation(((fields?: object) => {
+    if (++n !== nth) return select(fields);
+    const where = async (table: unknown, which: unknown) => {
+      const rows = await select(fields).from(table).where(which);
+      await onItsWay;
+      return rows;
+    };
+    return { from: (table: unknown) => ({ where: (w: unknown) => where(table, w) }) };
+  }) as never);
+  return answers;
+}
+
 let GET: (request: NextRequest) => Promise<Response>;
-const ask = (query: string, browser = "Mozilla/5.0 (iPhone) Safari/604.1") =>
-  GET(
+/** A server that has just started: no refusal remembered, no search under way, none counted. */
+async function start() {
+  vi.resetModules();
+  ({ GET } = await import("@/app/api/candidates/route"));
+}
+async function ask(
+  query: string,
+  browser = "Mozilla/5.0 (iPhone) Safari/604.1",
+) {
+  const res = await GET(
     new NextRequest(`https://wikiplus.video/api/candidates${query}`, {
       headers: { "User-Agent": browser },
     }),
   );
+  const everything = [...res.headers].join() + (await res.clone().text());
+  expect(everything).not.toContain(KEY);
+  return res;
+}
 /** Open a topic: the captions of the videos, or the status if there is no answer. */
 async function visit(title: string, browser?: string) {
   const res = await ask(`?title=${encodeURIComponent(title)}`, browser);
@@ -60,6 +103,8 @@ async function visit(title: string, browser?: string) {
   return ((await res.json()) as RawCandidate[]).map((v) => v.caption);
 }
 const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
+/** Once a search that nobody waits for has ended. */
+const soon = (check: () => unknown) => vi.waitFor(check, { timeout: 4000 });
 const kept = async () =>
   (await currentDb.select().from(youtubeSearch)).map((row) => row.title).sort();
 
@@ -78,9 +123,7 @@ beforeEach(async () => {
   vi.stubEnv("NEXT_PUBLIC_YOUTUBE_SEARCH", "on");
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(NOON) });
-  // A server that has just started: no refusal remembered, no search under way.
-  vi.resetModules();
-  ({ GET } = await import("@/app/api/candidates/route"));
+  await start();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -97,14 +140,19 @@ describe("one search for everyone", () => {
     expect(youtube).toHaveBeenCalledTimes(2);
   });
 
-  it("looks again after two weeks", async () => {
+  it("is done again after two weeks, and nobody waits for it", async () => {
     await visit("Cat");
     later(14 * DAY - 1);
     expect(await visit("Cat")).toEqual(["Cat 1"]);
+    await everyoneHasLooked();
+    expect(youtube).toHaveBeenCalledTimes(1);
     later(1);
-    expect(await visit("Cat")).toEqual(["Cat 2"]);
-    later(14 * DAY - 1);
-    expect(await visit("Cat")).toEqual(["Cat 2"]);
+    const answers = hold();
+    expect(await visit("Cat")).toEqual(["Cat 1"]);
+    expect(await visit("Cat")).toEqual(["Cat 1"]);
+    answers();
+    await soon(async () => expect(await visit("Cat")).toEqual(["Cat 2"]));
+    expect(youtube).toHaveBeenCalledTimes(2);
   });
 
   it("looks again the next day if there was nothing", async () => {
@@ -117,22 +165,35 @@ describe("one search for everyone", () => {
   });
 
   it("is enough for a class that opens a topic at the same moment", async () => {
-    let arrives!: () => void;
-    const onItsWay = new Promise<void>((resolve) => (arrives = resolve));
-    youtube.mockImplementation((url) => onItsWay.then(() => found(url)));
+    const answers = hold();
     const visits = Array.from({ length: 30 }, () => visit("Cat"));
-    // The database answers in turn, so after these everyone has looked for a kept answer and found none.
-    for (let i = 0; i < 3; i++) await h.db.execute(sql`select 1`);
-    arrives();
+    await everyoneHasLooked();
+    answers();
     expect(new Set((await Promise.all(visits)).flat())).toEqual(
       new Set(["Cat 1"]),
     );
     expect(youtube).toHaveBeenCalledTimes(1);
   });
 
+  it("is enough for somebody who comes just as it ends", async () => {
+    const youtubeAnswers = hold();
+    const first = visit("Cat");
+    await everyoneHasLooked();
+    // The second visitor looks before the answer is written, and hears that there is none afterwards.
+    const tableAnswers = holdTable(1);
+    const second = visit("Cat");
+    await everyoneHasLooked();
+    youtubeAnswers();
+    expect(await first).toEqual(["Cat 1"]);
+    tableAnswers();
+    expect(await second).toEqual(["Cat 1"]);
+    expect(youtube).toHaveBeenCalledTimes(1);
+  });
+
   it("asks YouTube for videos on the title, in the site's name", async () => {
+    const limit = vi.spyOn(AbortSignal, "timeout");
     await visit("Bell hooks & co.");
-    const [url, { headers }] = youtube.mock.calls[0];
+    const [url, { headers, signal }] = youtube.mock.calls[0];
     expect(url).toMatch(/^https:\/\/www\.googleapis\.com\/youtube\/v3\/search\?/);
     expect(Object.fromEntries(new URL(url).searchParams)).toEqual({
       part: "snippet",
@@ -142,6 +203,8 @@ describe("one search for everyone", () => {
       key: KEY,
     });
     expect(headers).toMatchObject({ Referer: "https://wikiplus.video/" });
+    expect(limit).toHaveBeenCalledWith(5000);
+    expect(signal).toBe(limit.mock.results[0].value);
   });
 });
 
@@ -155,10 +218,22 @@ describe("when YouTube refuses", () => {
     expect(await visit("Cat")).toBe(503);
     later(HOUR / 4 - 1);
     expect(await visit("Cat")).toBe(503);
+    session = { user: { contributorId: 1 } };
     expect(await visit("Dog")).toBe(503);
     expect(youtube).toHaveBeenCalledTimes(1);
     later(1);
     expect(await visit("Cat")).toEqual(["Cat 2"]);
+  });
+
+  it("not even somebody who was about to ask does", async () => {
+    youtube.mockImplementation(usedUp);
+    // Both look for a kept answer, and both count. The second one's count comes after the refusal.
+    const tableAnswers = holdTable(4);
+    const visits = [visit("Cat"), visit("Dog")];
+    expect(await visits[0]).toBe(503);
+    tableAnswers();
+    expect(await visits[1]).toBe(503);
+    expect(youtube).toHaveBeenCalledTimes(1);
   });
 
   it("still shows what it has, until that is 29 days old", async () => {
@@ -166,8 +241,14 @@ describe("when YouTube refuses", () => {
     youtube.mockImplementation(usedUp);
     later(29 * DAY - 1);
     expect(await visit("Cat")).toEqual(["Cat 1"]);
-    expect(youtube).toHaveBeenCalledTimes(2);
     later(1);
+    expect(await visit("Cat")).toBe(503);
+  });
+
+  it("doesn't pass off an old 'nothing found' as an answer", async () => {
+    youtube.mockImplementationOnce(nothing).mockImplementation(usedUp);
+    expect(await visit("Cat")).toEqual([]);
+    later(DAY);
     expect(await visit("Cat")).toBe(503);
   });
 });
@@ -181,10 +262,13 @@ describe("when YouTube doesn't answer", () => {
     youtube.mockImplementationOnce(fails);
     await expect(visit("Cat")).rejects.toThrow();
     expect(await visit("Cat")).toEqual(["Cat 2"]);
+
     youtube.mockImplementationOnce(fails);
     later(20 * DAY);
+    vi.mocked(console.error).mockClear();
     expect(await visit("Cat")).toEqual(["Cat 2"]);
-    expect(await visit("Cat")).toEqual(["Cat 4"]);
+    await soon(() => expect(console.error).toHaveBeenCalled());
+    await soon(async () => expect(await visit("Cat")).toEqual(["Cat 4"]));
   });
 });
 
@@ -198,27 +282,41 @@ it("keeps nothing longer than 29 days", async () => {
 });
 
 describe("who can start a search", () => {
-  it.each(["Googlebot/2.1", "bingbot/2.0", "Applebot/0.1"])(
-    "not the robot %s, which gets what is there",
-    async (robot) => {
-      expect(await visit("Cat", `Mozilla/5.0 (compatible; ${robot})`)).toEqual([]);
-      expect(youtube).not.toHaveBeenCalled();
-      await visit("Cat");
-      later(20 * DAY);
-      expect(await visit("Cat", `Mozilla/5.0 (compatible; ${robot})`)).toEqual([
-        "Cat 1",
-      ]);
-      expect(youtube).toHaveBeenCalledTimes(1);
-    },
-  );
+  it.each([
+    "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+    "Mozilla/5.0 Chrome/141.0 Mobile Safari/537.36 (compatible; GoogleOther)",
+    "Mozilla/5.0 (X11; Linux x86_64; Storebot-Google/1.0) Chrome/79.0",
+    "Mozilla/5.0 (Linux; Android 11) Chrome/141.0 Safari/537.36 Chrome-Lighthouse",
+    "Mozilla/5.0 Chrome/141.0 Safari/537.36 BingPreview/1.0b",
+    "Mozilla/5.0 Chrome/141.0 Safari/537.36; HubSpot Crawler",
+    "Screaming Frog SEO Spider/21.0",
+    "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+  ])("not the robot %s, which gets what is there", async (robot) => {
+    expect(await visit("Cat", robot)).toEqual([]);
+    expect(youtube).not.toHaveBeenCalled();
+    await visit("Cat");
+    later(20 * DAY);
+    expect(await visit("Cat", robot)).toEqual(["Cat 1"]);
+    await visit("Dog");
+    expect(youtube).toHaveBeenCalledTimes(2);
+  });
 
   it.each([
-    ["winter", "2026-12-29T08:00:00Z"],
-    ["summer", "2027-07-01T07:00:00Z"],
+    "Mozilla/5.0 (Linux; Android 11; CUBOT NOTE 20) Chrome/120.0 Mobile Safari/537.36",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) Mobile/15E148 Tumblr/iPhone/38.0",
+  ])("somebody with the browser %s", async (browser) => {
+    expect(await visit("Cat", browser)).toEqual(["Cat 1"]);
+  });
+
+  it.each([
+    ["in winter", "2026-12-28T08:00:00Z", "2026-12-29T08:00:00Z"],
+    ["in summer", "2027-06-30T07:00:00Z", "2027-07-01T07:00:00Z"],
+    ["when an hour is missing", "2027-03-14T08:00:00Z", "2027-03-15T07:00:00Z"],
+    ["when there is one more", "2027-11-07T07:00:00Z", "2027-11-08T08:00:00Z"],
   ])(
-    "readers, 70 times until midnight Pacific in %s; contributors always",
-    async (_, midnight) => {
-      const start = Date.parse(midnight);
+    "readers, 70 times from midnight to midnight Pacific %s; contributors always",
+    async (_, from, to) => {
+      const [begins, ends] = [Date.parse(from), Date.parse(to)];
       const videos: RawCandidate[] = [];
       const row = (n: number, searchedAt: number) => ({
         title: `Topic ${n}`,
@@ -226,32 +324,63 @@ describe("who can start a search", () => {
         searchedAt: new Date(searchedAt),
       });
       await h.db.insert(youtubeSearch).values([
-        // The day before. The last moment of it doesn't count.
-        ...Array.from({ length: 50 }, (_, n) => row(n, start - DAY - 1)),
-        ...Array.from({ length: 69 }, (_, n) => row(100 + n, start - DAY)),
+        ...Array.from({ length: 50 }, (_, n) => row(n, begins - 1)),
+        ...Array.from({ length: 68 }, (_, n) => row(100 + n, begins)),
       ]);
-      vi.setSystemTime(start - 1);
+      vi.setSystemTime(ends - 1);
+      await start();
       expect(await visit("Cat")).toEqual(["Cat 1"]);
-      expect(await visit("Dog")).toBe(503);
-      session = { user: { contributorId: 1 } };
-      expect(await visit("Dog")).toEqual(["Dog 2"]);
-      session = null;
       expect(await visit("Dog")).toEqual(["Dog 2"]);
       expect(await visit("Cow")).toBe(503);
-      later(1);
+      session = { user: { contributorId: 1 } };
       expect(await visit("Cow")).toEqual(["Cow 3"]);
+      session = null;
+      expect(await visit("Cow")).toEqual(["Cow 3"]);
+      expect(await visit("Hen")).toBe(503);
+      later(1);
+      expect(await visit("Hen")).toEqual(["Hen 4"]);
     },
   );
+
+  it("readers, 70 times, also when 100 come at the same moment", async () => {
+    const answers = hold();
+    const visits = Array.from({ length: 100 }, (_, n) => visit(`Topic ${n}`));
+    await everyoneHasLooked();
+    answers();
+    const refused = (await Promise.all(visits)).filter((v) => v === 503);
+    expect(refused).toHaveLength(30);
+    expect(youtube).toHaveBeenCalledTimes(70);
+    later(12 * HOUR - 1);
+    expect(await visit("Cat")).toBe(503);
+    later(1);
+    expect(await visit("Cat")).toEqual(["Cat 71"]);
+  });
+
+  it("readers, 70 times, also when nothing usable comes back; a refusal doesn't count", async () => {
+    const visitAll = async () => {
+      for (let n = 0; n < 70; n++) await visit(`Topic ${n}`).catch(() => {});
+    };
+    youtube.mockImplementation(refusal(403, "forbidden"));
+    await visitAll();
+    youtube.mockImplementation(async () => new Response("<html>Sorry"));
+    await visitAll();
+    expect(youtube).toHaveBeenCalledTimes(140);
+    expect(await visit("Cat")).toBe(503);
+    expect(youtube).toHaveBeenCalledTimes(140);
+  });
 });
 
 describe("a question that can't have an answer", () => {
-  it.each(["", "?title=", "?title=%20", `?title=${"%C3%A9".repeat(128)}`])(
-    "isn't passed on: %s",
-    async (query) => {
-      expect((await ask(query)).status).toBe(400);
-      expect(youtube).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    "",
+    "?title=",
+    "?title=%20",
+    "?title=Cat%00s",
+    `?title=${"%C3%A9".repeat(128)}`,
+  ])("isn't passed on: %s", async (query) => {
+    expect((await ask(query)).status).toBe(400);
+    expect(youtube).not.toHaveBeenCalled();
+  });
 
   it("isn't passed on when there is no key", async () => {
     vi.stubEnv("NEXT_PUBLIC_YOUTUBE_SEARCH", "");

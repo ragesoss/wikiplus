@@ -46,13 +46,15 @@ test("visitors share a search, also while YouTube refuses more", async ({ browse
 });
 
 test("the browser doesn't get the YouTube key", async ({ page }) => {
-  const scripts: Promise<string>[] = [];
+  const answers: Promise<string>[] = [];
   page.on("response", (response) => {
-    if (response.request().resourceType() === "script") scripts.push(response.text());
+    if (["document", "script", "fetch"].includes(response.request().resourceType()))
+      answers.push(response.text());
   });
   await open(page, TARDIGRADE);
   await expect(page.getByText(FOUND)).toBeVisible();
-  const code = (await Promise.all(scripts)).join();
-  expect(code).toContain("/api/candidates");
-  expect(code).not.toContain("e2e-youtube-key");
+  const everything = (await Promise.all(answers)).join();
+  expect(everything).toContain("/api/candidates");
+  expect(everything).toContain(FOUND);
+  expect(everything).not.toContain("e2e-youtube-key");
 });
